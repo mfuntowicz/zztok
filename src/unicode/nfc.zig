@@ -51,6 +51,12 @@ pub fn isNfcQuickCheck(text: []const u8) bool {
     var previous: ?u21 = null;
     while (byte_offset < text.len) {
         const code_point = nextCodePoint(text, &byte_offset) catch return false;
+        if (code_point < 0x80) {
+            // Keep an ASCII starter for a following mark, but skip probes whose
+            // results are known: ASCII cannot compose as the second code point.
+            previous = code_point;
+            continue;
+        }
         if (tables.canonicalDecomposition(code_point) != null) return false;
         if (isHangulSyllable(code_point)) return false;
         if (tables.combiningClass(code_point) != 0) return false;
@@ -60,6 +66,15 @@ pub fn isNfcQuickCheck(text: []const u8) bool {
         previous = code_point;
     }
     return true;
+}
+
+comptime {
+    // Canonical composition pairs may have an ASCII starter, but never an ASCII
+    // second code point. Hangul's algorithmic pairs are likewise all non-ASCII.
+    @setEvalBranchQuota(4000);
+    for (tables.compositions) |composition| {
+        std.debug.assert(composition.pair & 0xFFFFFFFF >= 0x80);
+    }
 }
 
 fn decompose(allocator: Allocator, text: []const u8, out: *ArrayList(u21)) !void {
