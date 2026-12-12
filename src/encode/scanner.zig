@@ -1,0 +1,1034 @@
+const std = @import("std");
+const categories = @import("../unicode/cat_tables.zig");
+const deepseek_categories = @import("grammars/deepseek_tables.zig");
+const specs = @import("grammars/specs.zig");
+
+pub const Grammar = specs.Grammar;
+
+pub const Split = struct {
+    start: u32,
+    end: u32,
+};
+
+const Decoded = struct {
+    code_point: u21,
+    len: u8,
+};
+
+const WhiteSpaceRun = struct {
+    end: usize,
+    last_start: usize,
+    last_newline_end: ?usize,
+};
+
+const Stage = enum {
+    qwen,
+    gpt2,
+    llama3,
+    deepseek_digits,
+    deepseek_cjk,
+    deepseek_general,
+};
+
+const LetterGrammar = enum {
+    qwen,
+    gpt2,
+    llama3,
+    deepseek,
+};
+
+const NumberGrammar = enum {
+    single,
+    gpt2,
+    triple,
+};
+
+const PunctuationGrammar = enum {
+    qwen,
+    gpt2,
+    llama3,
+    deepseek,
+};
+
+const ContractionFolding = enum {
+    sensitive,
+    ascii_insensitive,
+};
+
+const contraction_alternatives = [_][]const u8{
+    "'s", "'t", "'re", "'ve", "'m", "'ll", "'d",
+};
+
+/// Validate without normalizing or changing the input. This is separate from
+/// split because added-token contents must be validated even when they are
+/// removed before the grammar runs.
+pub fn validateUtf8(text: []const u8) error{InvalidUtf8}!void {
+    var index: usize = 0;
+    while (index < text.len) {
+        const decoded = try decodeAt(text, index);
+        index += decoded.len;
+    }
+}
+
+/// Preserve the original Qwen entry point for encode.zig. Model dispatch can
+/// select another grammar without changing the existing caller's behavior.
+pub fn split(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(Split),
+) !void {
+    try splitWithGrammar(allocator, text, .qwen, out);
+}
+
+/// Append isolated pre-token byte ranges for the selected model grammar.
+/// Qwen, GPT-2, and Llama matches cover every scalar. DeepSeek's Isolated
+/// semantics also retain unmatched gaps, so its output still covers every byte.
+pub fn splitWithGrammar(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    grammar: Grammar,
+    out: *std.ArrayList(Split),
+) !void {
+    if (text.len > std.math.maxInt(u32)) return error.Unsupported;
+
+    switch (grammar) {
+        .qwen => try splitFullyMatched(allocator, text, .qwen, 0, out),
+        .gpt2 => try splitFullyMatched(allocator, text, .gpt2, 0, out),
+        .llama3 => try splitFullyMatched(allocator, text, .llama3, 0, out),
+        .deepseek_v4 => try splitDeepseek(allocator, text, out),
+    }
+}
+
+/// Compose digit, CJK, and general Splits in their serialized order. Every
+/// later stage runs independently inside each earlier range: it may subdivide
+/// that range, but no code path can rejoin two ranges from an earlier stage.
+fn splitDeepseek(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(Split),
+) !void {
+    var digit_splits: std.ArrayList(Split) = .empty;
+    defer digit_splits.deinit(allocator);
+    try splitIsolated(allocator, text, .deepseek_digits, 0, &digit_splits);
+
+    var cjk_splits: std.ArrayList(Split) = .empty;
+    defer cjk_splits.deinit(allocator);
+    for (digit_splits.items) |range| {
+        const base_offset: usize = range.start;
+        const piece = text[range.start..range.end];
+        try splitIsolated(
+            allocator,
+            piece,
+            .deepseek_cjk,
+            base_offset,
+            &cjk_splits,
+        );
+    }
+
+    for (cjk_splits.items) |range| {
+        const base_offset: usize = range.start;
+        const piece = text[range.start..range.end];
+        try splitIsolated(
+            allocator,
+            piece,
+            .deepseek_general,
+            base_offset,
+            out,
+        );
+    }
+}
+
+/// Reproduce leftmost-first matching for grammars whose alternatives cover all
+/// valid UTF-8. Failure is a hard error rather than permission to skip input.
+fn splitFullyMatched(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    stage: Stage,
+    base_offset: usize,
+    out: *std.ArrayList(Split),
+) !void {
+    var index: usize = 0;
+    while (index < text.len) {
+        const start = index;
+        const match_end = (try matchAt(stage, text, index)) orelse
+            return error.Unsupported;
+        std.debug.assert(match_end > start);
+        std.debug.assert(match_end <= text.len);
+        try appendRange(allocator, base_offset, start, match_end, out);
+        index = match_end;
+    }
+}
+
+/// Reproduce tokenizers' Isolated behavior, including unmatched gaps. The
+/// search advances one scalar at a time until the leftmost match; gaps become
+/// their own ranges instead of being dropped or merged across a match.
+fn splitIsolated(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    stage: Stage,
+    base_offset: usize,
+    out: *std.ArrayList(Split),
+) !void {
+    var index: usize = 0;
+    var gap_start: usize = 0;
+    while (index < text.len) {
+        if (try matchAt(stage, text, index)) |match_end| {
+            std.debug.assert(match_end > index);
+            std.debug.assert(match_end <= text.len);
+            if (gap_start < index) {
+                try appendRange(allocator, base_offset, gap_start, index, out);
+            }
+            try appendRange(allocator, base_offset, index, match_end, out);
+            index = match_end;
+            gap_start = match_end;
+        } else {
+            const decoded = try decodeAt(text, index);
+            index += decoded.len;
+        }
+    }
+    if (gap_start < text.len) {
+        try appendRange(allocator, base_offset, gap_start, text.len, out);
+    }
+}
+
+fn appendRange(
+    allocator: std.mem.Allocator,
+    base_offset: usize,
+    start: usize,
+    end: usize,
+    out: *std.ArrayList(Split),
+) !void {
+    std.debug.assert(end > start);
+    std.debug.assert(base_offset <= std.math.maxInt(u32));
+    std.debug.assert(end <= std.math.maxInt(u32) - base_offset);
+    try out.append(allocator, .{
+        .start = @intCast(base_offset + start),
+        .end = @intCast(base_offset + end),
+    });
+}
+
+fn matchAt(stage: Stage, text: []const u8, index: usize) !?usize {
+    return switch (stage) {
+        .qwen => matchQwen(text, index),
+        .gpt2 => matchGpt2(text, index),
+        .llama3 => matchLlama3(text, index),
+        .deepseek_digits => numberRunEnd(text, index, .triple),
+        .deepseek_cjk => cjkRunEnd(text, index),
+        .deepseek_general => matchDeepseekGeneral(text, index),
+    };
+}
+
+fn matchQwen(text: []const u8, index: usize) !?usize {
+    var end = contractionEnd(text, index, .ascii_insensitive);
+    if (end == null) end = try letterRunEnd(text, index, .qwen);
+    if (end == null) end = try numberRunEnd(text, index, .single);
+    if (end == null) end = try punctuationEnd(text, index, .qwen);
+    if (end == null) end = try whiteSpaceEnd(text, index, true);
+    return end;
+}
+
+fn matchGpt2(text: []const u8, index: usize) !?usize {
+    var end = contractionEnd(text, index, .sensitive);
+    if (end == null) end = try letterRunEnd(text, index, .gpt2);
+    if (end == null) end = try numberRunEnd(text, index, .gpt2);
+    if (end == null) end = try punctuationEnd(text, index, .gpt2);
+    if (end == null) end = try whiteSpaceEnd(text, index, false);
+    return end;
+}
+
+fn matchLlama3(text: []const u8, index: usize) !?usize {
+    var end = contractionEnd(text, index, .ascii_insensitive);
+    if (end == null) end = try letterRunEnd(text, index, .llama3);
+    if (end == null) end = try numberRunEnd(text, index, .triple);
+    if (end == null) end = try punctuationEnd(text, index, .llama3);
+    if (end == null) end = try whiteSpaceEnd(text, index, true);
+    return end;
+}
+
+fn matchDeepseekGeneral(text: []const u8, index: usize) !?usize {
+    var end = asciiPunctuationWordEnd(text, index);
+    if (end == null) end = try letterRunEnd(text, index, .deepseek);
+    if (end == null) end = try punctuationEnd(text, index, .deepseek);
+    if (end == null) end = try whiteSpaceEnd(text, index, true);
+    return end;
+}
+
+fn decodeAt(text: []const u8, index: usize) error{InvalidUtf8}!Decoded {
+    std.debug.assert(index < text.len);
+    const first = text[index];
+    if (first < 0x80) {
+        return .{ .code_point = first, .len = 1 };
+    }
+
+    var len: u8 = 0;
+    var minimum: u32 = 0;
+    if (first >= 0xc2) {
+        if (first <= 0xdf) {
+            len = 2;
+            minimum = 0x80;
+        } else if (first <= 0xef) {
+            len = 3;
+            minimum = 0x800;
+        } else if (first <= 0xf4) {
+            len = 4;
+            minimum = 0x10000;
+        } else {
+            return error.InvalidUtf8;
+        }
+    } else {
+        return error.InvalidUtf8;
+    }
+
+    if (len > text.len - index) return error.InvalidUtf8;
+    var code_point: u32 = switch (len) {
+        2 => first & 0x1f,
+        3 => first & 0x0f,
+        4 => first & 0x07,
+        else => unreachable,
+    };
+    var continuation_index: usize = 1;
+    while (continuation_index < len) : (continuation_index += 1) {
+        const byte = text[index + continuation_index];
+        if ((byte & 0xc0) != 0x80) return error.InvalidUtf8;
+        code_point = (code_point << 6) | (byte & 0x3f);
+    }
+    if (code_point < minimum) return error.InvalidUtf8;
+    if (code_point > 0x10ffff) return error.InvalidUtf8;
+    if (code_point >= 0xd800) {
+        if (code_point <= 0xdfff) return error.InvalidUtf8;
+    }
+    return .{ .code_point = @intCast(code_point), .len = len };
+}
+
+fn lowerAscii(byte: u8) u8 {
+    if (byte >= 'A') {
+        if (byte <= 'Z') return byte + ('a' - 'A');
+    }
+    return byte;
+}
+
+fn contractionEnd(
+    text: []const u8,
+    index: usize,
+    folding: ContractionFolding,
+) ?usize {
+    for (contraction_alternatives) |alternative| {
+        if (alternative.len > text.len - index) continue;
+        var matched = true;
+        for (alternative, 0..) |expected, offset| {
+            const actual = text[index + offset];
+            const comparable = switch (folding) {
+                .sensitive => actual,
+                // Preserve Qwen's established ASCII folding while the
+                // ProbeOracleEdges U+017F simple-fold question remains open.
+                .ascii_insensitive => lowerAscii(actual),
+            };
+            if (comparable != expected) {
+                matched = false;
+                break;
+            }
+        }
+        if (matched) return index + alternative.len;
+    }
+    return null;
+}
+
+fn isLetterTarget(code_point: u21, grammar: LetterGrammar) bool {
+    if (categories.isLetter(code_point)) return true;
+    return switch (grammar) {
+        .qwen, .deepseek => categories.isMark(code_point),
+        .gpt2, .llama3 => false,
+    };
+}
+
+fn canPrefixLetters(code_point: u21, grammar: LetterGrammar) bool {
+    switch (grammar) {
+        .gpt2 => return code_point == ' ',
+        .qwen, .llama3 => {
+            if (code_point == '\r') return false;
+            if (code_point == '\n') return false;
+            if (categories.isLetter(code_point)) return false;
+            if (categories.isNumber(code_point)) return false;
+            return true;
+        },
+        .deepseek => {
+            if (code_point == '\r') return false;
+            if (code_point == '\n') return false;
+            if (categories.isLetter(code_point)) return false;
+            if (deepseek_categories.isPunctuationOrSymbol(code_point)) return false;
+            return true;
+        },
+    }
+}
+
+fn letterRunEnd(
+    text: []const u8,
+    index: usize,
+    grammar: LetterGrammar,
+) !?usize {
+    const first = try decodeAt(text, index);
+    var cursor = index;
+    if (isLetterTarget(first.code_point, grammar)) {
+        cursor += first.len;
+    } else {
+        if (!canPrefixLetters(first.code_point, grammar)) return null;
+        const prefix_end = index + first.len;
+        if (prefix_end == text.len) return null;
+        const next = try decodeAt(text, prefix_end);
+        if (!isLetterTarget(next.code_point, grammar)) return null;
+        // Greedy optional prefixes backtrack when a mark can join the target
+        // run. Starting the run at prefix_end preserves the same match end.
+        cursor = prefix_end;
+    }
+
+    var steps: usize = 0;
+    while (cursor < text.len) : (steps += 1) {
+        std.debug.assert(steps <= text.len);
+        const decoded = try decodeAt(text, cursor);
+        if (!isLetterTarget(decoded.code_point, grammar)) break;
+        cursor += decoded.len;
+    }
+    return cursor;
+}
+
+fn numberRunEnd(
+    text: []const u8,
+    index: usize,
+    grammar: NumberGrammar,
+) !?usize {
+    var cursor = index;
+    var decoded = try decodeAt(text, cursor);
+    if (grammar == .gpt2) {
+        if (decoded.code_point == ' ') {
+            cursor += decoded.len;
+            if (cursor == text.len) return null;
+            decoded = try decodeAt(text, cursor);
+        }
+    }
+    if (!categories.isNumber(decoded.code_point)) return null;
+
+    const count_max: usize = switch (grammar) {
+        .single => 1,
+        .triple => 3,
+        .gpt2 => text.len,
+    };
+    var count: usize = 0;
+    while (cursor < text.len) {
+        if (count == count_max) break;
+        decoded = try decodeAt(text, cursor);
+        if (!categories.isNumber(decoded.code_point)) break;
+        cursor += decoded.len;
+        count += 1;
+    }
+    std.debug.assert(count > 0);
+    return cursor;
+}
+
+fn isPunctuationTarget(code_point: u21, grammar: PunctuationGrammar) bool {
+    if (grammar == .deepseek) {
+        return deepseek_categories.isPunctuationOrSymbol(code_point);
+    }
+    if (categories.isWhiteSpace(code_point)) return false;
+    if (categories.isLetter(code_point)) return false;
+    if (categories.isNumber(code_point)) return false;
+    if (grammar == .qwen) {
+        if (categories.isMark(code_point)) return false;
+    }
+    return true;
+}
+
+fn punctuationEnd(
+    text: []const u8,
+    index: usize,
+    grammar: PunctuationGrammar,
+) !?usize {
+    const first = try decodeAt(text, index);
+    var cursor = index;
+    var decoded = first;
+    if (first.code_point == ' ') {
+        cursor += first.len;
+        if (cursor == text.len) return null;
+        decoded = try decodeAt(text, cursor);
+        if (!isPunctuationTarget(decoded.code_point, grammar)) return null;
+    } else {
+        if (!isPunctuationTarget(first.code_point, grammar)) return null;
+    }
+
+    var steps: usize = 0;
+    while (cursor < text.len) : (steps += 1) {
+        std.debug.assert(steps <= text.len);
+        decoded = try decodeAt(text, cursor);
+        if (!isPunctuationTarget(decoded.code_point, grammar)) break;
+        cursor += decoded.len;
+    }
+
+    // GPT-2's built-in pattern has no trailing CR/LF class. The other three
+    // general grammars consume precisely CR and LF, not all line separators.
+    if (grammar != .gpt2) {
+        while (cursor < text.len) : (steps += 1) {
+            std.debug.assert(steps <= text.len);
+            decoded = try decodeAt(text, cursor);
+            if (decoded.code_point != '\r') {
+                if (decoded.code_point != '\n') break;
+            }
+            cursor += decoded.len;
+        }
+    }
+    return cursor;
+}
+
+fn whiteSpaceEnd(
+    text: []const u8,
+    index: usize,
+    has_newline_alternative: bool,
+) !?usize {
+    const run = try whiteSpaceRun(text, index);
+    if (run.end == index) return null;
+
+    if (has_newline_alternative) {
+        if (run.last_newline_end) |newline_end| {
+            // Greedy \s* backtracks to the last CR/LF. Later non-newline
+            // whitespace remains for another match.
+            return newline_end;
+        }
+    }
+    if (run.end == text.len) {
+        // At the end of this pre-token, greedy \s+ satisfies (?!\S). Added
+        // token extraction and DeepSeek stages therefore supply true gap ends.
+        return run.end;
+    }
+    if (run.last_start > index) {
+        // Before a nonspace, A6 leaves exactly the final Unicode scalar. The
+        // lookahead then sees whitespace rather than \S.
+        return run.last_start;
+    }
+    // A lone scalar cannot backtrack to an empty \s+, so the final \s+ wins.
+    return run.end;
+}
+
+fn whiteSpaceRun(text: []const u8, index: usize) !WhiteSpaceRun {
+    var cursor = index;
+    var last_start = index;
+    var last_newline_end: ?usize = null;
+    var steps: usize = 0;
+    while (cursor < text.len) : (steps += 1) {
+        std.debug.assert(steps <= text.len);
+        const decoded = try decodeAt(text, cursor);
+        if (!categories.isWhiteSpace(decoded.code_point)) break;
+        last_start = cursor;
+        cursor += decoded.len;
+        if (decoded.code_point == '\r') {
+            last_newline_end = cursor;
+        } else if (decoded.code_point == '\n') {
+            last_newline_end = cursor;
+        }
+    }
+    return .{
+        .end = cursor,
+        .last_start = last_start,
+        .last_newline_end = last_newline_end,
+    };
+}
+
+fn isDeepseekCjk(code_point: u21) bool {
+    if (code_point >= 0x4E00) {
+        if (code_point <= 0x9FA5) return true;
+    }
+    if (code_point >= 0x3040) {
+        if (code_point <= 0x309F) return true;
+    }
+    if (code_point >= 0x30A0) {
+        if (code_point <= 0x30FF) return true;
+    }
+    return false;
+}
+
+fn cjkRunEnd(text: []const u8, index: usize) !?usize {
+    const first = try decodeAt(text, index);
+    if (!isDeepseekCjk(first.code_point)) return null;
+
+    var cursor = index;
+    var steps: usize = 0;
+    while (cursor < text.len) : (steps += 1) {
+        std.debug.assert(steps <= text.len);
+        const decoded = try decodeAt(text, cursor);
+        if (!isDeepseekCjk(decoded.code_point)) break;
+        cursor += decoded.len;
+    }
+    return cursor;
+}
+
+fn isDeepseekAsciiPunctuation(byte: u8) bool {
+    return switch (byte) {
+        0x21...0x2f, 0x3a...0x40, 0x5b...0x60, 0x7b...0x7e => true,
+        else => false,
+    };
+}
+
+fn isAsciiLetter(byte: u8) bool {
+    if (byte >= 'A') {
+        if (byte <= 'Z') return true;
+    }
+    if (byte >= 'a') {
+        if (byte <= 'z') return true;
+    }
+    return false;
+}
+
+fn asciiPunctuationWordEnd(text: []const u8, index: usize) ?usize {
+    if (!isDeepseekAsciiPunctuation(text[index])) return null;
+    var cursor = index + 1;
+    if (cursor == text.len) return null;
+    if (!isAsciiLetter(text[cursor])) return null;
+    while (cursor < text.len) {
+        if (!isAsciiLetter(text[cursor])) break;
+        cursor += 1;
+    }
+    return cursor;
+}
+
+fn expectSplitTexts(text: []const u8, expected: []const []const u8) !void {
+    try expectGrammarSplitTexts(.qwen, text, expected);
+}
+
+fn expectGrammarSplitTexts(
+    grammar: Grammar,
+    text: []const u8,
+    expected: []const []const u8,
+) !void {
+    var splits: std.ArrayList(Split) = .empty;
+    defer splits.deinit(std.testing.allocator);
+    try splitWithGrammar(std.testing.allocator, text, grammar, &splits);
+    try std.testing.expectEqual(expected.len, splits.items.len);
+    var covered: usize = 0;
+    for (splits.items, expected) |range, expected_text| {
+        try std.testing.expectEqual(@as(u32, @intCast(covered)), range.start);
+        try std.testing.expect(range.end > range.start);
+        try std.testing.expectEqualStrings(
+            expected_text,
+            text[range.start..range.end],
+        );
+        covered = range.end;
+    }
+    try std.testing.expectEqual(text.len, covered);
+}
+
+fn expectExhaustiveCoverage(
+    grammar: Grammar,
+    atoms: []const []const u8,
+    length_max: usize,
+) !void {
+    var splits: std.ArrayList(Split) = .empty;
+    defer splits.deinit(std.testing.allocator);
+
+    var combination_count: usize = 1;
+    var length: usize = 0;
+    while (length <= length_max) : (length += 1) {
+        var combination: usize = 0;
+        while (combination < combination_count) : (combination += 1) {
+            var encoded: [48]u8 = undefined;
+            var encoded_len: usize = 0;
+            var digits = combination;
+            var position: usize = 0;
+            while (position < length) : (position += 1) {
+                const atom = atoms[digits % atoms.len];
+                digits /= atoms.len;
+                std.debug.assert(atom.len <= encoded.len - encoded_len);
+                @memcpy(encoded[encoded_len..][0..atom.len], atom);
+                encoded_len += atom.len;
+            }
+            const text = encoded[0..encoded_len];
+            splits.clearRetainingCapacity();
+            try splitWithGrammar(std.testing.allocator, text, grammar, &splits);
+            var covered: usize = 0;
+            for (splits.items) |range| {
+                try std.testing.expectEqual(@as(u32, @intCast(covered)), range.start);
+                try std.testing.expect(range.end > range.start);
+                try std.testing.expect(range.end <= text.len);
+                covered = range.end;
+            }
+            try std.testing.expectEqual(text.len, covered);
+        }
+        combination_count *= atoms.len;
+    }
+}
+
+test "grammar alternatives preserve contractions, digits, punctuation, and whitespace" {
+    // These focused cases pair expected byte strings with the scanner so a
+    // wrong alternation priority cannot hide behind coverage alone.
+    try expectSplitTexts("I'm you're THEY'LL abc'D", &.{
+        "I", "'m", " you", "'re", " THEY", "'LL", " abc", "'D",
+    });
+    try expectSplitTexts("a's", &.{ "a", "'s" });
+    try expectSplitTexts("a'S", &.{ "a", "'S" });
+    try expectSplitTexts("t't", &.{ "t", "'t" });
+    try expectSplitTexts("v've", &.{ "v", "'ve" });
+    try expectSplitTexts("abc...123", &.{ "abc", "...", "1", "2", "3" });
+    try expectSplitTexts("1234567890", &.{
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+    });
+    try expectSplitTexts("...\r\n  ", &.{ "...\r\n", "  " });
+    try expectSplitTexts(" \t\r\n  x", &.{ " \t\r\n", " ", " x" });
+    try expectSplitTexts("\t\t", &.{"\t\t"});
+    try expectSplitTexts("  hello  ", &.{ " ", " hello", "  " });
+    try expectSplitTexts("a   b", &.{ "a", "  ", " b" });
+    try expectSplitTexts("a   ", &.{ "a", "   " });
+    try expectSplitTexts("\tword", &.{"\tword"});
+    try expectSplitTexts("\u{2003}hello", &.{"\u{2003}hello"});
+    try expectSplitTexts("\x00\x00a", &.{ "\x00\x00", "a" });
+    try expectSplitTexts("\x00a", &.{"\x00a"});
+    try expectSplitTexts("\n\n\r\n", &.{"\n\n\r\n"});
+    try expectSplitTexts("é\u{0308}", &.{"é\u{0308}"});
+    try expectSplitTexts("\u{0308}", &.{"\u{0308}"});
+}
+
+test "scanner covers every exhaustive short mixed-category string" {
+    // Enumerate all 7,380 strings of length zero through four over ASCII,
+    // multibyte, and combining-code-point atoms, then assert exact coverage.
+    const atoms = [_][]const u8{
+        "a",        " ", "\n", "\"", "t", ".", "1",
+        "é",
+        "\u{0308}",
+    };
+    var splits: std.ArrayList(Split) = .empty;
+    defer splits.deinit(std.testing.allocator);
+
+    var combination_count: usize = 1;
+    var length: usize = 0;
+    while (length <= 4) : (length += 1) {
+        var combination: usize = 0;
+        while (combination < combination_count) : (combination += 1) {
+            var encoded: [8]u8 = undefined;
+            var encoded_len: usize = 0;
+            var digits = combination;
+            var position: usize = 0;
+            while (position < length) : (position += 1) {
+                const atom = atoms[digits % atoms.len];
+                digits /= atoms.len;
+                @memcpy(encoded[encoded_len..][0..atom.len], atom);
+                encoded_len += atom.len;
+            }
+            const text = encoded[0..encoded_len];
+            splits.clearRetainingCapacity();
+            try split(std.testing.allocator, text, &splits);
+            var covered: usize = 0;
+            for (splits.items) |range| {
+                try std.testing.expectEqual(@as(u32, @intCast(covered)), range.start);
+                try std.testing.expect(range.end > range.start);
+                try std.testing.expect(range.end <= text.len);
+                covered = range.end;
+            }
+            try std.testing.expectEqual(text.len, covered);
+        }
+        combination_count *= atoms.len;
+    }
+}
+
+test "scanner rejects malformed UTF-8" {
+    const malformed = [_][]const u8{
+        "\x80",             "\xc0\x80",         "\xe0\x80\x80",     "\xed\xa0\x80",
+        "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xe2\x82",
+        "valid\xff",
+    };
+    for (malformed) |text| {
+        var splits: std.ArrayList(Split) = .empty;
+        defer splits.deinit(std.testing.allocator);
+        try std.testing.expectError(
+            error.InvalidUtf8,
+            split(std.testing.allocator, text, &splits),
+        );
+    }
+}
+
+test "GPT-2 built-in ByteLevel grammar matches the oracle probe spans" {
+    // Assert original input spans rather than ids because BPE can hide an
+    // incorrect boundary when no merge crosses it.
+    try expectGrammarSplitTexts(.gpt2, "hello world, 123! don't stop", &.{
+        "hello", " world", ",", " 123", "!", " don", "'t", " stop",
+    });
+    try expectGrammarSplitTexts(.gpt2, "1234567890", &.{"1234567890"});
+    try expectGrammarSplitTexts(.gpt2, "DON'T 'RE", &.{
+        "DON", "'", "T", " '", "RE",
+    });
+    try expectGrammarSplitTexts(.gpt2, "don't stop 'Re 'LL", &.{
+        "don", "'t", " stop", " '", "Re", " '", "LL",
+    });
+    try expectGrammarSplitTexts(.gpt2, "...\r\n  ", &.{ "...", "\r\n  " });
+}
+
+test "Llama grammar matches digit, contraction, mark, and whitespace probes" {
+    // The explicit Llama Split has letters without marks, one optional broad
+    // prefix, and at most three Number scalars per match.
+    try expectGrammarSplitTexts(.llama3, "1234567890", &.{
+        "123", "456", "789", "0",
+    });
+    try expectGrammarSplitTexts(.llama3, "don't don'T", &.{
+        "don", "'t", " don", "'T",
+    });
+    try expectGrammarSplitTexts(.llama3, "a\u{0301}\u{0302}b", &.{
+        "a", "\u{0301}\u{0302}", "b",
+    });
+    try expectGrammarSplitTexts(.llama3, "a   b\r\nc", &.{
+        "a", "  ", " b", "\r\n", "c",
+    });
+}
+
+test "DeepSeek sequential Split composition preserves earlier boundaries" {
+    // These are the final spans after digit, then CJK, then general Split;
+    // U+30A0/U+30FF specifically proves that stage three subdivides stage two.
+    try expectGrammarSplitTexts(.deepseek_v4, "1234567890", &.{
+        "123", "456", "789", "0",
+    });
+    try expectGrammarSplitTexts(
+        .deepseek_v4,
+        "中文abcひらがな123カタカナ!hello",
+        &.{ "中文", "abc", "ひらがな", "123", "カタカナ", "!hello" },
+    );
+    try expectGrammarSplitTexts(.deepseek_v4, "!hello ?World !é", &.{
+        "!hello", " ?", "World", " !", "é",
+    });
+    try expectGrammarSplitTexts(
+        .deepseek_v4,
+        "\u{4DFF}\u{4E00}\u{9FA5}\u{9FA6}\u{303F}" ++
+            "\u{3040}\u{309F}\u{30A0}\u{30FF}\u{3100}",
+        &.{
+            "\u{4DFF}",
+            "\u{4E00}\u{9FA5}",
+            "\u{9FA6}",
+            "\u{303F}",
+            "\u{3040}\u{309F}",
+            "\u{30A0}",
+            "\u{30FF}",
+            "\u{3100}",
+        },
+    );
+}
+
+test "DeepSeek CJK edges and Isolated gaps retain exact input spans" {
+    // Outside scalars can group with each other in stage three, but cannot
+    // rejoin a CJK range isolated by stage two. Controls can remain unmatched.
+    try expectGrammarSplitTexts(
+        .deepseek_v4,
+        "\u{4DFF}\u{4E00}\u{9FA5}\u{9FA6}\u{9FFF}",
+        &.{
+            "\u{4DFF}",
+            "\u{4E00}\u{9FA5}",
+            "\u{9FA6}\u{9FFF}",
+        },
+    );
+    try expectGrammarSplitTexts(
+        .deepseek_v4,
+        "\u{303F}\u{3040}\u{309F}\u{30A0}\u{30FF}\u{3100}",
+        &.{
+            "\u{303F}",
+            "\u{3040}\u{309F}",
+            "\u{30A0}",
+            "\u{30FF}",
+            "\u{3100}",
+        },
+    );
+    try expectGrammarSplitTexts(.deepseek_v4, "\x00\x01a", &.{
+        "\x00", "\x01a",
+    });
+    try expectGrammarSplitTexts(.deepseek_v4, "a\u{0301}\u{0302}b", &.{
+        "a\u{0301}\u{0302}b",
+    });
+}
+
+test "whitespace backtracking consumes scalars and observes each gap end" {
+    // NBSP is one scalar despite its two UTF-8 bytes. DeepSeek's digit stage
+    // also turns `a  1` into a gap ending in whitespace before stage three.
+    try expectGrammarSplitTexts(.qwen, "a\t\u{00A0}b", &.{
+        "a", "\t", "\u{00A0}b",
+    });
+    try expectGrammarSplitTexts(.gpt2, "a\t\u{00A0}b", &.{
+        "a", "\t", "\u{00A0}", "b",
+    });
+    try expectGrammarSplitTexts(.llama3, "a\t\u{00A0}b", &.{
+        "a", "\t", "\u{00A0}b",
+    });
+    try expectGrammarSplitTexts(.deepseek_v4, "a\t\u{00A0}b", &.{
+        "a", "\t", "\u{00A0}b",
+    });
+
+    try expectGrammarSplitTexts(.qwen, "a  1", &.{ "a", " ", " ", "1" });
+    try expectGrammarSplitTexts(.gpt2, "a  1", &.{ "a", " ", " 1" });
+    try expectGrammarSplitTexts(.llama3, "a  1", &.{ "a", " ", " ", "1" });
+    try expectGrammarSplitTexts(.deepseek_v4, "a  1", &.{ "a", "  ", "1" });
+
+    try expectGrammarSplitTexts(.qwen, "a \r\t\n  b", &.{
+        "a", " \r\t\n", " ", " b",
+    });
+    try expectGrammarSplitTexts(.gpt2, "a \r\t\n  b", &.{
+        "a", " \r\t\n ", " b",
+    });
+    try expectGrammarSplitTexts(.llama3, "a \r\t\n  b", &.{
+        "a", " \r\t\n", " ", " b",
+    });
+    try expectGrammarSplitTexts(.deepseek_v4, "a \r\t\n  b", &.{
+        "a", " \r\t\n", " ", " b",
+    });
+
+    try expectGrammarSplitTexts(.qwen, "a\r\n\r\n   ", &.{
+        "a", "\r\n\r\n", "   ",
+    });
+    try expectGrammarSplitTexts(.gpt2, "a\r\n\r\n   ", &.{
+        "a", "\r\n\r\n   ",
+    });
+    try expectGrammarSplitTexts(.qwen, " \n ", &.{ " \n", " " });
+    try expectGrammarSplitTexts(.gpt2, " \n ", &.{" \n "});
+}
+
+test "explicit newline classes mean CR and LF only" {
+    // U+2028 is White_Space but cannot be absorbed by a trailing [\r\n]*.
+    const line_separator = "!\u{2028}";
+    const separated = [_][]const u8{ "!", "\u{2028}" };
+    try expectGrammarSplitTexts(.qwen, line_separator, &separated);
+    try expectGrammarSplitTexts(.gpt2, line_separator, &separated);
+    try expectGrammarSplitTexts(.llama3, line_separator, &separated);
+    try expectGrammarSplitTexts(.deepseek_v4, line_separator, &separated);
+
+    // DeepSeek's literal stored CR/LF bytes have the same matching meaning as
+    // regex escapes, including their priority after punctuation+ASCII-word.
+    try expectGrammarSplitTexts(.deepseek_v4, "!!!\r\n  ", &.{
+        "!!!\r\n", "  ",
+    });
+    try expectGrammarSplitTexts(.deepseek_v4, "!abc\r\n", &.{
+        "!abc", "\r\n",
+    });
+}
+
+test "number grammars include Nl and No rather than only decimal digits" {
+    // Roman numeral seven is Nl and superscript two is No. Both are \p{N}.
+    try std.testing.expect(categories.isNumber(0x2167));
+    try std.testing.expect(!categories.isLetter(0x2167));
+    try std.testing.expect(categories.isNumber(0x00B2));
+    const numbers = "\u{2167}\u{00B2}";
+    try expectGrammarSplitTexts(.qwen, numbers, &.{
+        "\u{2167}", "\u{00B2}",
+    });
+    try expectGrammarSplitTexts(.gpt2, numbers, &.{numbers});
+    try expectGrammarSplitTexts(.llama3, numbers, &.{numbers});
+    try expectGrammarSplitTexts(.deepseek_v4, numbers, &.{numbers});
+}
+
+test "scanner whitespace uses the Unicode White_Space property" {
+    // These positive and negative cases prevent replacing Oniguruma's class
+    // with ASCII whitespace, Python isspace, or a general-category shortcut.
+    const whitespace = [_]u21{
+        0x00A0, 0x0085, 0x1680, 0x2028, 0x2029,
+        0x202F, 0x205F, 0x3000,
+    };
+    for (whitespace) |code_point| {
+        try std.testing.expect(categories.isWhiteSpace(code_point));
+    }
+    var code_point: u21 = 0x2000;
+    while (code_point <= 0x200A) : (code_point += 1) {
+        try std.testing.expect(categories.isWhiteSpace(code_point));
+    }
+    for ([_]u21{ 0x200B, 0xFEFF, 0x001C }) |non_whitespace| {
+        try std.testing.expect(!categories.isWhiteSpace(non_whitespace));
+    }
+}
+
+test "Unicode 16 classification excludes letters first assigned in Unicode 17" {
+    // U+A7CE is Lu in Unicode 17 and unassigned in the pinned Unicode 16 UCD.
+    // Treating it as a letter would incorrectly join all three scalars.
+    try std.testing.expect(!categories.isLetter(0xA7CE));
+    const text = "a\u{A7CE}b";
+    try expectGrammarSplitTexts(.qwen, text, &.{ "a", "\u{A7CE}b" });
+    try expectGrammarSplitTexts(.gpt2, text, &.{ "a", "\u{A7CE}", "b" });
+    try expectGrammarSplitTexts(.llama3, text, &.{ "a", "\u{A7CE}b" });
+    try expectGrammarSplitTexts(.deepseek_v4, text, &.{ "a", "\u{A7CE}b" });
+}
+
+test "ordered contractions have no boundary and follow earlier punctuation" {
+    // A punctuation run beginning at `!` consumes the apostrophe before the
+    // contraction alternative can run there. Conversely, `'s` needs no boundary.
+    for ([_]Grammar{ .qwen, .gpt2, .llama3, .deepseek_v4 }) |grammar| {
+        try expectGrammarSplitTexts(grammar, "!'s", &.{ "!'", "s" });
+    }
+    for ([_]Grammar{ .qwen, .gpt2, .llama3 }) |grammar| {
+        try expectGrammarSplitTexts(grammar, "'st", &.{ "'s", "t" });
+        try expectGrammarSplitTexts(grammar, "'VeX", &.{ "'Ve", "X" });
+    }
+    try expectGrammarSplitTexts(.deepseek_v4, "'st", &.{"'st"});
+    try expectGrammarSplitTexts(.deepseek_v4, "'VeX", &.{"'VeX"});
+    try expectGrammarSplitTexts(.gpt2, "'VeX", &.{ "'", "VeX" });
+    try expectGrammarSplitTexts(.qwen, "'ERemainder", &.{"'ERemainder"});
+    try expectGrammarSplitTexts(.llama3, "'ERemainder", &.{"'ERemainder"});
+    try expectGrammarSplitTexts(.gpt2, "'ERemainder", &.{ "'", "ERemainder" });
+    try expectGrammarSplitTexts(.deepseek_v4, "'ERemainder", &.{"'ERemainder"});
+
+    const right_apostrophe = "\u{2019}st";
+    try expectGrammarSplitTexts(.qwen, right_apostrophe, &.{right_apostrophe});
+    try expectGrammarSplitTexts(.gpt2, right_apostrophe, &.{
+        "\u{2019}", "st",
+    });
+    try expectGrammarSplitTexts(.llama3, right_apostrophe, &.{right_apostrophe});
+    try expectGrammarSplitTexts(.deepseek_v4, right_apostrophe, &.{
+        "\u{2019}", "st",
+    });
+
+    // U+02BC is a modifier letter, not an ASCII contraction delimiter.
+    const modifier_apostrophe = "\u{02BC}st";
+    for ([_]Grammar{ .qwen, .gpt2, .llama3, .deepseek_v4 }) |grammar| {
+        try expectGrammarSplitTexts(grammar, modifier_apostrophe, &.{
+            modifier_apostrophe,
+        });
+    }
+}
+
+test "non-ASCII contraction simple folding awaits the dedicated oracle probe" {
+    // TODO(ProbeOracleEdges): Pin the exact Qwen and Llama spans for "'ſa"
+    // when the (?i:'s) U+017F result lands; ASCII folding remains implemented.
+    return error.SkipZigTest;
+}
+
+test "GPT-2 covers every exhaustive short mixed-category string" {
+    // Include marks, NBSP, and a non-ASCII number so coverage alone cannot be
+    // satisfied by an ASCII-only approximation of the built-in grammar.
+    const atoms = [_][]const u8{
+        "a", " ", "\n", "'", "!", "1", "é", "\u{0308}", "\u{00A0}",
+    };
+    try expectExhaustiveCoverage(.gpt2, &atoms, 4);
+}
+
+test "Llama covers every exhaustive short mixed-category string" {
+    // Digit groups, marks, CRLF, and Unicode whitespace all interact with the
+    // optional prefix and therefore belong in the same enumeration alphabet.
+    const atoms = [_][]const u8{
+        "a", " ", "\r", "\n", "'", "1", "\u{0308}", "\u{00A0}", "\u{2167}",
+    };
+    try expectExhaustiveCoverage(.llama3, &atoms, 4);
+}
+
+test "DeepSeek covers every exhaustive short staged-grammar string" {
+    // NUL exercises retained unmatched gaps; the CJK atoms cross all three
+    // stages. Every output range must remain nonempty and contiguous.
+    const atoms = [_][]const u8{
+        "a", " ", "\n", "!", "1", "\x00", "\u{0308}",
+        "\u{4E00}", "\u{30A0}", "\u{30FF}",
+    };
+    try expectExhaustiveCoverage(.deepseek_v4, &atoms, 3);
+}
+
+test "new grammars reject malformed UTF-8" {
+    // Rust &str cannot represent these inputs, so native rejection is tested
+    // independently of the oracle fixtures for every newly selectable grammar.
+    const malformed = [_][]const u8{
+        "\x80", "\xc0\x80", "\xe0\x80\x80", "\xed\xa0\x80",
+        "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80",
+        "\xe2\x82", "valid\xff",
+    };
+    for ([_]Grammar{ .gpt2, .llama3, .deepseek_v4 }) |grammar| {
+        for (malformed) |text| {
+            var splits: std.ArrayList(Split) = .empty;
+            defer splits.deinit(std.testing.allocator);
+            try std.testing.expectError(
+                error.InvalidUtf8,
+                splitWithGrammar(std.testing.allocator, text, grammar, &splits),
+            );
+        }
+    }
+}

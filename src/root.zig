@@ -14,6 +14,7 @@ pub const compile = @import("compiler/compile.zig");
 pub const compiler_json = @import("compiler/json.zig");
 
 pub const nfc = @import("unicode/nfc.zig");
+pub const conformance = @import("unicode/conformance.zig");
 pub const nfc_tables = @import("unicode/nfc_tables.zig");
 pub const cat_tables = @import("unicode/cat_tables.zig");
 
@@ -41,6 +42,7 @@ test {
     _ = &compile;
     _ = &compiler_json;
     _ = &nfc;
+    _ = &conformance;
     _ = &nfc_tables;
     _ = &cat_tables;
     _ = &scanner;
