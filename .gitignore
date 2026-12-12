@@ -1,0 +1,10 @@
+.zig-cache/
+zig-out/
+vendor/
+models/
+fixtures/*.txt
+fixtures/_dl/
+oracle/fixtures-rs/target/
+oracle/py/.venv/
+*.o
+tokenizer_bench_results.json
