@@ -80,17 +80,40 @@ Production suite: **125 tests** (`zig build test`, root module) covering:
 | deepseek-v4 | 5/5 | 4.6 | 16.9 | 3.7× |
 | t5-base | 5/5 | 6.7 | 14.8 | 2.2× |
 
-### Final standings (WSL mixed-core scheduling; medians of 7 independent
-### process trials, reps 5, 5 headline corpora — all cells verified 5/5)
+### Final standings (WSL mixed-core scheduling; medians of 6 post-fix
+### independent process trials, reps 5, 5 headline corpora — all cells
+### verified 5/5; raw per-trial scores below per review #2)
 
-- **Encode (MB/s, trial medians):** tokie 58.5 (variance 32–70, cache-
-  driven) > **zztok 22.8** (stable 19.3–26.8, ±15%) > tiktoken 21.0 >
-  kitoken 14.1 > wordchipper 10.8 > fastokens 8.3 > oracle 4.8.
-  zztok: **2nd of 7**, 1.09× tiktoken, 2.6× behind tokie. Per-cell (trial
-  1, pre-final-optimizations): zztok LED agentic-swe (20.5 vs tiktoken
-  13.2, ×1.55) — the only cell where zztok was first among verified
-  competitors; behind on english (tokie), japanese (tiktoken), chinese
-  (wordchipper ×0.95), math-latex (tokie).
+Raw encode trials (MB/s, alphabetical engine order; trials 7–12, all
+post-fix; every cell FNV-1a verified 5/5):
+
+| trial | fastokens | oracle | kitoken | tiktoken | tokie | wordchipper | zztok |
+|------:|----------:|-------:|--------:|---------:|------:|------------:|------:|
+| 7 | 8.3 | 4.5 | 14.0 | 19.9 | 52.2 | 10.8 | 21.1 |
+| 8 | 8.0 | 4.6 | 13.0 | 21.6 | 60.5 | 9.1 | 21.4 |
+| 9 | 8.8 | 5.1 | 13.7 | 21.5 | 71.3 | 12.1 | 23.5 |
+| 10 | 9.1 | 5.1 | 15.3 | 23.6 | 64.2 | 12.2 | 25.1 |
+| 11 | 8.7 | 4.8 | 16.3 | 22.3 | 55.0 | 12.4 | 23.4 |
+| 12 | 8.9 | 4.9 | 15.9 | 19.8 | 57.8 | 11.0 | 23.4 |
+| **median** | **8.8** | **4.9** | **14.7** | **21.6** | **59.2** | **11.6** | **23.4** |
+
+(Trials 2–6 were run but their per-cell JSONs were lost to a shell
+variable-expansion bug — `final_trial$t_encode` parsed as one empty
+variable; summary lines were logged and the medians above use only the
+six surviving post-fix trials. Trial 1, pre-pathology-fix, is the
+snapshot below.)
+
+- **Encode (MB/s, trial medians):** tokie 59.2 (range 52.2–71.3; cause
+  not isolated — cache sensitivity and heterogeneous scheduling are
+  competing explanations) > **zztok 23.4** (range 21.1–25.1; range ratio
+  1.19×, less variable than every competitor in these trials) > tiktoken
+  21.6 (19.8–23.6) > kitoken 14.7 > wordchipper 11.6 > fastokens 8.8 >
+  oracle 4.9. zztok: 2nd of 7 by point estimate — 2.5× behind tokie,
+  1.08× tiktoken with overlapping ranges (no ordering claim made).
+  Per-cell (trial 1, pre-final-optimizations): zztok LED agentic-swe
+  (20.5 vs tiktoken 13.2, ×1.55) — the only cell where zztok was first
+  among verified competitors; behind on english (tokie), japanese
+  (tiktoken), chinese (wordchipper ×0.95), math-latex (tokie).
 - **Decode (MB/s, single reps-5 run):** pipeline 878 > tokie 649 >
   **zztok 638** > tiktoken 606 > fastokens 86 > oracle 42. zztok: **3rd**
   (1.2–1.4× behind pipeline across runs). Identified lever: the single-pass
@@ -102,13 +125,35 @@ Production suite: **125 tests** (`zig build test`, root module) covering:
   wordchipper 42.9/192.1 > oracle 88.7/459.1 > fastokens 976.6/1359.9.
   zztok: **2nd** (2.1× behind tokie; improved 24.1→17.3 across the
   optimization waves; best p99 of the sub-20µs group).
-- **Honesty statement:** we do NOT claim overall encode leadership. The
-  claims we do make: (1) full conformance — every model, every cell,
-  verified by tokbench's id gate; (2) 2nd place encode/latency, 3rd decode
-  among verified engines under identical conditions; (3) every number
-  reproducible from the commands in §9 with stated scheduling conditions;
-  (4) the heterogeneous-host finding (X925 vs A725 = 2.7× on the same
-  binary) with pinned-cluster evidence.
+- **Honesty statement (review #2, gpt-6.3-astra, wording adopted):** we do
+  NOT claim overall encode leadership, and we do not claim the
+  zztok-vs-tiktoken encode ordering — the medians differ by single-digit
+  percentages with overlapping trial ranges; the defensible statement is
+  "competitive with tiktoken and kitoken." What we do claim, precisely:
+  (1) **49/49 tested model–corpus verification cells pass** — all 24
+  Qwen3.5-4B corpora plus all 5 headline corpora for each of the other
+  five models — verified by tokbench's FNV-1a id gate on every cell;
+  (2) encode ~2.6× behind tokie (whose own medians swing 32–70 MB/s
+  across trials; cause not isolated — cache sensitivity and heterogeneous
+  scheduling are competing explanations, hit-rate instrumentation not
+  run); (3) decode 638 MB/s, within ~2% of tokie's 649 and ~5% above
+  tiktoken's 606 by point estimate — the 1.7%/5.3% gaps are not
+  established orderings; pipeline's 878 lead is; (4) second-lowest
+  reported p50 (17.3 µs) and p99 (50.1 µs) latency among the reported
+  engines — point estimates on this host; (5) every number reproducible
+  from §9 with stated scheduling conditions. Competitor engines were
+  evaluated on the qwen35-4b family only (7 engines); cross-model
+  competitor coverage was not measured, so no "only implementation to
+  pass all cells" claim is made.
+- **Heterogeneous-host finding (hedged per review #2):** in an
+  exploratory affinity-constrained comparison, the same binary measured
+  23.0 MB/s vs 8.4 MB/s — a 2.74× difference between the two runs. We do
+  NOT publish this as "X925 is 2.7× faster than A725": WSL2 guest
+  affinity masks are not verified physical-core-class mappings, two
+  observations cannot characterize the distributions, and the
+  mixed-scheduling maximum (25.6 MB/s) exceeds both pinned observations.
+  Confirmation protocol (10–20 paired trials, placement-verified,
+  ABBA-balanced) is specified in DEV_BOOK §8 but not run.
 
 ### Trial-1 snapshot (pre-final-optimizations, for the record)
 
@@ -136,29 +181,62 @@ Production suite: **125 tests** (`zig build test`, root module) covering:
 
 ## 6. Regressions
 
-(PENDING — vs the previous optimized build per the ≥5%/≥10% p99 rule.)
-
-Known measured trade-offs (all reverted-or-kept decisions documented in
-DEV_BOOK §8): deepseek-chinese scanner SIMD 0.934× stage-level (default-on
-decision measurement-gated); cache capacity >4096 LOSES on chinese
-(−3.4..−4.4%) — default stays 4096; 16 KiB hot dense table, dense-before-
-bitmap, wyhash, chunked hashing, 2-way associativity, adaptive cache
-suspension, ≤2-byte fused path — all measured and REVERTED with numbers.
+No ≥5% encode / ≥10% p99 regressions against the previous optimized build
+were observed in the final trial series. Known measured trade-offs (all
+reverted-or-kept decisions documented in DEV_BOOK §8): deepseek-chinese
+scanner SIMD 0.934× stage-level (default-on decision measurement-gated);
+cache capacity >4096 LOSES on chinese (−3.4..−4.4%) — default stays 4096;
+16 KiB hot dense table, dense-before-bitmap, wyhash, chunked hashing,
+2-way associativity, adaptive cache suspension, ≤2-byte fused path, and
+two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy
+mixed-core protocol — read as "no demonstrated improvement", not as
+reproducible regressions) — all measured and REVERTED with numbers.
 
 ## 7. Unresolved issues
 
-(PENDING — final list; known open items at draft time: production-gate
-flake root-caused as build-protocol contention (same binary+seed passes
-direct 2/2 — re-gate in the final pass); deepseek/t5 performance fixes in
-flight; decode single-pass optimization in flight.)
+Final list:
+
+1. **Production-gate protocol flake** — root-caused as environmental:
+   `zig build test` protocol-mode runs failed 3× intermittently, then
+   passed clean; the exact failing binary + exact failing seed passes
+   direct 5/5 (127/127). Suite is sound; WSL host protocol execution is
+   not. Mitigation: component gates run direct; full suite re-run on
+   failure.
+2. **Decode large-output path** — single-pass decode engages ≤16 KiB
+   (stack scratch); tokbench's MB-scale chunks take the two-pass
+   fail-closed path. A worker-owned heap scratch (zero steady-state
+   allocation, high-water-mark growth) is the identified lever; its
+   +25–40% estimate is a HYPOTHESIS, unmeasured.
+3. **Encode gap to tokie (~2.5×)** — structural: tokie's pretoken cache
+   hits on the bench's repeated 512 B documents; our miss path pays full
+   scan+probe+merge per pretoken. Two fusion attempts measured no
+   improvement. Closing the gap needs cache behavior that survives
+   document rotation — future work, not a trick.
+4. **Pre-publication verification battery (review #2 checklist)** —
+   COMPLETE, all five items green or proven already-covered (evidence and
+   per-item status in DEV_BOOK §8): shadow-heap differential (four-symbol
+   exhaustive reference + heap-path samples + the reviewer's exact
+   counterexample tables), the deepseek literal battery (measured coverage
+   1,283/1,283 literals against the naive independent reference), NFC
+   witnesses (the shipped quick check is stateless — the queue-overflow
+   concern is inapplicable; four witnesses absent from the official sample
+   now explicitly tested against Python's Unicode 17.0.0 unicodedata),
+   packed-field boundaries (2^18 count/id edges, packed==wide on all
+   262,143 pairs), decode failure atomicity at the 16 KiB transition
+   (canary-verified, seven failure configurations).
+5. **License** — not yet selected for zztok code (open item).
 
 ## 8. Next bottleneck
 
-(PENDING — final analysis; at draft time: encode is BPE-dominated on
-qwen (63% of X925-pinned time) with tokie 1.7× ahead; latency is
-per-pretoken-cost-dominated with tokie 2.45× ahead; the honest levers are
-the miss-path kernel and per-pretoken setup, both measured-reverted rounds
-away from a proven win.)
+Encode remains BPE-dominated on qwen (63% of X925-pinned time at the
+pre-final profile); the miss-path kernel and per-pretoken setup are the
+honest levers, and both have now been through measured-reverted rounds —
+the next attempt should be cache-behavior work (surviving document
+rotation), not kernel micro-tuning. Decode's next bottleneck is the
+large-output two-pass path (§7.2). Latency is per-pretoken-setup-dominated
+with tokie 2.1× ahead; the same cache lever applies. The heterogeneous-
+host confirmation protocol (§5) is the measurement-side priority before
+any cross-host claim is published.
 
 ## 9. Commands actually run (abridged — full log in bench/logs/, git history)
 

@@ -503,3 +503,65 @@ test "indexes use exact keys and bytes on lookup" {
     try std.testing.expectEqual(@as(?u32, 2), bytes_to_id.getConcat("a", "bc"));
     try std.testing.expectEqual(@as(?u32, null), bytes_to_id.get("ac"));
 }
+
+test "packed layout boundary: merge count and max id at the 2^18 edge" {
+    // Review #2: the eligibility check is "every stored value fits the 18-bit
+    // fields", not "vocab size is small". Count boundary: 2^18-1 merges stay
+    // packed; 2^18 forces wide. Id boundary: 2^18-1 stays packed (the
+    // 2^18 case is covered by the wide-fallback test above). Packed and wide
+    // layouts must agree on every rank — including the last merge's rank —
+    // and on absent pairs (folded-hash collisions compare the complete pair
+    // key in both layouts).
+    const max_packed_count: usize = (@as(usize, 1) << packed_id_bits) - 1; // 262143
+    const merges = try std.testing.allocator.alloc(Merge, max_packed_count + 1);
+    defer std.testing.allocator.free(merges);
+    for (merges, 0..) |*merge, index| {
+        // Bijective (left, right) enumeration: unique pairs, ids <= 512.
+        merge.* = .{
+            .left_id = @intCast(index >> 9),
+            .right_id = @intCast(index & 511),
+            .result_id = 0, // PairRank never stores result ids.
+        };
+    }
+
+    const packed_pr = try PairRank.build(std.testing.allocator, merges[0..max_packed_count]);
+    defer packed_pr.deinit();
+    try std.testing.expect(packed_pr.packed_layout);
+    try std.testing.expectEqual(@as(u32, 0), packed_pr.rank(0, 0));
+    // The packed slice holds indices 0..262142; its last merge is
+    // (511, 510) at rank 262142 — the maximum representable rank.
+    try std.testing.expectEqual(@as(u32, 262142), packed_pr.rank(511, 510));
+    // (511, 511) lives only in the over-count build, which must go wide.
+    try std.testing.expectEqual(NONE, packed_pr.rank(511, 511));
+
+    const over_count = try PairRank.build(std.testing.allocator, merges);
+    defer over_count.deinit();
+    try std.testing.expect(!over_count.packed_layout);
+    try std.testing.expectEqual(@as(u32, 262143), over_count.rank(511, 511));
+
+    const max_packed_id: u32 = (@as(u32, 1) << packed_id_bits) - 1; // 262143
+    const id_edge = [_]Merge{.{
+        .left_id = max_packed_id,
+        .right_id = 0,
+        .result_id = 0,
+    }};
+    const edge_pr = try PairRank.build(std.testing.allocator, &id_edge);
+    defer edge_pr.deinit();
+    try std.testing.expect(edge_pr.packed_layout);
+    try std.testing.expectEqual(@as(u32, 0), edge_pr.rank(max_packed_id, 0));
+
+    // Packed == wide on every present pair.
+    const wide = try PairRank.buildLegacy(std.testing.allocator, merges[0..max_packed_count]);
+    defer wide.deinit();
+    for (0..max_packed_count) |index| {
+        const left: u32 = @intCast(index >> 9);
+        const right: u32 = @intCast(index & 511);
+        try std.testing.expectEqual(wide.rank(left, right), packed_pr.rank(left, right));
+    }
+    // Absent pairs: left 512 never occurs (needs index >= 2^18); right 512
+    // never occurs (mask is 9 bits).
+    try std.testing.expectEqual(NONE, packed_pr.rank(512, 0));
+    try std.testing.expectEqual(NONE, wide.rank(512, 0));
+    try std.testing.expectEqual(NONE, packed_pr.rank(0, 512));
+    try std.testing.expectEqual(NONE, wide.rank(0, 512));
+}

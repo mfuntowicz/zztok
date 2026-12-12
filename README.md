@@ -9,32 +9,37 @@ against the reference oracle.
 
 ## The claim, in order
 
-1. **Conformance.** Every model, every tokbench corpus cell, verified by
-   tokbench's FNV-1a id gate — 24/24 corpora for Qwen3.5-4B and 5/5 headline
-   corpora for each of the other five models. 127-test suite: golden
+1. **Conformance — 49/49 tested model–corpus cells verified.** Every model,
+   every tokbench corpus cell, verified by tokbench's FNV-1a id gate —
+   24/24 corpora for Qwen3.5-4B and 5/5 headline corpora for each of the
+   other five models. 131-test suite: golden
    differentials through the engine path (30,382 records), exhaustive model
    verification (every merge, every dense entry, every byte id), adversarial
    cache batteries, zero-allocation steady state, official Unicode 17.0.0
    NormalizationTest (200,340 NFC checks), C ABI smoke.
 2. **Speed vs the oracle.** 2.2–6.7× `hf-tokenizers` on every model
    (tokbench matrix, reps 1, WSL mixed-core scheduling).
-3. **Standing (tokbench, 7 independent trials).** Encode **2nd of 7**
-   engines (22.8 MB/s median vs tokie 58.5, tiktoken 21.0); latency **2nd**
-   (p50 17.3 µs vs tokie 8.3); decode **3rd** (638 MB/s vs pipeline 878).
-   We do not claim encode leadership; `docs/REPORT.md` states every gap and
-   its measured cause.
+3. **Standing (tokbench, WSL mixed-core scheduling).** Encode: substantial
+   gap to tokie (59.2 MB/s median), **competitive with tiktoken** (21.6;
+   the zztok-vs-tiktoken ordering is within trial noise — we do not claim
+   it). Latency: second-lowest reported p50 (17.3 µs) and p99 (50.1 µs) —
+   point estimates. Decode: 638 MB/s, within ~2% of tokie (649); pipeline
+   leads (878). We do not claim encode leadership; `docs/REPORT.md` states
+   every gap, its measured cause, and the review-pass wording discipline.
 
 All numbers were measured on an ARM host with **heterogeneous cores**
-(Cortex-X925 + Cortex-A725; the same binary runs 2.7× apart pinned to each
-cluster) under WSL mixed-core scheduling. Read
-[docs/REPORT.md](docs/REPORT.md) before quoting any figure.
+(Cortex-X925 + Cortex-A725) under WSL mixed-core scheduling; an
+exploratory affinity-constrained comparison showed a 2.74× difference
+between two pinned runs (hedged in REPORT §5 — guest affinity is not a
+verified physical-core mapping). Read [docs/REPORT.md](docs/REPORT.md)
+before quoting any figure.
 
 ## Build
 
 Requires Zig **0.17.1** (`~/.zig/latest/zig`).
 
 ```sh
-zig build test                 # 127-test suite (protocol mode; direct
+zig build test                 # 131-test suite (protocol mode; direct
                                #   `zig test` also supported — see REPORT §7)
 zig build -Doptimize=ReleaseFast   # lib/zztok + CLI
 zig build run -- --help        # CLI: inspect / compile / encode / decode / verify

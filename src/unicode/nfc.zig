@@ -312,6 +312,66 @@ test "quick check rejects every route to a changed NFC result" {
     try std.testing.expect(isNfcQuickCheck("\u{1F469}\u{200D}\u{1F4BB}"));
 }
 
+test "review witnesses: reordering, blocking, and recompose beyond the official sample" {
+    // Review #2 named six witnesses; the official NormalizationTest corpus
+    // (embedded, 200,340 checks) samples A+ring and Hangul L+V+T but not the
+    // other four. Expected forms below were verified against Python 3.15's
+    // unicodedata — an independent implementation over the same Unicode
+    // 17.0.0 database the pinned tables are generated from. Every witness
+    // must take the slow path (quick check rejects) and produce the exact
+    // canonical forms.
+    const witnesses = [_]struct {
+        input: []const u8,
+        nfc: []const u8,
+        nfd: []const u8,
+    }{
+        // Compose with the last ASCII starter (also in the official sample).
+        .{ .input = "A\u{030A}", .nfc = "\u{00C5}", .nfd = "A\u{030A}" },
+        // Decompose, reorder (dot 220 before ring 230), recompose to
+        // A-with-dot-below (U+1EA0) + ring.
+        .{
+            .input = "\u{00C5}\u{0323}",
+            .nfc = "\u{1EA0}\u{030A}",
+            .nfd = "\u{0041}\u{0323}\u{030A}",
+        },
+        // Canonical reordering (U+0315 class 232 sorts after ring 230)
+        // followed by composition to U+00C5.
+        .{
+            .input = "A\u{0315}\u{030A}",
+            .nfc = "\u{00C5}\u{0315}",
+            .nfd = "\u{0041}\u{030A}\u{0315}",
+        },
+        // Equal-class blocking: U+0305 and U+030A are both class 230, so
+        // stable order keeps the input unchanged.
+        .{
+            .input = "A\u{0305}\u{030A}",
+            .nfc = "A\u{0305}\u{030A}",
+            .nfd = "A\u{0305}\u{030A}",
+        },
+        // Hangul L+V+T composition across CCC-zero characters (also in the
+        // official sample).
+        .{
+            .input = "\u{1100}\u{1161}\u{11A8}",
+            .nfc = "\u{AC01}",
+            .nfd = "\u{1100}\u{1161}\u{11A8}",
+        },
+        // Leading nonstarter reordering: U+0300 (230) before U+0315 (232).
+        .{ .input = "\u{0315}\u{0300}", .nfc = "\u{0300}\u{0315}", .nfd = "\u{0300}\u{0315}" },
+    };
+    for (witnesses) |witness| {
+        try std.testing.expect(!isNfcQuickCheck(witness.input));
+        try expectForms(witness.input, witness.nfc, witness.nfd);
+        // NFC is idempotent on every witness.
+        var once: ArrayList(u8) = .empty;
+        defer once.deinit(std.testing.allocator);
+        var twice: ArrayList(u8) = .empty;
+        defer twice.deinit(std.testing.allocator);
+        try nfc(std.testing.allocator, witness.input, &once);
+        try nfc(std.testing.allocator, once.items, &twice);
+        try std.testing.expectEqualSlices(u8, once.items, twice.items);
+    }
+}
+
 test "invalid UTF-8 fails closed" {
     // Truncated, overlong, and stray continuation inputs never reach table lookups.
     const allocator = std.testing.allocator;

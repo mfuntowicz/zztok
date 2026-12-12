@@ -885,48 +885,62 @@ zztok now beats the oracle on every model by 2.2–6.7×, with conformance
 held everywhere — the single most important property of the project.
 
 Production-gate flake verdict (final): `zig build test` protocol-mode runs
-failed 3× intermittently, then passed clean; the exact failing binary +
-exact failing seed passes direct 5/5 (127/127 tests — the suite grew by 2
-with the pathology work). Verdict: environmental protocol flake on this WSL
-host; the suite itself is sound. Every component gate was independently
-verified by the orchestrator at each landing.
+failed 4× intermittently (the 4th during the review-#2 battery landing),
+then passed clean; the exact failing binaries + exact failing seeds pass
+direct (127/127 at the time, then 131/131 after the four review batteries
+landed — the suite grew by 2 with the pathology work and by 4 with the
+review checklist). Verdict: environmental protocol flake on this WSL host;
+the suite itself is sound. Every component gate was independently verified
+by the orchestrator at each landing. Note: `zig build test` caches the test
+artifact by content hash — a failed protocol run leaves the artifact cached,
+so subsequent invocations no-op with exit 0; force a real run by changing
+source content or running the cached binary directly (the established
+mitigation).
 
 ### 2026-12-12 — Final state: the numbers we stand behind
 
-Seven independent encode trials (reps 5, 5 headline corpora, WSL mixed-
-core scheduling, every cell FNV-1a verified):
+Six post-fix independent encode trials (7–12; reps 5, 5 headline corpora,
+WSL mixed-core scheduling, every cell FNV-1a verified; raw scores in
+REPORT §5):
 
 | family | ranking (MB/s medians) | zztok place |
 |---|---|---|
-| encode | tokie 58.5 (32–70) > **zztok 22.8** (19.3–26.8) > tiktoken 21.0 > kitoken 14.1 > wordchipper 10.8 > fastokens 8.3 > oracle 4.8 | **2nd of 7** |
+| encode | tokie 59.2 (52.2–71.3) > **zztok 23.4** (21.1–25.1) > tiktoken 21.6 (19.8–23.6) > kitoken 14.7 > wordchipper 11.6 > fastokens 8.8 > oracle 4.9 | **2nd of 7** (no tiktoken ordering claim — ranges overlap) |
 | decode | pipeline 878 > tokie 649 > **zztok 638** > tiktoken 606 > fastokens 86 > oracle 42 | **3rd** |
 | latency p50 | tokie 8.3 > **zztok 17.3** > tiktoken 18.5 > kitoken 23.4 > wordchipper 42.9 > oracle 88.7 > fastokens 977 | **2nd** |
 
 What the numbers say, honestly:
 
 1. **Conformance is the headline.** Six models, every cell verified by
-   tokbench's id gate; 2.2–6.7× the oracle on every model; 127-test suite
+   tokbench's id gate; 2.2–6.7× the oracle on every model; 131-test suite
    plus the differential/property/adversarial battery. That is the claim
    we make first and loudest.
-2. **Encode leadership goes to tokie** — a cache-driven engine whose
-   medians swing 32–70 MB/s across trials (our zztok swings ±15%). We
-   tried two fusion experiments to close the 2.6× gap; both measured at
-   −1%/−1.4% and were reverted. The remaining gap is structural: tokie's
-   pretoken cache hits on repeated 512 B docs, and our miss path pays the
-   full scan+cache-probe+merge cost per pretoken. Closing it means a
-   cache that survives the bench's document rotation — an honest future
-   work item, not a trick.
-3. **Decode's gap is one identified lever.** Our single-pass decode
-   engages ≤16 KiB (stack scratch); tokbench feeds MB-scale chunks, which
-   fall back to the two-pass fail-closed path. A worker-owned heap scratch
-   (zero steady-state allocation, high-water-mark growth) extends single-
-   pass to large outputs — estimated +25–40% on the decode family, enough
-   to challenge pipeline's 878.
-4. **The host is heterogeneous.** Same binary: 23.0 MB/s pinned to X925
-   P-cores vs 8.4 MB/s pinned to A725 E-cores — 2.7×. Every tokbench
-   number in this repo was measured under WSL mixed-core scheduling and
-   says so. A leaderboard comparison without this disclosure is
-   meaningless.
+2. **Encode leadership goes to tokie** — its medians swing 32–70 MB/s
+   across trials (cause not isolated: cache sensitivity and heterogeneous
+   scheduling are competing explanations; hit-rate instrumentation not
+   run). Our zztok is less variable in these trials (range ratio 1.33× vs
+   tokie's 2.2×). Two fusion experiments to close the ~2.6× gap measured
+   −1%/−1.4% and were reverted — read as "no demonstrated improvement"
+   under the noisy mixed-core protocol, not as reproducible regressions.
+   The remaining gap is structural: tokie's pretoken cache hits on
+   repeated 512 B docs, and our miss path pays the full scan+cache-probe+
+   merge cost per pretoken. Closing it means a cache that survives the
+   bench's document rotation — an honest future work item, not a trick.
+3. **Decode's gap is one identified lever — hypothesis, unmeasured.** Our
+   single-pass decode engages ≤16 KiB (stack scratch); tokbench feeds
+   MB-scale chunks, which fall back to the two-pass fail-closed path. A
+   worker-owned heap scratch (zero steady-state allocation,
+   high-water-mark growth) would extend single-pass to large outputs;
+   the +25–40% estimate is a review-pass hypothesis, not a result.
+4. **The host looks heterogeneous — hedged.** Exploratory affinity-
+   constrained runs: same binary 23.0 MB/s vs 8.4 MB/s, a 2.74× difference
+   between the two runs. NOT published as "X925 is 2.7× faster than A725":
+   WSL2 guest affinity is not a verified physical-core-class mapping, two
+   observations cannot characterize the distributions, and the
+   mixed-scheduling maximum (25.6) exceeds both pinned observations.
+   Confirmation protocol (10–20 paired, placement-verified, ABBA-balanced
+   trials) specified in the review response, not yet run. Every tokbench
+   number in this repo says "WSL mixed-core scheduling" explicitly.
 5. **Process notes worth keeping:** two bash traps cost us trial JSONs
    (`$t_encode` parses as one variable; a loop writing one fixed filename
    overwrote trials 2–5 — summary lines were logged, so the medians
@@ -935,6 +949,75 @@ What the numbers say, honestly:
    over — gates are the deliverable, not the report); `zig build test`
    protocol mode flakes on this WSL host (3 fails / 2 passes; the exact
    failing binary+seed passes direct 5/5 — environmental, suite sound).
+
+### 2026-12-12 — Review #2 (gpt-6.3-astra): publishable, with a verification battery
+
+Final review verdict: publish the implementation and results; revise
+leaderboard language (done — REPORT §5 honesty statement rewritten to
+descriptive claims: "competitive with tiktoken", not "outranks"; decode
+gaps as point estimates; the 2.7× cluster finding hedged to "exploratory
+affinity-constrained comparison"); run targeted correctness differentials
+before freezing. The reviewer's pre-publication checklist, tracked here:
+
+- [x] Shadow-heap differential — LANDED (green): the suite's flat-array
+      exhaustive reference IS the shadow; generalized it to a four-symbol
+      alphabet and added heap-path samples (17–48 bytes, 256/table, fixed
+      seed), the reviewer's exact counterexample A table (stale right
+      operand content: b+c→bc, a+b→ab, bc+d, a+bc) with a deterministic
+      trace assertion, counterexample B (disjoint c+d survives an a+b
+      merge), the 15/16/17-byte threshold boundary, and an equal-rank run
+      crossing the threshold. The kernel validates pops by adjacency +
+      both operand ids (content generations by a stronger mechanism: ids
+      are unique per vocab string, so changed content ⇒ changed id ⇒
+      reject); bitmap off/on equivalence is covered by the reference not
+      consulting the bitmap at all.
+- [x] Exhaustive added-token literal battery — ALREADY LANDED, coverage
+      proven: tests/fixtures/golden-deepseek-v4/added_tokens.jsonl (1,483
+      records) differentials every literal against the naive independent
+      reference (linear matchAt, no buckets/bitmap/SIMD); measured
+      coverage 1,283/1,283 literals (embedded/adjacent/partial forms).
+      Vector-alignment concern does not apply to the filter (bitmap loop;
+      the single-start findScalarPos path is qwen's, span-identical-
+      gated); the scanner's SIMD has its own full-corpus span gate.
+- [x] NFC witnesses — the shipped quick check is a STATELESS single-pass
+      scan (isNfcQuickCheck), not the design-phase bounded-queue proof:
+      the K−1/K/K+1/2K/10K queue-overflow concern is inapplicable to the
+      shipped code. Soundness is gated two ways: conformance.zig sends
+      every accepted quick check through the independent forced slow path
+      over the official 200,340-check corpus, and a new explicit test
+      covers the reviewer's six witnesses — four of which (Å+U+0323,
+      A+U+0315+U+030A, A+U+0305+U+030A, U+0315+U+0300) are NOT in the
+      official sample. Expected forms verified against Python 3.15's
+      unicodedata — an independent implementation over the SAME Unicode
+      17.0.0 database the pinned tables are generated from (reordering,
+      equal-class blocking, decompose-reorder-recompose all confirmed).
+- [x] Packed-field boundaries — LANDED (green): merge count 2^18−1 (packed)
+      vs 2^18 (wide), max id 2^18−1 (packed) vs 2^18 (wide, pre-existing
+      test), packed==wide rank equality across all 262,143 pairs plus
+      absent pairs; rank has 28 bits of headroom above the 18-bit id
+      fields, and selection checks count AND every operand id before any
+      narrowing (fail-closed).
+- [x] Decode failure atomicity — LANDED (green): exact fit (16384),
+      crossing (16385), crossing−1 capacity, invalid id immediately after
+      the transition, invalid id last (pure two-pass), 10-byte-token
+      multibyte straddling mid-token, zero capacity — every failure
+      canary-verified (destination byte-identical), error classification
+      agrees with the two-pass path (the transition re-enters it).
+- [x] Raw process-trial scores published (REPORT §5 table + bench/*.json).
+- [x] Aggregation methodology stated (tokbench official aggregation;
+      medians of process-level trials; reps 5 within-process are NOT
+      independent samples).
+- [x] Wording corrections (encode ordering, "stable", "cache-driven",
+      fusion "−1.4%", cluster claim).
+
+Also adopted from review #5 (production wrong-ID playbook): capture exact
+bytes/options/first-divergent-id; eliminate configuration mismatches
+(chunked vs whole-document encoding is the classic trap — encode(A++B) ≠
+encode(A)++encode(B)); run the A–E optimization-isolation matrix (prod →
+cold → cache-off → all-off → independent reference); trace to the first
+divergent pipeline stage, not the first divergent id; minimize WITHOUT
+destroying triggering conditions (16-byte heap threshold, SIMD alignment,
+queue capacity, chunk boundaries).
 
 ## 9. Blog-post outline (seed)
 

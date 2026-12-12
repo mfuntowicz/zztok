@@ -186,3 +186,75 @@ test "decode reports exact capacity and accepts empty ids" {
     try std.testing.expectEqual(@as(usize, 0), empty_result.ok);
     try std.testing.expectEqual(@as(usize, 0), try countDecodeBytes(&model, &.{}));
 }
+
+test "decode stays atomic across the 16 KiB single-pass boundary" {
+    // Review #2: the single-pass path (private stack scratch) hands over to
+    // the two-pass path when cumulative output would exceed 16 KiB. The
+    // transition, the exact-fit case, and failures after the transition must
+    // all leave the caller's buffer byte-identical. id 0 decodes to 'A'
+    // (1 byte); id 5 decodes to a 3-byte sequence.
+    var model: Model = undefined;
+    testModel(&model);
+
+    var ids: [32 * 1024]u32 = @splat(0);
+
+    // Exact fit: 16384 single-byte ids stay on the single-pass path.
+    var canary: [32 * 1024 + 16]u8 = @splat(0xa5);
+    const exact = try decodeSlice(&model, ids[0..16384], canary[0..16384]);
+    try std.testing.expectEqual(@as(usize, 16384), exact.ok);
+    for (canary[0..16384]) |byte| try std.testing.expectEqual(@as(u8, 'A'), byte);
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[16384]); // untouched beyond
+
+    // Crossing: 16385 ids overflow the scratch mid-loop and restart via the
+    // two-pass path; the caller still sees one atomic write.
+    canary = @splat(0xa5);
+    const crossing = try decodeSlice(&model, ids[0..16385], canary[0..16385]);
+    try std.testing.expectEqual(@as(usize, 16385), crossing.ok);
+    for (canary[0..16385]) |byte| try std.testing.expectEqual(@as(u8, 'A'), byte);
+
+    // Crossing with one byte too little capacity: structured failure, buffer
+    // untouched.
+    canary = @splat(0xa5);
+    const short = try decodeSlice(&model, ids[0..16385], canary[0..16384]);
+    try std.testing.expectEqual(@as(usize, 16385), short.space_left);
+    for (canary[0..16384]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+
+    // Invalid id immediately after the transition: the two-pass count phase
+    // validates every id before any byte is written.
+    ids[16385] = 8; // beyond vocab and added range
+    canary = @splat(0xa5);
+    try std.testing.expectError(
+        error.InvalidId,
+        decodeSlice(&model, ids[0..16386], canary[0..16386]),
+    );
+    for (canary[0..16386]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    ids[16385] = 0;
+
+    // Invalid id last (pure two-pass): same atomicity.
+    ids[32 * 1024 - 1] = 8;
+    canary = @splat(0xa5);
+    try std.testing.expectError(
+        error.InvalidId,
+        decodeSlice(&model, ids[0 .. 32 * 1024], canary[0 .. 32 * 1024]),
+    );
+    for (canary[0 .. 32 * 1024]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    ids[32 * 1024 - 1] = 0;
+
+    // Multibyte straddling the threshold: 1638 ten-byte added tokens fill
+    // 16380 bytes (single-pass); the 1639th crosses mid-token and restarts
+    // via the two-pass path.
+    for (&ids) |*id| id.* = 7;
+    canary = @splat(0xa5);
+    const straddle = try decodeSlice(&model, ids[0..1639], canary[0 .. 1639 * 10]);
+    try std.testing.expectEqual(@as(usize, 1639 * 10), straddle.ok);
+    // Every position must match its slot in the repeating 10-byte token.
+    const token = "<|im_end|>";
+    for (canary[0 .. 1639 * 10], 0..) |byte, offset| {
+        try std.testing.expectEqual(token[offset % 10], byte);
+    }
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[1639 * 10]);
+
+    // Zero capacity: structured failure, nothing written.
+    const zero = try decodeSlice(&model, ids[0..1], canary[0..0]);
+    try std.testing.expectEqual(@as(usize, 10), zero.space_left);
+}

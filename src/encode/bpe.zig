@@ -1084,14 +1084,14 @@ const TestPiece = struct {
 };
 
 fn expectBpe(fixture: *const TestFixture, bytes: []const u8) !void {
-    std.debug.assert(bytes.len <= 16);
+    std.debug.assert(bytes.len <= 64);
     var scratch: Scratch = .{};
     defer scratch.deinit(std.testing.allocator);
     var actual: std.ArrayList(u32) = .empty;
     defer actual.deinit(std.testing.allocator);
     try run(std.testing.allocator, &fixture.model, &scratch, bytes, &actual);
 
-    var pieces: [16]TestPiece = undefined;
+    var pieces: [64]TestPiece = undefined;
     for (bytes, 0..) |byte, index| {
         pieces[index] = .{ .len = 1, .id = byte };
     }
@@ -1127,8 +1127,7 @@ fn expectBpe(fixture: *const TestFixture, bytes: []const u8) !void {
     }
 }
 
-fn expectExhaustive(fixture: *const TestFixture, length_max: usize) !void {
-    const alphabet = [_]u8{ 'a', 'b', 'c' };
+fn expectExhaustive(fixture: *const TestFixture, alphabet: []const u8, length_max: usize) !void {
     var combination_count: usize = 1;
     var length: usize = 0;
     while (length <= length_max) : (length += 1) {
@@ -1154,7 +1153,7 @@ test "minimum-rank BPE handles the b-c before a-b ordering trap" {
     };
     var fixture = try TestFixture.init(&merges);
     defer fixture.deinit();
-    try expectExhaustive(&fixture, 5);
+    try expectExhaustive(&fixture, &.{ 'a', 'b', 'c' }, 5);
 
     var scratch: Scratch = .{};
     defer scratch.deinit(std.testing.allocator);
@@ -1171,14 +1170,14 @@ test "multi-byte pairs and repeated equal ranks follow left-to-right order" {
     };
     var nested = try TestFixture.init(&nested_merges);
     defer nested.deinit();
-    try expectExhaustive(&nested, 5);
+    try expectExhaustive(&nested, &.{ 'a', 'b', 'c' }, 5);
 
     const repeated_merges = [_]model_module.Merge{
         .{ .left_id = 'a', .right_id = 'a', .result_id = 256 },
     };
     var repeated = try TestFixture.init(&repeated_merges);
     defer repeated.deinit();
-    try expectExhaustive(&repeated, 5);
+    try expectExhaustive(&repeated, &.{ 'a', 'b', 'c' }, 5);
 
     var scratch: Scratch = .{};
     defer scratch.deinit(std.testing.allocator);
@@ -1194,7 +1193,7 @@ test "single-byte dense pairs and a 256-byte run terminate exactly" {
     };
     var single = try TestFixture.init(&single_merges);
     defer single.deinit();
-    try expectExhaustive(&single, 5);
+    try expectExhaustive(&single, &.{ 'a', 'b', 'c' }, 5);
 
     var merges: [8]model_module.Merge = undefined;
     for (&merges, 0..) |*merge, rank| {
@@ -1214,4 +1213,73 @@ test "single-byte dense pairs and a 256-byte run terminate exactly" {
     defer ids.deinit(std.testing.allocator);
     try run(std.testing.allocator, &fixture.model, &scratch, &bytes, &ids);
     try std.testing.expectEqualSlices(u32, &.{263}, ids.items);
+}
+
+fn expectHeapSamples(fixture: *const TestFixture, alphabet: []const u8, sample_count: usize) !void {
+    // Lengths 17..48 force the heap kernel (adaptive_tiny routes >16-byte
+    // inputs through runAdaptive -> runHeap); the flat-array reference in
+    // expectBpe is the exhaustive minimum-rank shadow.
+    var prng = std.Random.DefaultPrng.init(0x5a77c0de20261212);
+    const random = prng.random();
+    for (0..sample_count) |_| {
+        var bytes: [48]u8 = undefined;
+        const length = 17 + random.uintLessThan(usize, 32);
+        for (bytes[0..length]) |*byte| {
+            byte.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        }
+        try expectBpe(fixture, bytes[0..length]);
+    }
+}
+
+test "heap kernel shadows exhaustive search on stale-content and disjoint-merge tables" {
+    // Review #2 counterexample A: after b+c merges at rank 0, the stale a+b
+    // entry (rank 1) still references live adjacent positions whose right
+    // operand content changed; the kernel must reject it (operand-id check)
+    // in favor of the still-valid bc+d at rank 2. Counterexample B: merging
+    // a+b must not invalidate the disjoint c+d pair. Both tables are
+    // enumerated exhaustively over a four-symbol alphabet AND sampled on the
+    // heap path, against the independent flat-array exhaustive reference.
+    const stale_content = [_]model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 256 },
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 257 },
+        .{ .left_id = 256, .right_id = 'd', .result_id = 258 },
+        .{ .left_id = 257, .right_id = 256, .result_id = 259 },
+    };
+    var stale = try TestFixture.init(&stale_content);
+    defer stale.deinit();
+    const abcd = [_]u8{ 'a', 'b', 'c', 'd' };
+    try expectExhaustive(&stale, &abcd, 5);
+    try expectHeapSamples(&stale, &abcd, 256);
+
+    const disjoint = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 'c', .right_id = 'd', .result_id = 257 },
+    };
+    var split = try TestFixture.init(&disjoint);
+    defer split.deinit();
+    try expectExhaustive(&split, &abcd, 5);
+    try expectHeapSamples(&split, &abcd, 256);
+
+    // Deterministic trace of counterexample A: a b c d -> a bc d (r0) ->
+    // a bcd (r2); the a+b entry (r1) is stale once b is consumed and must
+    // never win. Final ids: 'a', 258.
+    var scratch: Scratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    try run(std.testing.allocator, &stale.model, &scratch, "abcd", &ids);
+    try std.testing.expectEqualSlices(u32, &.{ 'a', 258 }, ids.items);
+
+    // Heap-threshold boundary: 15/16-byte inputs stay on the small path,
+    // 17+ enter the heap; an equal-rank run crosses the threshold and
+    // exercises the leftmost tie-break against repeated merges.
+    const repeated = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'a', .result_id = 256 },
+    };
+    var repeated_fixture = try TestFixture.init(&repeated);
+    defer repeated_fixture.deinit();
+    for (&[_]usize{ 15, 16, 17, 18, 31, 32, 33 }) |length| {
+        var bytes: [33]u8 = @splat('a');
+        try expectBpe(&repeated_fixture, bytes[0..length]);
+    }
 }
