@@ -145,6 +145,41 @@ cannot simply consume the entire run before a number.
 The case-insensitive group handles ASCII case variants, but the long-s probe
 rules out assuming full Unicode case folding for every literal letter.
 
+**CORRECTION (fresh direct span measurement):** The `contraction_long_s`
+Answer cell above is wrong; its Direct PRE spans are right. U+017F **does**
+satisfy the case-insensitive `'s` alternative in the pinned Oniguruma oracle.
+The two spans are therefore A1 `'ſ` followed by the remaining letter run, not
+evidence that A1 failed. A failed A1 would have produced one A2 span `'ſa`.
+
+The fresh measurement used
+`cd oracle/fixtures-rs && cargo run --release --locked --bin contraction_spans`.
+That binary loads each pinned tokenizer with tokenizers 0.23.1/onig, applies
+its configured normalizer and pre-tokenizer to `PreTokenizedString`, and reads
+`get_splits(OffsetReferential::Original, OffsetType::Byte)`. Qwen's SHA-256 was
+printed as `5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42`.
+The measured Qwen original-byte spans were:
+
+| Input | Direct original-input spans |
+|---|---|
+| `'\u017Fa` | `'ſ[0:3]`, `a[3:4]` |
+| `'\u017Fs` | `'ſ[0:3]`, `s[3:4]` |
+| `'\u017Ft` | `'ſ[0:3]`, `t[3:4]` |
+| `'\u017Fre` | `'ſ[0:3]`, `re[3:5]` |
+| `'\u017Fve` | `'ſ[0:3]`, `ve[3:5]` |
+| `'\u017Fm` | `'ſ[0:3]`, `m[3:4]` |
+| `'\u017Fll` | `'ſ[0:3]`, `ll[3:5]` |
+| `'\u017Fd` | `'ſ[0:3]`, `d[3:4]` |
+| `'sa` | `'s[0:2]`, `a[2:3]` |
+| `'s` | `'s[0:2]` |
+| `'sta` | `'s[0:2]`, `ta[2:4]` |
+| `'SA` | `'S[0:2]`, `A[2:3]` |
+
+Llama 3 produced the same long-s and ASCII-case spans. GPT-2 and DeepSeek both
+produced `'[0:1]` plus `ſa[1:4]` for `'ſa`: GPT-2 is case-sensitive, while
+DeepSeek has no contraction alternative. Qwen and Llama kept `'ẞa` and `'ßa`
+as one A2 span, so the scanner correction pins only the measured U+017F fold
+and does not assume general Unicode full case folding.
+
 ## 4. BPE minimum-rank, overlap, zero, and size edges
 
 All repetitive probes below have one PRE span covering `[0:n]`, and decode

@@ -52,7 +52,7 @@ const PunctuationGrammar = enum {
 
 const ContractionFolding = enum {
     sensitive,
-    ascii_insensitive,
+    ascii_and_long_s,
 };
 
 const contraction_alternatives = [_][]const u8{
@@ -219,7 +219,7 @@ fn matchAt(stage: Stage, text: []const u8, index: usize) !?usize {
 }
 
 fn matchQwen(text: []const u8, index: usize) !?usize {
-    var end = contractionEnd(text, index, .ascii_insensitive);
+    var end = contractionEnd(text, index, .ascii_and_long_s);
     if (end == null) end = try letterRunEnd(text, index, .qwen);
     if (end == null) end = try numberRunEnd(text, index, .single);
     if (end == null) end = try punctuationEnd(text, index, .qwen);
@@ -237,7 +237,7 @@ fn matchGpt2(text: []const u8, index: usize) !?usize {
 }
 
 fn matchLlama3(text: []const u8, index: usize) !?usize {
-    var end = contractionEnd(text, index, .ascii_insensitive);
+    var end = contractionEnd(text, index, .ascii_and_long_s);
     if (end == null) end = try letterRunEnd(text, index, .llama3);
     if (end == null) end = try numberRunEnd(text, index, .triple);
     if (end == null) end = try punctuationEnd(text, index, .llama3);
@@ -312,6 +312,18 @@ fn contractionEnd(
     index: usize,
     folding: ContractionFolding,
 ) ?usize {
+    if (folding == .ascii_and_long_s) {
+        // Fresh direct PreTokenizedString probes measured U+017F as the only
+        // non-ASCII scalar satisfying 's. U+00DF and U+1E9E did not match, so
+        // this is deliberately not a general Unicode case-fold operation.
+        const long_s_contraction = "'\u{017F}";
+        if (long_s_contraction.len <= text.len - index) {
+            const candidate = text[index..][0..long_s_contraction.len];
+            if (std.mem.eql(u8, candidate, long_s_contraction)) {
+                return index + long_s_contraction.len;
+            }
+        }
+    }
     for (contraction_alternatives) |alternative| {
         if (alternative.len > text.len - index) continue;
         var matched = true;
@@ -319,9 +331,8 @@ fn contractionEnd(
             const actual = text[index + offset];
             const comparable = switch (folding) {
                 .sensitive => actual,
-                // Preserve Qwen's established ASCII folding while the
-                // ProbeOracleEdges U+017F simple-fold question remains open.
-                .ascii_insensitive => lowerAscii(actual),
+                // ASCII case variants use the established bytewise fold.
+                .ascii_and_long_s => lowerAscii(actual),
             };
             if (comparable != expected) {
                 matched = false;
@@ -983,10 +994,61 @@ test "ordered contractions have no boundary and follow earlier punctuation" {
     }
 }
 
-test "non-ASCII contraction simple folding awaits the dedicated oracle probe" {
-    // TODO(ProbeOracleEdges): Pin the exact Qwen and Llama spans for "'ſa"
-    // when the (?i:'s) U+017F result lands; ASCII folding remains implemented.
-    return error.SkipZigTest;
+test "contraction folding matches fresh oracle pre-tokenizer spans" {
+    // The contraction_spans oracle binary measured these spans directly. The
+    // first case is also golden-edges/scanner.jsonl:19 (input_hex 27c5bf61);
+    // span assertions are necessary because its ids are boundary-insensitive.
+    const LongSCase = struct {
+        input: []const u8,
+        remainder: []const u8,
+    };
+    const long_s_cases = [_]LongSCase{
+        .{ .input = "'\u{017F}a", .remainder = "a" },
+        .{ .input = "'\u{017F}s", .remainder = "s" },
+        .{ .input = "'\u{017F}t", .remainder = "t" },
+        .{ .input = "'\u{017F}re", .remainder = "re" },
+        .{ .input = "'\u{017F}ve", .remainder = "ve" },
+        .{ .input = "'\u{017F}m", .remainder = "m" },
+        .{ .input = "'\u{017F}ll", .remainder = "ll" },
+        .{ .input = "'\u{017F}d", .remainder = "d" },
+    };
+    const full_fold_controls = [_][]const u8{ "'\u{1E9E}a", "'\u{00DF}a" };
+
+    for ([_]Grammar{ .qwen, .llama3 }) |grammar| {
+        for (long_s_cases) |case| {
+            try expectGrammarSplitTexts(grammar, case.input, &.{
+                "'\u{017F}", case.remainder,
+            });
+        }
+        try expectGrammarSplitTexts(grammar, "'sa", &.{ "'s", "a" });
+        try expectGrammarSplitTexts(grammar, "'s", &.{"'s"});
+        try expectGrammarSplitTexts(grammar, "'sta", &.{ "'s", "ta" });
+        try expectGrammarSplitTexts(grammar, "'SA", &.{ "'S", "A" });
+        for (full_fold_controls) |input| {
+            // Neither sharp-S spelling matched 's in the fresh measurement.
+            try expectGrammarSplitTexts(grammar, input, &.{input});
+        }
+    }
+
+    // GPT-2 is case-sensitive and DeepSeek has no contraction alternative.
+    // Both therefore isolate ASCII apostrophe before the non-ASCII letter run.
+    for ([_]Grammar{ .gpt2, .deepseek_v4 }) |grammar| {
+        try expectGrammarSplitTexts(grammar, "'\u{017F}a", &.{
+            "'", "\u{017F}a",
+        });
+        for (full_fold_controls) |input| {
+            try expectGrammarSplitTexts(grammar, input, &.{ "'", input[1..] });
+        }
+    }
+    try expectGrammarSplitTexts(.gpt2, "'sa", &.{ "'s", "a" });
+    try expectGrammarSplitTexts(.gpt2, "'s", &.{"'s"});
+    try expectGrammarSplitTexts(.gpt2, "'sta", &.{ "'s", "ta" });
+    try expectGrammarSplitTexts(.gpt2, "'SA", &.{ "'", "SA" });
+
+    // DeepSeek's first general alternative groups punctuation and ASCII word.
+    for ([_][]const u8{ "'sa", "'s", "'sta", "'SA" }) |input| {
+        try expectGrammarSplitTexts(.deepseek_v4, input, &.{input});
+    }
 }
 
 test "GPT-2 covers every exhaustive short mixed-category string" {
