@@ -204,9 +204,12 @@ Final list:
    failure.
 2. **Decode large-output path** — single-pass decode engages ≤16 KiB
    (stack scratch); tokbench's MB-scale chunks take the two-pass
-   fail-closed path. A worker-owned heap scratch (zero steady-state
-   allocation, high-water-mark growth) is the identified lever; its
-   +25–40% estimate is a HYPOTHESIS, unmeasured.
+   fail-closed path (every id resolved twice; the staged prefix is
+   discarded at the crossing). A worker-owned heap scratch (zero
+   steady-state allocation, high-water-mark growth) is the identified
+   lever; review #3 budgets it +8–30% at 70% realisation (our earlier
+   +25–40% was optimistic) and notes matching pipeline's 878 MB/s needs
+   +37.6% — still a HYPOTHESIS, unmeasured.
 3. **Encode gap to tokie (~2.5×)** — structural: tokie's pretoken cache
    hits on the bench's repeated 512 B documents; our miss path pays full
    scan+probe+merge per pretoken. Two fusion attempts measured no
@@ -228,15 +231,35 @@ Final list:
 
 ## 8. Next bottleneck
 
-Encode remains BPE-dominated on qwen (63% of X925-pinned time at the
-pre-final profile); the miss-path kernel and per-pretoken setup are the
-honest levers, and both have now been through measured-reverted rounds —
-the next attempt should be cache-behavior work (surviving document
-rotation), not kernel micro-tuning. Decode's next bottleneck is the
-large-output two-pass path (§7.2). Latency is per-pretoken-setup-dominated
-with tokie 2.1× ahead; the same cache lever applies. The heterogeneous-
-host confirmation protocol (§5) is the measurement-side priority before
-any cross-host claim is published.
+Updated by review #3 (code-level performance review, gpt-6.3-astra; full
+26-item ranking in DEV_BOOK §8):
+
+1. **Decode scratch (rank 1, +8–30%, 70% realisation):** the two-pass
+   fallback resolves every id twice and discards the staged 16 KiB prefix;
+   a worker-owned growable scratch removes the redundant pass. Budget
+   correction from review: matching pipeline's 878 MB/s needs +37.6%, so
+   even a realized win may leave decode at 2nd, not 1st.
+2. **Encode gap diagnosis before implementation (rank 5/lever b):** the
+   "tokie wins via pretoken cache on repeated docs" theory does not close
+   arithmetically — with BPE at 63% of time, reaching 59.2 MB/s from 23.4
+   through BPE avoidance alone would require eliminating ≈96% of current
+   BPE time. Diagnose (cache-off/cold/rotation/clustered runs, hit
+   distributions for both engines) before building cache-policy work;
+   implementation parked pending evidence.
+3. **Code-supported kernel work (ranks 2–3, 55–60%):** incremental-BPE
+   geometry elimination (surviving boundaries keep original byte adjacency;
+   starts/lengths leave the production kernel) and Qwen match-entry
+   specialization (first-byte contraction guard, consuming already-
+   classified scalars). Review #3 also lists 13 accidental-work findings
+   (dead `start[i]=i` init, duplicate NFC verdicts, arena copies for
+   identity normalization, per-gap deepseek allocations, cache-line
+   alignment invariant) — see DEV_BOOK §8.
+
+Latency remains per-pretoken-setup-dominated with tokie 2.1× ahead. The
+heterogeneous-host confirmation protocol (§5) is the measurement-side
+priority before any cross-host claim is published. Recommended order:
+decode scratch independently; cache-trace diagnosis in parallel; then the
+scanner/geometry work.
 
 ## 9. Commands actually run (abridged — full log in bench/logs/, git history)
 

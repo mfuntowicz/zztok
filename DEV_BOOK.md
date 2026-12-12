@@ -1019,6 +1019,61 @@ divergent pipeline stage, not the first divergent id; minimize WITHOUT
 destroying triggering conditions (16-byte heap threshold, SIMD alignment,
 queue capacity, chunk boundaries).
 
+### 2026-12-12 — Review #3 (gpt-6.3-astra): the performance-opportunity ranking
+
+Code-level review of the hot paths (145 KB, test blocks stripped): 26
+ranked opportunities, each scored priority / expected gain / realisation
+probability against the ±15% trial noise, the heterogeneous cores, and
+every reverted experiment. Process note: the first attempt died of
+ECONNRESET after ~11,700 streamed events; the tail was recovered from the
+SSE log (it proved the review was complete in structure); the retry with a
+strict output budget (table-first, <6,000 words) landed. Key output:
+
+**Top of the ranking** (full table in the review transcript):
+
+1. Worker-owned decode scratch — +8–30%, 70% — the two-pass fallback
+   resolves every id twice and discards the staged 16 KiB prefix; one
+   resolution pass + bulk commit removes it. NOTE: matching pipeline's
+   878 MB/s needs +37.6%, so even a success may not take decode 1st.
+2. Eliminate incremental-BPE geometry maintenance — +3–13%, 55% —
+   surviving boundaries keep their original byte adjacency, so the bitmap
+   verdict never changes; starts/lengths leave the production kernel.
+3. Specialize the Qwen match entry — +2–8% / +4–13% latency, 60% —
+   first-byte guard on contractionEnd, consume already-classified scalars.
+4. Inline short decoded vocab entries (u64: len + ≤7 bytes) — −3…+18%, 45%.
+5. Cost-aware cache admission under rotation — −3…+15%, 25% — trace-first.
+
+**Accidental-work findings (the reviewer's highest-value output):** decodeSlice
+discards the staged prefix on threshold crossing (definite); numberRunEnd /
+letterRunEnd / punctuationEnd / cjkRunEnd re-classify confirmed scalars
+(definite / source-level); runHeap's start[i]=i init is dead state (definite,
+heap pieces keep original left indexes); runHeap traverses the piece list
+twice (verify ReleaseFast assembly); encodeGap copies the whole gap into
+the arena even for .none/.identity/proven-identity (definite); normalizeNfcSegment
+re-runs the quick check after a failed identity verdict (definite duplicate);
+splitDeepseek allocates two lists per gap (definite, steady-state);
+PieceCache 64B entries do not guarantee cache-line alignment (incorrect
+invariant — inspect addresses); Worker.reset physically clears 256 KiB
+(conditional hazard — check whether tokbench calls it per document).
+Plus a profiling trap: bpe.Stats.pair_candidate_count is NOT comparable
+across kernels (incremental counts comparisons, heap counts valid merges,
+scan counts examined pairs).
+
+**Lever verdicts:** (a) decode heap scratch — PURSUE FIRST, budget +8–30%
+(our +25–40% was optimistic; the eliminated resolution pass must pay for
+an extra full memory copy). (b) cache-rotation theory — PURSUE DIAGNOSIS,
+PARK implementation: the reviewer's arithmetic falsifies the simple story —
+with BPE at 63% of time, closing 23.4→59.2 MB/s through BPE avoidance alone
+would require eliminating ≈96% of current BPE time, so either the profile
+is stale for mixed scheduling, tokie's lead is not BPE avoidance, or the
+variance explains it. Diagnose (cache-off/cold/rotation/clustered runs,
+hit distributions for both engines) before building anything.
+
+**Recommended experimental order:** land the decode-scratch experiment
+independently; run the cache-trace diagnosis in parallel; then the scanner
+redundancies and incremental geometry — the code-supported opportunities
+that do not depend on the unverified tokie explanation.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
