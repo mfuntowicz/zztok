@@ -1,4 +1,0 @@
-+ (cd /home/mfuntowicz/workspace/zztok && /home/mfuntowicz/.zig/latest/zig run /home/mfuntowicz/workspace/zztok/bench/tokbench/apply.zig -- /home/mfuntowicz/workspace/zztok/vendor/tokbench )
-bench/tokbench/apply.zig:397:11: error: string literal contains invalid byte: '\t'
-        \\ @mkdir -p $(@D)
-          ^~~~~~~~~~~~~~~~
