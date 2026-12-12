@@ -563,6 +563,26 @@ Zig 0.17 multiline strings reject raw TAB bytes and do not process `\t`
 escapes, so the recipe lines are built from ordinary string literals (where
 `\t` and `\\n` ARE processed) joined at runtime.
 
+### 2026-12-12 — Conformance complete; decode and latency measured
+
+- **Encode conformance: 24/24 corpora verified** (every id equal to the
+  oracle; `tools/bench verify` → "verified 24 zztok cell(s)"). Scalar path:
+  9.5 MB/s median, ×1.91 vs hf-tokenizers.
+- **Decode: verified 2/2, 525.3 MB/s = ×15.3 vs the oracle** (34.4 MB/s).
+  Decode is concatenation + the adapter's lossy UTF-8 conversion (the v1
+  behavior the probes pinned); the oracle's decode is slow because it
+  rebuilds token strings per call.
+- **Latency (english, 1000 samples): zztok p50 41.5 µs / p99 174.3 µs vs
+  oracle p50 93.5 µs / p99 339.4 µs** — ×2.3 / ×1.9, "ok" on both.
+- Cache mystery (open, track-owned): CLI A/B on english 5.2 MB shows the
+  pretoken cache buying nothing (0.874 s vs 0.860 s wall incl. load).
+  Either hits are ~0 (bug/admission problem) or BPE misses are already
+  cheap enough that hashing cancels the win. The worker/cache track is
+  measuring hit rates to settle it.
+- No PMU counters on WSL2 (perf gives timing only) → optimization tracks
+  build their own stage/counter harnesses (tools/bench_bpe.zig,
+  tools/bench_cache.zig) with median-of-≥5 protocol.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
