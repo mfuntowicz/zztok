@@ -295,11 +295,167 @@ and before final ranking claims.
 | 2 | Review model name not directly resolvable in eval | Found it wired as `modelRoles.advisor/plan`; use `@advisor` | overcome |
 | 3 | `qwen35-4b` absent from tokbench's BENCH_MODELS | Stage fixture + register via apply script (T6) | open |
 | 4 | Added-token pipeline order (special vs non-special, NFC timing) unknown a priori | Oracle probes (T1) settle it empirically; differential tests gate | open |
-| 5 | Unicode version alignment: tokenizers 0.23.1's `unicode-normalization` vs Python 3.15 unicodedata | Pin UCD data to the crate's Unicode version; cross-check vs oracle | open |
+| 5 | Unicode version alignment: tokenizers 0.23.1's `unicode-normalization` vs Python 3.15 unicodedata | Pin UCD data to the crate's Unicode version; cross-check vs oracle | **overcome — see below** |
+| 6 | The oracle is a Unicode version patchwork: NFC tables on 17.0.0, regex character classes on 16.0.0 | Verified both from the exact crate sources in the cargo registry; sent a correction to the unicode track mid-flight; zztok mirrors both pins exactly | overcome |
+
+### The Unicode patchwork (verified 2026-12-12)
+
+The oracle does not speak one Unicode version:
+
+- `unicode-normalization 0.1.25` (tokenizers' NFC normalizer) declares
+  `UNICODE_VERSION = (17, 0, 0)` in its generated `tables.rs`. The crate's
+  source comment mentioning "Unicode 9.0.0" refers only to the Conjoining
+  Jamo constants, which never changed — a trap that nearly pinned our NFC
+  tables eight Unicode generations too low. Caught by reading the compiled
+  crate source in `~/.cargo/registry/src/`, not the docs.
+- The Split pre-tokenizer regex runs on **Oniguruma** (tokenizers built with
+  the `onig` feature; `onig 6.5.3` → `onig_sys-69.9.3` → Oniguruma 6.9.x),
+  whose README records "Update Unicode version 16.0" as its newest table
+  refresh. So `\p{L}`, `\p{M}`, `\p{N}`, `\s` in the grammar are Unicode
+  **16.0** classes.
+- Consequence for zztok: NFC tables from UCD 17.0.0, scanner category tables
+  from UCD 16.0.0 — two downloads, two versions, both pinned by SHA-256 in
+  the generator header. Characters added in 17.0 normalize per the oracle
+  but classify per 16.0 rules (not letters) — the differential corpus tests
+  are the final arbiter for such edges.
 
 ## 8. Performance journal
 
-(filled from P5 onward — per-corpus MB/s, ablations, reviews)
+### 2026-12-12 — Baseline competitor run (tokbench driver built, qwen35-4b staged)
+
+Command (from `vendor/tokbench`, corpora from the pinned T1 fetch):
+
+```sh
+cargo build --locked --release -p tokbench --features rust-engines   # 1m58s
+./target/release/tokbench measure encode --model qwen35-4b \
+  --engine hf-tokenizers --engine pipeline --engine kitoken --engine fastokens \
+  --engine tokie --engine tiktoken --engine rust-gems-bpe --engine wordchipper \
+  --corpus english --corpus chinese --corpus japanese --corpus agentic-swe --corpus math-latex \
+  --corpora /home/mfuntowicz/workspace/zztok/fixtures --reps 3 \
+  --out bench/baseline_encode_qwen35.json
+```
+
+Aggregate medians (3 reps, 1 MB disjoint chunks, warm):
+
+| engine | verified cells | MB/s | ns/B | tokens/cell vs oracle |
+|---|---|---:|---:|---|
+| hf-tokenizers (oracle) | 5/5 | 5.2 | 199 | exact |
+| pipeline (tk-encode v1) | **0/5** | (1455 garbage) | — | **empty ids everywhere** |
+| kitoken | 4/5 (chinese differ) | 14.3 | 67 | chinese −2 tokens |
+| fastokens | 5/5 | 8.8 | 108 | exact |
+| tokie | 3/5 (agentic-swe +7, chinese −2) | 38.2 | 25 | differs on 2 cells |
+| tiktoken | unsupported | — | — | needs derived `ranks.tiktoken` |
+| rust-gems-bpe | unsupported | — | — | `bpe` alone has no pre-tokenizer |
+| wordchipper | unsupported | — | — | needs derived `ranks.tiktoken` |
+
+**The pipeline failure, diagnosed to the root cause** (coverage-table
+evidence, per the brief's "show the concrete failure" rule):
+
+- Symptom: engine builds, every non-empty encode returns zero ids, marked
+  `differ`/`id mismatch`, never ranked. Empty input encodes fine.
+- Root cause (direct experiment, `/tmp/diag-tkv1`, same git rev + feature
+  set as the engine): `encode_into` fails with
+  `"this Split pattern needs a system-regex backend; enable the fancy-regex
+  feature"`. Qwen's grammar contains `(?!\S)` (negative lookahead), which
+  tk-encode v1's built-in regex subset cannot compile; tokbench builds the
+  pipeline engine WITHOUT `fancy-regex`. gpt2/llama-3 patterns have no
+  lookahead, so the engine works on the default models and fails only here.
+- Decision: we do NOT patch tokbench's engine features — upstream's pinned
+  configuration is the competitor's "recommended public path", and editing
+  it would be an unrelated change to tokbench. The failure goes in the
+  coverage table with version, message and repro command. (One-line option
+  noted for a future run: add `fancy-regex` to the pipeline engine's
+  features and re-baseline.)
+- Same experiment yielded a decode fact: v1's byte-level decode concatenates
+  raw token bytes then `String::from_utf8_lossy` (id 100 = byte 0x80 →
+  U+FFFD). zztok's Zig decode stays raw passthrough; the Rust adapter does
+  the lossy conversion to match the reference hash.
+
+### 2026-12-12 — Corpus forensics (T1 fetch verified independently)
+
+- `sha256sum -c fixtures/MANIFEST.sha256`: all 23 corpora OK. Pinned
+  `CORPORA_REVISION bafa2fb4795b3bff1ae0c883c9abcb016fdc5964`.
+- **Python 3.15's unicodedata is Unicode 17.0.0** — the same version the
+  `unicode-normalization 0.1.25` crate declares. The NFC test-vector source
+  is therefore version-aligned with the oracle's normalizer (the scanner
+  category tables still pin 16.0 for Oniguruma; differential corpus tests
+  remain the arbiter for 16-vs-17 category edges).
+- **NFC cleanliness per corpus: 22/23 clean; `math-latex` is NOT.** One
+  net character changes, with alignment-shift artifacts making a naive
+  diff look huge. Consequences: (a) the NFC quick-check → full-path design
+  is load-bearing, not an optimization — math-latex exercises the real
+  composition path on every run; (b) math-latex is a high-value
+  differential corpus for the NFC tables; (c) an "ASCII-only bypass" would
+  have been silently wrong here — the brief's bypass-safety question
+  answered empirically: do not bypass on corpus evidence alone.
+
+**The ranking bar.** Cross-engine medians use only cells every compared
+engine verified. On the five corpora above the fastest *verified* engines
+are tokie (~38 MB/s, but only on 3/5 cells), kitoken (14.3, 4/5) and
+fastokens (8.8, 5/5). zztok's target: verify on **every** cell (the oracle
+match is the whole game) and beat tokie's 38 MB/s where tokie verifies —
+with headroom, because the fresh-input design goal is multiples of that,
+not percent. Hardware caveat: this baseline ran while six implementation
+agents were active on the same 20-core box; final ranking runs will be
+quiet-machine, ≥5 interleaved trials.
+
+### Final ranking protocol (P7, operational)
+
+Per the brief §6.2 and tokbench's fairness rules:
+
+1. Quiet machine: no agents/builds running; note anything unavoidable.
+2. ≥5 independent process-level trials per headline claim; rotate engine
+   order between trials; report median + spread, not a single run.
+3. Corpora: all 23 public fixtures for the coverage matrix; the headline
+   encode/decode/latency numbers on english, chinese, japanese,
+   agentic-swe, math-latex, added-special-dense, chat-chatml minimum.
+4. `--reps 5` within runs (driver default); latency samples ≥10,000 for p99.
+5. Compare against the fastest VERIFIED competitor per cell
+   (baseline: tokie where it verifies, kitoken/fastokens elsewhere);
+   compute speedup = baseline_time / zztok_time on equal work; publish
+   numerator and denominator of every coverage fraction.
+6. Cache ablation: `zztok-no-cache` row must hold strictly less live heap
+   (the driver's heap check) AND show the throughput delta; report both.
+7. Regressions vs the previous zztok build: investigate sustained >5% major-
+   corpus or >10% p99 losses before enabling a new default.
+8. Decode: reference ids fed to every engine, decoded bytes hashed against
+   the reference decode; lossy-UTF-8 conversion in the adapter (verified
+   v1 behavior; T1 probe confirms 0.23.1).
+
+### Zig 0.17 multiline-string semantics (verified by experiment)
+
+The adapter track generated a Makefile patch whose recipe lines needed real
+TABs and literal `\n` for `printf`. Byte-level inspection (`cat -A`) plus a
+compile-and-hexdump test on the exact toolchain showed:
+
+- Zig 0.17 multiline strings strip the leading `\\` line prefix and join
+  lines with real newlines, but **backslash sequences inside the content are
+  NOT escape-processed**: `\n` stays `5c 6e` (literal backslash + n), `\t`
+  stays `5c 74`. (Older Zig processed them; this is a version trap.)
+- Consequence: the generated Makefile is correct as written — TAB indentation
+  is real, `printf '%s\n'` keeps its literal `\n` for the shell.
+- Integration risk noted for every track that writes Zig test expectations
+  inside multiline strings: any `\n` they intended as a newline must be a
+  real line break, not an escape. The test gate will catch mismatches.
+
+### Zig 0.17 build-system traps hit during integration (all verified)
+
+The skeleton build failed three times before green; each failure is a 0.17
+rename the skills' pitfall table did not fully cover:
+
+1. `build.zig.zon`: `.name` is now an **enum literal** (`.name = .zztok`,
+   unquoted) — a string yields "expected enum literal" — and a top-level
+   `.fingerprint` is REQUIRED (the toolchain suggests a value when missing).
+2. `b.addStaticLibrary` is gone → `b.addLibrary(.{ .linkage = .static })`
+   (static is the default linkage).
+3. `b.args` is gone → `run.addPassthruArgs()` on the run step (the skills
+   did list this one; it bit anyway because the skeleton predated the check).
+
+With those fixed, `zig build lib` emits `zig-out/lib/libzztok.a` (what the
+Rust adapter's build.rs links) and `zig build test` runs green on the
+skeleton. Lesson for the blog: pin the toolchain, read the installed
+`std.Build.zig` instead of trusting memory — 0.17 renamed more than the
+release notes advertise.
 
 ## 9. Blog-post outline (seed)
 

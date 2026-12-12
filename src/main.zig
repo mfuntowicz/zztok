@@ -1,5 +1,663 @@
 const std = @import("std");
+const compiler = @import("compiler/compile.zig");
+const decode = @import("decode/decode.zig");
+const image = @import("model/image.zig");
+const model_module = @import("model/model.zig");
+const nfc_module = @import("unicode/nfc.zig");
+const worker_module = @import("model/worker.zig");
 
-pub fn main() void {
-    std.debug.print("zztok 0.1.0 skeleton — CLI lands in the engine phase\n", .{});
+const Model = model_module.Model;
+const Worker = worker_module.Worker;
+const Backend = worker_module.Backend;
+
+const image_magic = image.image_magic;
+const default_output_path = "model.zztokimg";
+const max_input_bytes: usize = 2 * 1024 * 1024 * 1024;
+const hex_digits = "0123456789abcdef";
+
+const Command = enum {
+    inspect,
+    compile,
+    encode,
+    decode,
+    verify,
+};
+
+const Options = struct {
+    command: Command,
+    model_path: []const u8,
+    input_path: []const u8 = "-",
+    output_path: []const u8 = default_output_path,
+    golden_path: ?[]const u8 = null,
+    backend: Backend = .auto,
+    cache_capacity: usize = 4096,
+    json: bool = false,
+};
+
+const GoldenSummary = struct {
+    records: usize,
+};
+
+pub fn main(init: std.process.Init) void {
+    run(init) catch |err| {
+        std.debug.print("zztok: {s}\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
+}
+
+fn run(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const io = init.io;
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len == 2) {
+        if (std.mem.eql(u8, args[1], "--help") or
+            std.mem.eql(u8, args[1], "-h") or
+            std.mem.eql(u8, args[1], "help"))
+        {
+            try writeUsage(io);
+            return;
+        }
+    }
+
+    const options = try parseOptions(args);
+    switch (options.command) {
+        .inspect => try runInspect(gpa, io, options),
+        .compile => try runCompile(gpa, io, options),
+        .encode => try runEncode(gpa, io, options),
+        .decode => try runDecode(gpa, io, options),
+        .verify => try runVerify(gpa, io, options),
+    }
+}
+
+fn parseOptions(args: []const [:0]const u8) !Options {
+    if (args.len < 3) return error.InvalidArguments;
+    const command = parseCommand(args[1]) orelse return error.InvalidArguments;
+    var options = Options{
+        .command = command,
+        .model_path = args[2],
+    };
+
+    var index: usize = 3;
+    while (index < args.len) {
+        const argument = args[index];
+        if (std.mem.eql(u8, argument, "--json")) {
+            options.json = true;
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--backend")) {
+            if (command != .encode and command != .decode and command != .verify) {
+                return error.InvalidArguments;
+            }
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.backend = try parseBackend(args[index]);
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--cache-capacity")) {
+            if (command != .encode and command != .decode and command != .verify) {
+                return error.InvalidArguments;
+            }
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.cache_capacity = std.fmt.parseInt(usize, args[index], 10) catch {
+                return error.InvalidArguments;
+            };
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--input")) {
+            if (command != .encode) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.input_path = args[index];
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--ids")) {
+            if (command != .decode) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.input_path = args[index];
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--corpus")) {
+            if (command != .verify) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.input_path = args[index];
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--golden")) {
+            if (command != .verify) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.golden_path = args[index];
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "-o") or
+            std.mem.eql(u8, argument, "--output"))
+        {
+            if (command != .compile) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.output_path = args[index];
+            index += 1;
+            continue;
+        }
+        return error.InvalidArguments;
+    }
+    return options;
+}
+
+fn parseCommand(argument: []const u8) ?Command {
+    if (std.mem.eql(u8, argument, "inspect")) return .inspect;
+    if (std.mem.eql(u8, argument, "compile")) return .compile;
+    if (std.mem.eql(u8, argument, "encode")) return .encode;
+    if (std.mem.eql(u8, argument, "decode")) return .decode;
+    if (std.mem.eql(u8, argument, "verify")) return .verify;
+    return null;
+}
+
+fn parseBackend(argument: []const u8) !Backend {
+    if (std.mem.eql(u8, argument, "auto")) return .auto;
+    if (std.mem.eql(u8, argument, "scalar")) return .scalar;
+    if (std.mem.eql(u8, argument, "neon")) return .neon;
+    return error.InvalidArguments;
+}
+
+fn runInspect(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
+    const source = try readPathAlloc(gpa, io, options.model_path);
+    defer gpa.free(source);
+    const model = try loadModel(gpa, source);
+    defer model.deinit();
+
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    var output: std.ArrayList(u8) = .empty;
+    defer output.deinit(gpa);
+    try output.print(gpa,
+        "{{\"vocab_len\":{d},\"merge_len\":{d},\"added_len\":{d},\"added\":[",
+        .{ model.vocab_len, model.merge_len, model.added_len });
+    for (model.added_by_id, 0..) |added, index| {
+        if (index != 0) try output.append(gpa, ',');
+        try output.print(gpa, "{{\"id\":{d},\"special\":{s}}}", .{
+            added.id,
+            if (added.special) "true" else "false",
+        });
+    }
+    try output.appendSlice(gpa, "],\"grammar\":");
+    try appendJsonString(&output, gpa, @tagName(model.grammar));
+    try output.appendSlice(gpa, ",\"unicode_version\":");
+    try appendJsonString(&output, gpa, &model.unicode_version);
+    try output.appendSlice(gpa, ",\"sha256\":\"");
+    try appendHex(&output, gpa, &digest);
+    try output.print(gpa, "\",\"max_piece_len\":{d}}}\n", .{model.max_piece_len});
+    try writeStdout(io, output.items);
+}
+
+fn runCompile(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
+    const source = try readPathAlloc(gpa, io, options.model_path);
+    defer gpa.free(source);
+    if (isImage(source)) return error.UnsupportedPipeline;
+    const model = try compiler.compileFromJson(gpa, source);
+    defer model.deinit();
+
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    const image_bytes = try image.serialize(gpa, model, digest);
+    defer gpa.free(image_bytes);
+    try std.Io.Dir.cwd().writeFile(io, .{
+        .sub_path = options.output_path,
+        .data = image_bytes,
+    });
+
+    var output: std.ArrayList(u8) = .empty;
+    defer output.deinit(gpa);
+    if (options.json) {
+        try output.appendSlice(gpa, "{\"output\":");
+        try appendJsonString(&output, gpa, options.output_path);
+        try output.print(gpa, ",\"bytes\":{d},\"sha256\":\"", .{image_bytes.len});
+        try appendHex(&output, gpa, &digest);
+        try output.appendSlice(gpa, "\"}\n");
+    } else {
+        try output.print(gpa, "compiled {s} ({d} bytes)\n", .{
+            options.output_path,
+            image_bytes.len,
+        });
+    }
+    try writeStdout(io, output.items);
+}
+
+fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
+    const source = try readPathAlloc(gpa, io, options.model_path);
+    defer gpa.free(source);
+    const model = try loadModel(gpa, source);
+    defer model.deinit();
+    const text = try readPathAlloc(gpa, io, options.input_path);
+    defer gpa.free(text);
+
+    var worker = try Worker.init(model, .{
+        .cache_capacity = options.cache_capacity,
+        .backend = options.backend,
+    });
+    defer worker.deinit();
+    const ids = try encodeAlloc(gpa, &worker, text);
+    defer gpa.free(ids);
+
+    var output: std.ArrayList(u8) = .empty;
+    defer output.deinit(gpa);
+    if (options.json) {
+        try output.appendSlice(gpa, "{\"ids\":[");
+        for (ids, 0..) |id, index| {
+            if (index != 0) try output.append(gpa, ',');
+            try output.print(gpa, "{d}", .{id});
+        }
+        try output.appendSlice(gpa, "]}\n");
+    } else {
+        for (ids, 0..) |id, index| {
+            if (index != 0) try output.append(gpa, ' ');
+            try output.print(gpa, "{d}", .{id});
+        }
+        try output.append(gpa, '\n');
+    }
+    try writeStdout(io, output.items);
+}
+
+fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
+    const source = try readPathAlloc(gpa, io, options.model_path);
+    defer gpa.free(source);
+    const model = try loadModel(gpa, source);
+    defer model.deinit();
+    const ids_text = try readPathAlloc(gpa, io, options.input_path);
+    defer gpa.free(ids_text);
+    const ids = try parseIdsAlloc(gpa, ids_text);
+    defer gpa.free(ids);
+
+    var worker = try Worker.init(model, .{
+        .cache_capacity = options.cache_capacity,
+        .backend = options.backend,
+    });
+    defer worker.deinit();
+    const bytes = try decodeAlloc(gpa, &worker, ids);
+    defer gpa.free(bytes);
+
+    if (!options.json) {
+        try writeStdout(io, bytes);
+        return;
+    }
+    var output: std.ArrayList(u8) = .empty;
+    defer output.deinit(gpa);
+    try output.appendSlice(gpa, "{\"hex\":\"");
+    try appendHex(&output, gpa, bytes);
+    try output.print(gpa, "\",\"length\":{d}}}\n", .{bytes.len});
+    try writeStdout(io, output.items);
+}
+
+fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
+    const source = try readPathAlloc(gpa, io, options.model_path);
+    defer gpa.free(source);
+    const model = try loadModel(gpa, source);
+    defer model.deinit();
+    const corpus = try readPathAlloc(gpa, io, options.input_path);
+    defer gpa.free(corpus);
+
+    var worker = try Worker.init(model, .{
+        .cache_capacity = options.cache_capacity,
+        .backend = options.backend,
+    });
+    defer worker.deinit();
+    const ids = try encodeAlloc(gpa, &worker, corpus);
+    defer gpa.free(ids);
+    const counted_ids = try worker.count(corpus);
+    if (counted_ids != ids.len) return error.VerificationFailed;
+    const decoded = try decodeAlloc(gpa, &worker, ids);
+    defer gpa.free(decoded);
+
+    var normalized: std.ArrayList(u8) = .empty;
+    defer normalized.deinit(gpa);
+    try nfc_module.nfc(gpa, corpus, &normalized);
+    if (!std.mem.eql(u8, decoded, normalized.items)) {
+        return error.VerificationFailed;
+    }
+
+    var golden_summary = GoldenSummary{ .records = 0 };
+    if (options.golden_path) |path| {
+        golden_summary = try verifyGoldenFile(gpa, io, &worker, path);
+    }
+    var output: std.ArrayList(u8) = .empty;
+    defer output.deinit(gpa);
+    if (options.json) {
+        try output.print(gpa,
+            "{{\"ok\":true,\"id_count\":{d},\"decoded_bytes\":{d},\"golden_records\":{d}}}\n",
+            .{ ids.len, decoded.len, golden_summary.records });
+    } else {
+        try output.print(gpa, "ok: {d} ids, {d} decoded bytes, {d} golden records\n", .{
+            ids.len,
+            decoded.len,
+            golden_summary.records,
+        });
+    }
+    try writeStdout(io, output.items);
+}
+
+fn loadModel(gpa: std.mem.Allocator, source: []const u8) !*Model {
+    if (isImage(source)) return image.loadFromSlice(gpa, source);
+    return compiler.compileFromJson(gpa, source);
+}
+
+fn isImage(source: []const u8) bool {
+    if (source.len < image_magic.len) return false;
+    return std.mem.eql(u8, source[0..image_magic.len], image_magic);
+}
+
+fn encodeAlloc(
+    gpa: std.mem.Allocator,
+    worker: *Worker,
+    text: []const u8,
+) ![]u32 {
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    var ids: std.ArrayList(u32) = .empty;
+    errdefer ids.deinit(gpa);
+    try worker.encodeAppend(text, &ids);
+    return ids.toOwnedSlice(gpa);
+}
+
+fn decodeAlloc(
+    gpa: std.mem.Allocator,
+    worker: *Worker,
+    ids: []const u32,
+) ![]u8 {
+    const required_bytes = try decode.countDecodeBytes(worker.model, ids);
+    const bytes = try gpa.alloc(u8, required_bytes);
+    errdefer gpa.free(bytes);
+    const outcome = try decode.decodeSlice(worker.model, ids, bytes);
+    switch (outcome) {
+        .ok => |written_bytes| {
+            if (written_bytes != required_bytes) return error.VerificationFailed;
+            return bytes;
+        },
+        .space_left => return error.VerificationFailed,
+    }
+}
+
+fn verifyGoldenFile(
+    gpa: std.mem.Allocator,
+    io: std.Io,
+    worker: *Worker,
+    path: []const u8,
+) !GoldenSummary {
+    const source = try readPathAlloc(gpa, io, path);
+    defer gpa.free(source);
+    var lines = std.mem.splitScalar(u8, source, '\n');
+    var records: usize = 0;
+    var line_number: usize = 0;
+    while (lines.next()) |untrimmed_line| {
+        line_number += 1;
+        const line = std.mem.trim(u8, untrimmed_line, " \t\r");
+        if (line.len == 0) continue;
+        var parsed = try std.json.parseFromSlice(std.json.Value, gpa, line, .{});
+        defer parsed.deinit();
+        if (parsed.value != .object) return error.InvalidGolden;
+        const input_value = parsed.value.object.get("input_hex") orelse {
+            return error.InvalidGolden;
+        };
+        const ids_value = parsed.value.object.get("ids") orelse {
+            return error.InvalidGolden;
+        };
+        const decoded_value = parsed.value.object.get("decoded_hex") orelse {
+            return error.InvalidGolden;
+        };
+        if (input_value != .string) return error.InvalidGolden;
+        if (ids_value != .array) return error.InvalidGolden;
+        if (decoded_value != .string) return error.InvalidGolden;
+        const input = try decodeHexAlloc(gpa, input_value.string);
+        defer gpa.free(input);
+        const expected_decoded = try decodeHexAlloc(gpa, decoded_value.string);
+        defer gpa.free(expected_decoded);
+
+        worker.reset();
+        const actual_ids = try encodeAlloc(gpa, worker, input);
+        defer gpa.free(actual_ids);
+        const expected_ids = ids_value.array.items;
+        var matches = expected_ids.len == actual_ids.len;
+        if (matches) {
+            for (expected_ids, actual_ids) |expected, actual| {
+                if (expected != .integer) return error.InvalidGolden;
+                if (expected.integer < 0) return error.InvalidGolden;
+                if (expected.integer > std.math.maxInt(u32)) return error.InvalidGolden;
+                if (@as(u32, @intCast(expected.integer)) != actual) {
+                    matches = false;
+                }
+            }
+        }
+        if (!matches) {
+            std.debug.print("zztok: golden encode mismatch at line {d}\n", .{line_number});
+            return error.GoldenMismatch;
+        }
+        const actual_decoded = try decodeAlloc(gpa, worker, actual_ids);
+        defer gpa.free(actual_decoded);
+        // The oracle is lossy only for invalid UTF-8; valid outputs must be exact.
+        // Invalid byte streams remain the Rust adapter's explicit policy layer.
+        if (std.unicode.utf8ValidateSlice(actual_decoded)) {
+            if (!std.mem.eql(u8, actual_decoded, expected_decoded)) {
+                std.debug.print("zztok: golden decode mismatch at line {d}\n", .{
+                    line_number,
+                });
+                return error.GoldenMismatch;
+            }
+        }
+        records += 1;
+    }
+    if (records == 0) return error.InvalidGolden;
+    return .{ .records = records };
+}
+
+fn decodeHexAlloc(gpa: std.mem.Allocator, hex: []const u8) ![]u8 {
+    if (hex.len % 2 != 0) return error.InvalidGolden;
+    const bytes = try gpa.alloc(u8, hex.len / 2);
+    errdefer gpa.free(bytes);
+    var index: usize = 0;
+    while (index < bytes.len) : (index += 1) {
+        const high = hexDigit(hex[index * 2]) orelse return error.InvalidGolden;
+        const low = hexDigit(hex[index * 2 + 1]) orelse return error.InvalidGolden;
+        bytes[index] = (high << 4) | low;
+    }
+    return bytes;
+}
+
+fn hexDigit(char: u8) ?u8 {
+    if (char >= '0' and char <= '9') return char - '0';
+    if (char >= 'a' and char <= 'f') return char - 'a' + 10;
+    if (char >= 'A' and char <= 'F') return char - 'A' + 10;
+    return null;
+}
+
+fn parseIdsAlloc(gpa: std.mem.Allocator, source: []const u8) ![]u32 {
+    var ids: std.ArrayList(u32) = .empty;
+    errdefer ids.deinit(gpa);
+    var index: usize = 0;
+    skipIdWhitespace(source, &index);
+
+    var closing = Closing.none;
+    if (index < source.len and source[index] == '{') {
+        index += 1;
+        skipIdWhitespace(source, &index);
+        if (!consumeLiteral(source, &index, "\"ids\"")) return error.InvalidIds;
+        skipIdWhitespace(source, &index);
+        if (!consumeLiteral(source, &index, ":")) return error.InvalidIds;
+        skipIdWhitespace(source, &index);
+        closing = .object;
+    }
+    if (index < source.len and source[index] == '[') {
+        index += 1;
+        if (closing == .object) {
+            closing = .object_array;
+        } else {
+            closing = .array;
+        }
+    } else if (closing == .object) {
+        return error.InvalidIds;
+    }
+
+    while (true) {
+        skipIdSeparators(source, &index);
+        if (index >= source.len) {
+            if (closing != .none) return error.InvalidIds;
+            break;
+        }
+        if (source[index] == ']') {
+            if (closing == .none or closing == .object) return error.InvalidIds;
+            index += 1;
+            skipIdWhitespace(source, &index);
+            if (closing == .object_array) {
+                if (!consumeLiteral(source, &index, "}")) return error.InvalidIds;
+            }
+            skipIdWhitespace(source, &index);
+            if (index != source.len) return error.InvalidIds;
+            return ids.toOwnedSlice(gpa);
+        }
+        if (closing == .object_array or closing == .object) {
+            if (source[index] == '}') return error.InvalidIds;
+        }
+
+        const digit_start = index;
+        while (index < source.len and source[index] >= '0' and source[index] <= '9') {
+            index += 1;
+        }
+        if (index == digit_start) return error.InvalidIds;
+        const id = std.fmt.parseInt(u32, source[digit_start..index], 10) catch {
+            return error.InvalidIds;
+        };
+        try ids.append(gpa, id);
+        if (index < source.len and !isIdSeparator(source[index])) {
+            if (source[index] != ']') return error.InvalidIds;
+        }
+    }
+    return ids.toOwnedSlice(gpa);
+}
+
+const Closing = enum {
+    none,
+    array,
+    object,
+    object_array,
+};
+
+fn skipIdWhitespace(source: []const u8, index: *usize) void {
+    while (index.* < source.len and std.ascii.isWhitespace(source[index.*])) {
+        index.* += 1;
+    }
+}
+
+fn skipIdSeparators(source: []const u8, index: *usize) void {
+    while (index.* < source.len and isIdSeparator(source[index.*])) {
+        index.* += 1;
+    }
+}
+
+fn isIdSeparator(char: u8) bool {
+    return char == ',' or std.ascii.isWhitespace(char);
+}
+
+fn consumeLiteral(source: []const u8, index: *usize, literal: []const u8) bool {
+    if (index.* + literal.len > source.len) return false;
+    if (!std.mem.eql(u8, source[index.*..][0..literal.len], literal)) return false;
+    index.* += literal.len;
+    return true;
+}
+
+fn readPathAlloc(
+    gpa: std.mem.Allocator,
+    io: std.Io,
+    path: []const u8,
+) ![]u8 {
+    if (std.mem.eql(u8, path, "-")) {
+        var reader = std.Io.File.stdin().readerStreaming(io, &.{});
+        return reader.interface.allocRemaining(gpa, .limited(max_input_bytes));
+    }
+    return std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(max_input_bytes));
+}
+
+fn appendJsonString(
+    output: *std.ArrayList(u8),
+    gpa: std.mem.Allocator,
+    string: []const u8,
+) !void {
+    try output.append(gpa, '"');
+    for (string) |char| {
+        switch (char) {
+            '"', '\\' => {
+                try output.append(gpa, '\\');
+                try output.append(gpa, char);
+            },
+            '\n' => try output.appendSlice(gpa, "\\n"),
+            '\r' => try output.appendSlice(gpa, "\\r"),
+            '\t' => try output.appendSlice(gpa, "\\t"),
+            0...0x08, 0x0b...0x0c, 0x0e...0x1f => {
+                try output.print(gpa, "\\u00{x:0>2}", .{char});
+            },
+            else => try output.append(gpa, char),
+        }
+    }
+    try output.append(gpa, '"');
+}
+
+fn appendHex(
+    output: *std.ArrayList(u8),
+    gpa: std.mem.Allocator,
+    bytes: []const u8,
+) !void {
+    const product = @mulWithOverflow(bytes.len, @as(usize, 2));
+    if (product[1] != 0) return error.OutOfMemory;
+    try output.ensureUnusedCapacity(gpa, product[0]);
+    for (bytes) |byte| {
+        output.appendAssumeCapacity(hex_digits[byte >> 4]);
+        output.appendAssumeCapacity(hex_digits[byte & 0x0f]);
+    }
+}
+
+fn writeStdout(io: std.Io, bytes: []const u8) !void {
+    try std.Io.File.stdout().writeStreamingAll(io, bytes);
+}
+
+fn writeUsage(io: std.Io) !void {
+    try writeStdout(io,
+        "usage:\n" ++
+        "  zztok inspect <tokenizer.json> [--json]\n" ++
+        "  zztok compile <tokenizer.json> [-o model.zztokimg] [--json]\n" ++
+        "  zztok encode <tokenizer.json|image> [--input f|-] [--json]" ++
+        " [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
+        "  zztok decode <tokenizer.json|image> [--ids f|-] [--json]" ++
+        " [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
+        "  zztok verify <tokenizer.json> [--corpus f|-] [--golden jsonl]" ++
+        " [--json] [--backend auto|scalar|neon] [--cache-capacity N]\n");
+}
+
+test "CLI encode path matches core grammar golden fixtures" {
+    // This exercises the same model/worker/encode helper used by the CLI. Missing
+    // model or fixture files are hard test failures, never silent test skips.
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    const source = try readPathAlloc(gpa, io, "models/qwen35-4b/tokenizer.json");
+    defer gpa.free(source);
+    const model = try compiler.compileFromJson(gpa, source);
+    defer model.deinit();
+    var worker = try Worker.init(model, .{
+        .cache_capacity = 0,
+        .backend = .scalar,
+    });
+    defer worker.deinit();
+
+    const summary = try verifyGoldenFile(
+        gpa,
+        io,
+        &worker,
+        "tests/fixtures/golden/core_grammar.jsonl",
+    );
+    try std.testing.expect(summary.records > 0);
 }

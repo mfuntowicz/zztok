@@ -1,0 +1,371 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+CALLER_DIR="$PWD"
+TOKBENCH_DIR="${TOKBENCH_DIR:-$ROOT/vendor/tokbench}"
+TOKBENCH_BIN="${TOKBENCH_BIN:-$TOKBENCH_DIR/target/release/tokbench}"
+PIN="76d9f254678d52fb7bd8765b7a3af9eb4b91699e"
+MODEL_SHA256="5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+DEFAULT_RESULTS="$TOKBENCH_DIR/tokenizer_bench_results.json"
+LOG_DIR="$ROOT/bench/logs"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/bench-$(date +%Y%m%d-%H%M%S)-$$.log"
+DRIVER_HELP=""
+
+PUBLIC_CORPORA=(
+  amharic arabic bengali chinese english georgian greek hebrew
+  hindi japanese korean russian tamil thai agentic-swe math-latex
+  added-special-dense added-special-sparse
+  added-normalized-dense added-normalized-sparse
+  chat-llama3 chat-chatml chat-mistral chat-deepseek
+)
+PUBLIC_CORPUS_ARGS=()
+for corpus in "${PUBLIC_CORPORA[@]}"; do
+  PUBLIC_CORPUS_ARGS+=(--corpus "$corpus")
+done
+
+usage() {
+  cat <<'EOF'
+usage: tools/bench <command> [options]
+
+  prepare [--model qwen35-4b]
+  verify [--full]
+  run [--suite smoke|native|ablations]
+  report [tokenizer_bench_results.json]
+
+Environment overrides: TOKBENCH_DIR, TOKBENCH_BIN, ZZTOK_ZIG,
+ZZTOK_ZIG_OPT, ZZTOK_ROOT, and TOKBENCH_REPS (default: 5).
+EOF
+}
+
+note() {
+  printf '%s\n' "$*" | tee -a "$LOG_FILE"
+}
+
+run() {
+  local directory="$1"
+  shift
+  {
+    printf '+ (cd %q && ' "$directory"
+    printf '%q ' "$@"
+    printf ')\n'
+  } | tee -a "$LOG_FILE"
+  (cd "$directory" && "$@") 2>&1 | tee -a "$LOG_FILE"
+}
+
+resolve_zig() {
+  if [[ -n "${ZZTOK_ZIG:-}" ]]; then
+    printf '%s\n' "$ZZTOK_ZIG"
+  elif [[ -n "${HOME:-}" && -x "$HOME/.zig/latest/zig" ]]; then
+    printf '%s\n' "$HOME/.zig/latest/zig"
+  else
+    command -v zig
+  fi
+}
+
+ensure_checkout() {
+  if [[ ! -d "$TOKBENCH_DIR/.git" ]]; then
+    run "$ROOT" git clone https://github.com/huggingface/tokbench.git "$TOKBENCH_DIR"
+  fi
+
+  local head
+  head="$(git -C "$TOKBENCH_DIR" rev-parse HEAD)"
+  if [[ "$head" != "$PIN" ]]; then
+    if ! git -C "$TOKBENCH_DIR" cat-file -e "$PIN^{commit}" 2>/dev/null; then
+      run "$ROOT" git -C "$TOKBENCH_DIR" fetch origin "$PIN"
+    fi
+    run "$ROOT" git -C "$TOKBENCH_DIR" checkout --detach "$PIN"
+  fi
+}
+
+check_sha256() {
+  local file="$1"
+  note "+ printf '%s  %s\\n' '$MODEL_SHA256' '$file' | sha256sum -c -"
+  printf '%s  %s\n' "$MODEL_SHA256" "$file" | sha256sum -c - 2>&1 | tee -a "$LOG_FILE"
+}
+
+stage_model() {
+  local source="$ROOT/models/qwen35-4b/tokenizer.json"
+  local destination="$TOKBENCH_DIR/data/models/qwen35-4b/tokenizer.json"
+  check_sha256 "$source"
+  run "$ROOT" mkdir -p "$(dirname "$destination")"
+  run "$ROOT" cp "$source" "$destination"
+  check_sha256 "$destination"
+}
+
+prepare_cmd() {
+  local model="qwen35-4b"
+  while (($#)); do
+    case "$1" in
+      --model)
+        (($# >= 2)) || { note "--model requires a value"; return 2; }
+        model="$2"
+        shift 2
+        ;;
+      *) note "prepare: unknown argument: $1"; return 2 ;;
+    esac
+  done
+  [[ "$model" == "qwen35-4b" ]] || {
+    note "prepare: unsupported model '$model' (only qwen35-4b is pinned)"
+    return 2
+  }
+
+  local zig
+  zig="$(resolve_zig)"
+  ensure_checkout
+  run "$ROOT" "$zig" run "$ROOT/bench/tokbench/apply.zig" -- "$TOKBENCH_DIR"
+  stage_model
+  run "$TOKBENCH_DIR" env ZZTOK_ROOT="$ROOT" \
+    cargo build --release -p tokbench --features zztok,hf-tokenizers,pipeline
+}
+
+require_binary() {
+  if [[ ! -x "$TOKBENCH_BIN" ]]; then
+    note "tokbench binary not found at $TOKBENCH_BIN; run 'tools/bench prepare' first"
+    return 1
+  fi
+}
+
+require_driver_flag() {
+  local flag="$1"
+  if [[ -z "$DRIVER_HELP" ]]; then
+    note "+ $TOKBENCH_BIN --help"
+    DRIVER_HELP="$("$TOKBENCH_BIN" --help 2>&1)"
+  fi
+  if ! grep -F -- "$flag" <<<"$DRIVER_HELP" >/dev/null; then
+    note "the resolved tokbench binary does not support $flag"
+    return 1
+  fi
+}
+
+run_driver() {
+  local output="$1"
+  shift
+  # The corpora live in the parent repo's fixtures/ (pinned by T1's fetch);
+  # the driver's default data/fixtures inside vendor/ is empty by design.
+  run "$TOKBENCH_DIR" "$TOKBENCH_BIN" "$@" \
+    --model qwen35-4b --corpora "${CORPORA_DIR:-$ROOT/fixtures}" --out "$output"
+}
+
+check_verification_report() {
+  local results="$1"
+  local full="$2"
+  note "+ python3 - $results $full  # reject differ, unsupported, or missing cells"
+  python3 - "$results" "$full" 2>&1 <<'PY' | tee -a "$LOG_FILE"
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+full = sys.argv[2] == "1"
+document = json.loads(path.read_text())
+runs = document.get("runs")
+if runs is None:
+    runs = [{"dataset_metadata": document["dataset_metadata"], "results": document["results"]}]
+
+checked = 0
+failures = []
+for run in runs:
+    metadata = run["dataset_metadata"]
+    cell = f"{metadata['model']}/{metadata['corpus']}"
+    selected = [r for r in run["results"] if r.get("tokenizer_name") == "zztok"]
+    if len(selected) != 1:
+        failures.append(f"{cell}: expected one zztok row, found {len(selected)}")
+        continue
+    result = selected[0]
+    if result.get("unsupported") is not None:
+        failures.append(f"{cell}: unsupported: {result['unsupported']}")
+        continue
+    if result.get("verified") is not True:
+        failures.append(f"{cell}: encode ids differ or are unverified")
+    if full and result.get("decode_verified") is not True:
+        failures.append(f"{cell}: decoded text differs or is unverified")
+    checked += 1
+
+if failures:
+    for failure in failures:
+        print(f"FAIL {failure}", file=sys.stderr)
+    raise SystemExit(1)
+if checked == 0:
+    raise SystemExit("no zztok cells were verified")
+print(f"verified {checked} zztok cell(s)" + (" including decode" if full else ""))
+PY
+}
+
+verify_cmd() {
+  local full=0
+  while (($#)); do
+    case "$1" in
+      --full) full=1; shift ;;
+      *) note "verify: unknown argument: $1"; return 2 ;;
+    esac
+  done
+  require_binary
+  require_driver_flag --model
+
+  # Upstream has no `verify` subcommand, --verify, or --full flag. Encode
+  # measurement verifies FNV-1a id hashes whenever hf-tokenizers is present.
+  # --full therefore maps to the driver's no-subcommand full matrix, which
+  # also verifies decode text and measures the isolated-memory columns.
+  if ((full)); then
+    run_driver "$DEFAULT_RESULTS" \
+      --engine zztok --engine hf-tokenizers --reps 1 \
+      "${PUBLIC_CORPUS_ARGS[@]}"
+  else
+    require_driver_flag --compare-to
+    run_driver "$DEFAULT_RESULTS" measure encode \
+      --engine zztok --compare-to hf-tokenizers --reps 1 \
+      "${PUBLIC_CORPUS_ARGS[@]}"
+  fi
+  check_verification_report "$DEFAULT_RESULTS" "$full"
+}
+
+run_smoke() {
+  require_driver_flag --compare-to
+  run_driver "$DEFAULT_RESULTS" measure encode \
+    --engine zztok --compare-to hf-tokenizers --corpus english --reps 1
+}
+
+run_native() {
+  require_driver_flag --compare-to
+  local family comparator output
+  local reps="${TOKBENCH_REPS:-5}"
+  # --compare-to is Option<String>, not a repeatable argument in this driver.
+  # Run each comparator separately rather than silently dropping pipeline.
+  for family in encode decode latency; do
+    for comparator in hf-tokenizers pipeline; do
+      output="$TOKBENCH_DIR/tokenizer_bench_results.native-$family-$comparator.json"
+      run_driver "$output" measure "$family" \
+        --engine zztok --compare-to "$comparator" --reps "$reps" \
+        "${PUBLIC_CORPUS_ARGS[@]}"
+    done
+  done
+}
+
+run_ablations() {
+  require_driver_flag --compare-to
+  require_driver_flag --cache-capacity
+  local reps="${TOKBENCH_REPS:-5}"
+  local cached="$TOKBENCH_DIR/tokenizer_bench_results.ablations-cached.json"
+  local heap="$TOKBENCH_DIR/tokenizer_bench_results.ablations-heap.json"
+
+  run_driver "$cached" measure encode \
+    --engine zztok --compare-to hf-tokenizers --reps "$reps" \
+    "${PUBLIC_CORPUS_ARGS[@]}"
+  run_driver "$DEFAULT_RESULTS" measure encode \
+    --engine zztok --compare-to hf-tokenizers --cache-capacity 0 --reps "$reps" \
+    "${PUBLIC_CORPUS_ARGS[@]}"
+
+  # The registered twin exercises the separate no-cache constructor. A full
+  # driver run includes the isolated heap pass, which verifies that its live
+  # heap is below the cached twin's instead of trusting the engine name.
+  run_driver "$heap" \
+    --engine zztok --engine zztok-no-cache --engine hf-tokenizers \
+    --corpus english --reps 1 --no-decode
+}
+
+run_cmd() {
+  local suite="smoke"
+  while (($#)); do
+    case "$1" in
+      --suite)
+        (($# >= 2)) || { note "--suite requires a value"; return 2; }
+        suite="$2"
+        shift 2
+        ;;
+      *) note "run: unknown argument: $1"; return 2 ;;
+    esac
+  done
+  require_binary
+  case "$suite" in
+    smoke) run_smoke ;;
+    native) run_native ;;
+    ablations) run_ablations ;;
+    *) note "run: unknown suite '$suite'"; return 2 ;;
+  esac
+}
+
+report_cmd() {
+  (($# <= 1)) || { note "report accepts at most one JSON path"; return 2; }
+  local results="$DEFAULT_RESULTS"
+  if (($# == 1)); then
+    results="$1"
+    if [[ "$results" != /* ]]; then
+      results="$CALLER_DIR/$results"
+    fi
+  fi
+  note "+ python3 - $results  # render engine x corpus markdown"
+  python3 - "$results" 2>&1 <<'PY' | tee -a "$LOG_FILE"
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+document = json.loads(path.read_text())
+runs = document.get("runs")
+if runs is None:
+    runs = [{"dataset_metadata": document["dataset_metadata"], "results": document["results"]}]
+if not runs:
+    raise SystemExit("report contains no runs")
+
+models = {run["dataset_metadata"]["model"] for run in runs}
+columns = sorted({
+    (f"{run['dataset_metadata']['model']}/" if len(models) > 1 else "")
+    + run["dataset_metadata"]["corpus"]
+    for run in runs
+})
+cells = {}
+engines = set()
+
+def clean(value):
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+def verification(value):
+    return {True: "verified", False: "differ", None: "unverified"}[value]
+
+for run in runs:
+    metadata = run["dataset_metadata"]
+    column = (f"{metadata['model']}/" if len(models) > 1 else "") + metadata["corpus"]
+    for result in run["results"]:
+        engine = result["tokenizer_name"]
+        engines.add(engine)
+        if result.get("unsupported") is not None:
+            text = "unsupported: " + str(result["unsupported"])
+        else:
+            parts = []
+            if result.get("ids_hash"):
+                parts.append(f"{result.get('mbps', 0.0):.2f} MB/s; "
+                             f"encode {verification(result.get('verified'))}")
+            if result.get("decode_mbps") is not None:
+                parts.append(f"decode {result['decode_mbps']:.2f} MB/s; "
+                             f"{verification(result.get('decode_verified'))}")
+            if not parts:
+                parts.append("no throughput measurement")
+            text = "; ".join(parts)
+        cells[engine, column] = clean(text)
+
+print(f"<!-- source: {path} -->")
+print("| Engine | " + " | ".join(columns) + " |")
+print("|---" * (len(columns) + 1) + "|")
+for engine in sorted(engines):
+    row = [clean(engine)] + [cells.get((engine, column), "-") for column in columns]
+    print("| " + " | ".join(row) + " |")
+PY
+}
+
+main() {
+  (($# >= 1)) || { usage; return 2; }
+  local command="$1"
+  shift
+  case "$command" in
+    prepare) prepare_cmd "$@" ;;
+    verify) verify_cmd "$@" ;;
+    run) run_cmd "$@" ;;
+    report) report_cmd "$@" ;;
+    -h|--help|help) usage ;;
+    *) note "unknown command: $command"; usage; return 2 ;;
+  esac
+}
+
+main "$@"

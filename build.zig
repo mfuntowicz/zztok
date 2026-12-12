@@ -10,11 +10,20 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    const lib = b.addStaticLibrary(.{
+    // Zig 0.17: addStaticLibrary is gone; addLibrary with .static linkage
+    // (the default) replaces it.
+    const lib = b.addLibrary(.{
         .name = "zztok",
         .root_module = zztok,
+        .linkage = .static,
     });
-    b.installArtifact(lib);
+    // Install into zig-out/lib — this is where the Rust adapter's build.rs
+    // links against (cargo:rustc-link-search=native=<root>/zig-out/lib).
+    const install_lib = b.addInstallArtifact(lib, .{});
+    b.getInstallStep().dependOn(&install_lib.step);
+    // Named step: engines-zztok/build.rs invokes `zig build ... lib`.
+    const lib_step = b.step("lib", "Build and install the zztok static library");
+    lib_step.dependOn(&install_lib.step);
 
     const exe_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -29,9 +38,8 @@ pub fn build(b: *std.Build) void {
 
     const run_exe = b.addRunArtifact(exe);
     run_exe.step.dependOn(b.getInstallStep());
-    if (b.args) |args| {
-        run_exe.addArgs(args);
-    }
+    // Zig 0.17: b.args is gone; passthru args keep the configure cache pure.
+    run_exe.addPassthruArgs();
     const run_step = b.step("run", "Run the zztok CLI");
     run_step.dependOn(&run_exe.step);
 

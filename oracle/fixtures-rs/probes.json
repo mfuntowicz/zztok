@@ -1,0 +1,1413 @@
+{
+  "decode_skip_special_tokens": false,
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "All encode probes use the pinned tokenizer.json directly through Tokenizer::from_file.",
+    "Invalid UTF-8 encode inputs are not representable because the oracle accepts Rust &str.",
+    "Added id 248058 is <tool_call> (special=false)."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "probes": [
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172747c3e68656c6c6f3c7c696d5f656e647c3e",
+        "ok": true,
+        "text": "<|im_start|>hello<|im_end|>"
+      },
+      "ids": [
+        248045,
+        14556,
+        248046
+      ],
+      "input": "<|im_start|>hello<|im_end|>",
+      "input_hex": "3c7c696d5f73746172747c3e68656c6c6f3c7c696d5f656e647c3e",
+      "interpretation": "Special added tokens are isolated and emitted literally around ordinary text.",
+      "kind": "encode",
+      "name": "special_tokens_surround_text",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          17
+        ],
+        [
+          17,
+          27
+        ]
+      ],
+      "token_strings": [
+        "<|im_start|>",
+        "hello",
+        "<|im_end|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c746f6f6c5f63616c6c3e",
+        "ok": true,
+        "text": "<tool_call>"
+      },
+      "ids": [
+        248058
+      ],
+      "input": "<tool_call>",
+      "input_hex": "3c746f6f6c5f63616c6c3e",
+      "interpretation": "A non-special added token is recognized even without delimiters around it.",
+      "kind": "encode",
+      "name": "non_special_alone",
+      "offsets": [
+        [
+          0,
+          11
+        ]
+      ],
+      "token_strings": [
+        "<tool_call>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "783c746f6f6c5f63616c6c3e79",
+        "ok": true,
+        "text": "x<tool_call>y"
+      },
+      "ids": [
+        87,
+        248058,
+        88
+      ],
+      "input": "x<tool_call>y",
+      "input_hex": "783c746f6f6c5f63616c6c3e79",
+      "interpretation": "Non-special added-token extraction also occurs inside raw ordinary text.",
+      "kind": "encode",
+      "name": "non_special_embedded",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          12
+        ],
+        [
+          12,
+          13
+        ]
+      ],
+      "token_strings": [
+        "x",
+        "<tool_call>",
+        "y"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "6265666f7265203c7468696e6b3e726561736f6e696e673c2f7468696e6b3e206166746572",
+        "ok": true,
+        "text": "before <think>reasoning</think> after"
+      },
+      "ids": [
+        14372,
+        220,
+        248068,
+        19290,
+        286,
+        248069,
+        1238
+      ],
+      "input": "before <think>reasoning</think> after",
+      "input_hex": "6265666f7265203c7468696e6b3e726561736f6e696e673c2f7468696e6b3e206166746572",
+      "interpretation": "Both think tokens are isolated although special=false in tokenizer.json.",
+      "kind": "encode",
+      "name": "think_embedded",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          14
+        ],
+        [
+          14,
+          20
+        ],
+        [
+          20,
+          23
+        ],
+        [
+          23,
+          31
+        ],
+        [
+          31,
+          37
+        ]
+      ],
+      "token_strings": [
+        "before",
+        "Ġ",
+        "<think>",
+        "reason",
+        "ing",
+        "</think>",
+        "Ġafter"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c746f6f6c5f63616c6c3e3c2f746f6f6c5f63616c6c3e",
+        "ok": true,
+        "text": "<tool_call></tool_call>"
+      },
+      "ids": [
+        248058,
+        248059
+      ],
+      "input": "<tool_call></tool_call>",
+      "input_hex": "3c746f6f6c5f63616c6c3e3c2f746f6f6c5f63616c6c3e",
+      "interpretation": "Adjacent added tokens produce adjacent single ids with no synthetic separator.",
+      "kind": "encode",
+      "name": "adjacent_tool_pair",
+      "offsets": [
+        [
+          0,
+          11
+        ],
+        [
+          11,
+          23
+        ]
+      ],
+      "token_strings": [
+        "<tool_call>",
+        "</tool_call>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172",
+        "ok": true,
+        "text": "<|im_star"
+      },
+      "ids": [
+        27,
+        91,
+        316,
+        30642
+      ],
+      "input": "<|im_star",
+      "input_hex": "3c7c696d5f73746172",
+      "interpretation": "A strict prefix of an added token remains ordinary text.",
+      "kind": "encode",
+      "name": "partial_im_start",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          9
+        ]
+      ],
+      "token_strings": [
+        "<",
+        "|",
+        "im",
+        "_star"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172747c6578747261",
+        "ok": true,
+        "text": "<|im_start|extra"
+      },
+      "ids": [
+        27,
+        91,
+        316,
+        4747,
+        91,
+        15006
+      ],
+      "input": "<|im_start|extra",
+      "input_hex": "3c7c696d5f73746172747c6578747261",
+      "interpretation": "A missing closing delimiter prevents a match of the longer spelling.",
+      "kind": "encode",
+      "name": "partial_with_suffix",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          16
+        ]
+      ],
+      "token_strings": [
+        "<",
+        "|",
+        "im",
+        "_start",
+        "|",
+        "extra"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c494d5f53544152547c3e",
+        "ok": true,
+        "text": "<|IM_START|>"
+      },
+      "ids": [
+        27,
+        91,
+        1728,
+        12671,
+        91,
+        29
+      ],
+      "input": "<|IM_START|>",
+      "input_hex": "3c7c494d5f53544152547c3e",
+      "interpretation": "Added-token matching is case-sensitive.",
+      "kind": "encode",
+      "name": "uppercase_special",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          12
+        ]
+      ],
+      "token_strings": [
+        "<",
+        "|",
+        "IM",
+        "_START",
+        "|",
+        ">"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c546f6f6c5f43616c6c3e",
+        "ok": true,
+        "text": "<Tool_Call>"
+      },
+      "ids": [
+        27,
+        7494,
+        73427,
+        29
+      ],
+      "input": "<Tool_Call>",
+      "input_hex": "3c546f6f6c5f43616c6c3e",
+      "interpretation": "Case variants of non-special added tokens are not extracted.",
+      "kind": "encode",
+      "name": "mixed_case_non_special",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          10
+        ],
+        [
+          10,
+          11
+        ]
+      ],
+      "token_strings": [
+        "<",
+        "Tool",
+        "_Call",
+        ">"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e203c207c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|endoftext|> < |im_start|>"
+      },
+      "ids": [
+        248044,
+        361,
+        735,
+        316,
+        4747,
+        91,
+        29
+      ],
+      "input": "<|endoftext|> < |im_start|>",
+      "input_hex": "3c7c656e646f66746578747c3e203c207c696d5f73746172747c3e",
+      "interpretation": "Only the exact first token matches; whitespace inside the second spelling defeats matching.",
+      "kind": "encode",
+      "name": "split_boundary_attempt",
+      "offsets": [
+        [
+          0,
+          13
+        ],
+        [
+          13,
+          15
+        ],
+        [
+          15,
+          17
+        ],
+        [
+          17,
+          19
+        ],
+        [
+          19,
+          25
+        ],
+        [
+          25,
+          26
+        ],
+        [
+          26,
+          27
+        ]
+      ],
+      "token_strings": [
+        "<|endoftext|>",
+        "Ġ<",
+        "Ġ|",
+        "im",
+        "_start",
+        "|",
+        ">"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172747c3c7c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|im_start|<|im_start|>"
+      },
+      "ids": [
+        27,
+        91,
+        316,
+        4747,
+        91,
+        248045
+      ],
+      "input": "<|im_start|<|im_start|>",
+      "input_hex": "3c7c696d5f73746172747c3c7c696d5f73746172747c3e",
+      "interpretation": "The incomplete first occurrence is scanned as text and the complete later occurrence matches.",
+      "kind": "encode",
+      "name": "overlap_attempt",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          23
+        ]
+      ],
+      "token_strings": [
+        "<",
+        "|",
+        "im",
+        "_start",
+        "|",
+        "<|im_start|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172747c3e3c7c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|im_start|><|im_start|>"
+      },
+      "ids": [
+        248045,
+        248045
+      ],
+      "input": "<|im_start|><|im_start|>",
+      "input_hex": "3c7c696d5f73746172747c3e3c7c696d5f73746172747c3e",
+      "interpretation": "Repeated adjacent occurrences each produce their own id.",
+      "kind": "encode",
+      "name": "adjacent_repeated_special",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          24
+        ]
+      ],
+      "token_strings": [
+        "<|im_start|>",
+        "<|im_start|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "c3a93c7c696d5f656e647c3e",
+        "ok": true,
+        "text": "é<|im_end|>"
+      },
+      "ids": [
+        933,
+        248046
+      ],
+      "input": "é<|im_end|>",
+      "input_hex": "65cc813c7c696d5f656e647c3e",
+      "interpretation": "NFC composes the ordinary segment before the added token.",
+      "kind": "encode",
+      "name": "nfc_before_added",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          13
+        ]
+      ],
+      "token_strings": [
+        "Ã©",
+        "<|im_end|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "653c7c696d5f656e647c3ecc81",
+        "ok": true,
+        "text": "e<|im_end|>́"
+      },
+      "ids": [
+        68,
+        248046,
+        52033
+      ],
+      "input": "e<|im_end|>́",
+      "input_hex": "653c7c696d5f656e647c3ecc81",
+      "interpretation": "A combining mark after an added token does not compose with a letter before it.",
+      "kind": "encode",
+      "name": "nfc_across_added_right",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          11
+        ],
+        [
+          11,
+          13
+        ]
+      ],
+      "token_strings": [
+        "e",
+        "<|im_end|>",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "cc813c7c696d5f656e647c3e65",
+        "ok": true,
+        "text": "́<|im_end|>e"
+      },
+      "ids": [
+        52033,
+        248046,
+        68
+      ],
+      "input": "́<|im_end|>e",
+      "input_hex": "cc813c7c696d5f656e647c3e65",
+      "interpretation": "Ordinary segments on opposite sides of an added token are normalized independently.",
+      "kind": "encode",
+      "name": "nfc_across_added_left",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          12
+        ],
+        [
+          12,
+          13
+        ]
+      ],
+      "token_strings": [
+        "Ìģ",
+        "<|im_end|>",
+        "e"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "c3a9",
+        "ok": true,
+        "text": "é"
+      },
+      "ids": [
+        933
+      ],
+      "input": "é",
+      "input_hex": "c3a9",
+      "interpretation": "Precomposed e-acute is the NFC reference spelling.",
+      "kind": "encode",
+      "name": "nfc_precomposed",
+      "offsets": [
+        [
+          0,
+          2
+        ]
+      ],
+      "token_strings": [
+        "Ã©"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "c3a9",
+        "ok": true,
+        "text": "é"
+      },
+      "ids": [
+        933
+      ],
+      "input": "é",
+      "input_hex": "65cc81",
+      "interpretation": "Decomposed e plus acute normalizes to the same ids as precomposed e-acute.",
+      "kind": "encode",
+      "name": "nfc_decomposed",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "token_strings": [
+        "Ã©"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [],
+      "input": "",
+      "input_hex": "",
+      "interpretation": "Empty input produces an empty id sequence.",
+      "kind": "encode",
+      "name": "empty",
+      "offsets": [],
+      "token_strings": []
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "20090d0a2020",
+        "ok": true,
+        "text": " \t\r\n  "
+      },
+      "ids": [
+        220,
+        4326,
+        256
+      ],
+      "input": " \t\r\n  ",
+      "input_hex": "20090d0a2020",
+      "interpretation": "Whitespace alone still follows Split and ByteLevel; it is not treated as empty.",
+      "kind": "encode",
+      "name": "whitespace_only",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          6
+        ]
+      ],
+      "token_strings": [
+        "Ġ",
+        "ĉčĊ",
+        "ĠĠ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "3c7c766973696f6e5f7061647c3e",
+        "ok": true,
+        "text": "<|vision_pad|>"
+      },
+      "ids": [
+        248055
+      ],
+      "input": "<|vision_pad|>",
+      "input_hex": "3c7c766973696f6e5f7061647c3e",
+      "interpretation": "An input consisting solely of an added token produces exactly its id.",
+      "kind": "encode",
+      "name": "only_added_token",
+      "offsets": [
+        [
+          0,
+          14
+        ]
+      ],
+      "token_strings": [
+        "<|vision_pad|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "68656c6c6f",
+        "ok": true,
+        "text": "hello"
+      },
+      "ids": [
+        14556
+      ],
+      "input": "hello",
+      "input_hex": "68656c6c6f",
+      "interpretation": "Baseline for testing post-processor insertion.",
+      "kind": "encode",
+      "name": "auto_specials_plain_false",
+      "offsets": [
+        [
+          0,
+          5
+        ]
+      ],
+      "token_strings": [
+        "hello"
+      ]
+    },
+    {
+      "add_special_tokens": true,
+      "decode": {
+        "error": null,
+        "hex": "68656c6c6f",
+        "ok": true,
+        "text": "hello"
+      },
+      "ids": [
+        14556
+      ],
+      "input": "hello",
+      "input_hex": "68656c6c6f",
+      "interpretation": "ByteLevel post-processing inserts no BOS/EOS or other automatic ids.",
+      "kind": "encode",
+      "name": "auto_specials_plain_true",
+      "offsets": [
+        [
+          0,
+          5
+        ]
+      ],
+      "token_strings": [
+        "hello"
+      ]
+    },
+    {
+      "add_special_tokens": true,
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f73746172747c3e68656c6c6f3c7c696d5f656e647c3e",
+        "ok": true,
+        "text": "<|im_start|>hello<|im_end|>"
+      },
+      "ids": [
+        248045,
+        14556,
+        248046
+      ],
+      "input": "<|im_start|>hello<|im_end|>",
+      "input_hex": "3c7c696d5f73746172747c3e68656c6c6f3c7c696d5f656e647c3e",
+      "interpretation": "add_special_tokens=true does not add anything beyond tokens already present in raw text.",
+      "kind": "encode",
+      "name": "auto_specials_added_true",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          17
+        ],
+        [
+          17,
+          27
+        ]
+      ],
+      "token_strings": [
+        "<|im_start|>",
+        "hello",
+        "<|im_end|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "646f6e277420275265",
+        "ok": true,
+        "text": "don't 'Re"
+      },
+      "ids": [
+        14572,
+        914,
+        359,
+        674
+      ],
+      "input": "don't 'Re",
+      "input_hex": "646f6e277420275265",
+      "interpretation": "ASCII apostrophe contractions use the case-insensitive contraction alternative.",
+      "kind": "encode",
+      "name": "contraction_ascii",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          9
+        ]
+      ],
+      "token_strings": [
+        "don",
+        "'t",
+        "Ġ'",
+        "Re"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "646f6ecabc7420cabc5265",
+        "ok": true,
+        "text": "donʼt ʼRe"
+      },
+      "ids": [
+        14572,
+        134,
+        120,
+        83,
+        220,
+        134,
+        120,
+        674
+      ],
+      "input": "donʼt ʼRe",
+      "input_hex": "646f6ecabc7420cabc5265",
+      "interpretation": "U+02BC is not an ASCII apostrophe and does not enter the literal contraction alternative.",
+      "kind": "encode",
+      "name": "contraction_modifier_apostrophe",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          9,
+          11
+        ]
+      ],
+      "token_strings": [
+        "don",
+        "Ê",
+        "¼",
+        "t",
+        "Ġ",
+        "Ê",
+        "¼",
+        "Re"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "2061",
+        "ok": true,
+        "text": " a"
+      },
+      "ids": [
+        264
+      ],
+      "input": " a",
+      "input_hex": "2061",
+      "interpretation": "A single ASCII space prefixes a following letter run in one split.",
+      "kind": "encode",
+      "name": "boundary_space_letter",
+      "offsets": [
+        [
+          0,
+          2
+        ]
+      ],
+      "token_strings": [
+        "Ġa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "2021",
+        "ok": true,
+        "text": " !"
+      },
+      "ids": [
+        729
+      ],
+      "input": " !",
+      "input_hex": "2021",
+      "interpretation": "A single ASCII space prefixes a following punctuation run in one split.",
+      "kind": "encode",
+      "name": "boundary_space_punctuation",
+      "offsets": [
+        [
+          0,
+          2
+        ]
+      ],
+      "token_strings": [
+        "Ġ!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "202061",
+        "ok": true,
+        "text": "  a"
+      },
+      "ids": [
+        220,
+        264
+      ],
+      "input": "  a",
+      "input_hex": "202061",
+      "interpretation": "With two spaces, whitespace splitting leaves only the final space attached to the letter run.",
+      "kind": "encode",
+      "name": "boundary_two_spaces_letter",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "token_strings": [
+        "Ġ",
+        "Ġa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "6120202062",
+        "ok": true,
+        "text": "a   b"
+      },
+      "ids": [
+        64,
+        256,
+        292
+      ],
+      "input": "a   b",
+      "input_hex": "6120202062",
+      "interpretation": "A multi-space run is split so that at most one space joins the next word.",
+      "kind": "encode",
+      "name": "boundary_multiple_spaces_between_words",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "token_strings": [
+        "a",
+        "ĠĠ",
+        "Ġb"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "61202020",
+        "ok": true,
+        "text": "a   "
+      },
+      "ids": [
+        64,
+        262
+      ],
+      "input": "a   ",
+      "input_hex": "61202020",
+      "interpretation": "Trailing whitespace is retained and ByteLevel encodes every space.",
+      "kind": "encode",
+      "name": "boundary_trailing_spaces",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ]
+      ],
+      "token_strings": [
+        "a",
+        "ĠĠĠ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "610d0a62",
+        "ok": true,
+        "text": "a\r\nb"
+      },
+      "ids": [
+        64,
+        317,
+        65
+      ],
+      "input": "a\r\nb",
+      "input_hex": "610d0a62",
+      "interpretation": "CRLF is consumed by the newline alternative rather than treated as two unrelated spaces.",
+      "kind": "encode",
+      "name": "boundary_crlf",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "token_strings": [
+        "a",
+        "čĊ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "decode": {
+        "error": null,
+        "hex": "09776f7264",
+        "ok": true,
+        "text": "\tword"
+      },
+      "ids": [
+        64061
+      ],
+      "input": "\tword",
+      "input_hex": "09776f7264",
+      "interpretation": "A tab can be the optional non-letter prefix of a letter run; only literal space is special in punctuation splitting.",
+      "kind": "encode",
+      "name": "boundary_tab_letter",
+      "offsets": [
+        [
+          0,
+          5
+        ]
+      ],
+      "token_strings": [
+        "ĉword"
+      ]
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "3c746f6f6c5f63616c6c3e",
+        "ok": true,
+        "text": "<tool_call>"
+      },
+      "ids": [
+        248058
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Decoding with skip_special_tokens=false emits the exact added-token content.",
+      "kind": "decode",
+      "name": "decode_added_248058",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e",
+        "ok": true,
+        "text": "<|endoftext|>"
+      },
+      "ids": [
+        248044
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "A special added id is included literally when skip_special_tokens=false.",
+      "kind": "decode",
+      "name": "decode_special_248044",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "3c2f7468696e6b3e",
+        "ok": true,
+        "text": "</think>"
+      },
+      "ids": [
+        248069
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "The last added id is valid and decodes literally.",
+      "kind": "decode",
+      "name": "decode_last_valid_added_248069",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [
+        248070
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Probe the first id beyond the model's valid range.",
+      "kind": "decode",
+      "name": "decode_invalid_248070",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [
+        250000
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Probe a clearly out-of-range id for error versus omission/replacement behavior.",
+      "kind": "decode",
+      "name": "decode_invalid_250000",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e3c7c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|endoftext|><|im_start|>"
+      },
+      "ids": [
+        248044,
+        250000,
+        248045
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Probe whether an invalid id between two valid special ids is rejected or omitted.",
+      "kind": "decode",
+      "name": "decode_invalid_amid_valid",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        222
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "A single continuation byte tests the String-returning decoder's invalid UTF-8 policy.",
+      "kind": "decode",
+      "name": "decode_invalid_utf8_byte_80",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        127
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "An unterminated UTF-8 lead byte tests replacement behavior.",
+      "kind": "decode",
+      "name": "decode_invalid_utf8_lead_c3",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "c3a9",
+        "ok": true,
+        "text": "é"
+      },
+      "ids": [
+        127,
+        102
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Adjacent token bytes are concatenated before UTF-8 validation, so split code points decode correctly.",
+      "kind": "decode",
+      "name": "decode_utf8_across_ids",
+      "offsets": null,
+      "token_strings": null
+    },
+    {
+      "add_special_tokens": null,
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e3c7c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|endoftext|><|im_start|>"
+      },
+      "ids": [
+        248044,
+        248045
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Multiple special ids decode to adjacent literal token spellings without separators.",
+      "kind": "decode",
+      "name": "decode_multiple_specials",
+      "offsets": null,
+      "token_strings": null
+    }
+  ]
+}

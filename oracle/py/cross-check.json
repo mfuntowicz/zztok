@@ -1,0 +1,35 @@
+{
+  "python_tokenizers_version": "0.23.2",
+  "reference_version": "0.23.1",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "generated_utc": "2026-12-12T14:38:42Z",
+  "records": 6433,
+  "mismatches": 0,
+  "per_category": {
+    "added_tokens.jsonl": {
+      "records": 897,
+      "mismatches": 0
+    },
+    "core_grammar.jsonl": {
+      "records": 1314,
+      "mismatches": 0
+    },
+    "corpus_sample.jsonl": {
+      "records": 168,
+      "mismatches": 0
+    },
+    "pathological.jsonl": {
+      "records": 15,
+      "mismatches": 0
+    },
+    "unicode.jsonl": {
+      "records": 39,
+      "mismatches": 0
+    },
+    "vocab_sample.jsonl": {
+      "records": 4000,
+      "mismatches": 0
+    }
+  },
+  "examples": []
+}
