@@ -1,0 +1,102 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024000,
+    "total_characters": 1019948,
+    "corpus": "english",
+    "model": "qwen35-4b",
+    "reps": 1,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "hf-tokenizers",
+      "total_tokens_produced": 0,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.23.1",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "byte offsets, word ids, attention mask",
+      "internally_parallel": false,
+      "load_ms": 344.318808,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "",
+      "verified": null,
+      "latency_p50_us": 93.5,
+      "latency_p99_us": 339.40000000000003,
+      "latency_samples": 1000,
+      "latency_document_bytes": 512
+    },
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 0,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 3281.993124,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "",
+      "verified": null,
+      "latency_p50_us": 41.5,
+      "latency_p99_us": 174.3,
+      "latency_samples": 1000,
+      "latency_document_bytes": 512
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 344.318808,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "latency_p50_us": 93.5,
+          "latency_p99_us": 339.40000000000003,
+          "latency_samples": 1000,
+          "latency_document_bytes": 512
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3281.993124,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "latency_p50_us": 41.5,
+          "latency_p99_us": 174.3,
+          "latency_samples": 1000,
+          "latency_document_bytes": 512
+        }
+      ]
+    }
+  ]
+}

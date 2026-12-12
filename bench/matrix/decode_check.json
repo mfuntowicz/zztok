@@ -1,0 +1,152 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024101,
+    "total_characters": 379900,
+    "corpus": "chinese",
+    "model": "qwen35-4b",
+    "reps": 1,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "hf-tokenizers",
+      "total_tokens_produced": 0,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.23.1",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "byte offsets, word ids, attention mask",
+      "internally_parallel": false,
+      "load_ms": 274.16109900000004,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "",
+      "verified": null,
+      "decode_mbps": 38.674809077141305,
+      "decode_ns_per_token": 106.7644410246437,
+      "decode_text_hash": "97b34b21a7bd8ead",
+      "decode_verified": true
+    },
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 0,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 3259.207887,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "",
+      "verified": null,
+      "decode_mbps": 285.13920971212104,
+      "decode_ns_per_token": 14.48097712350601,
+      "decode_text_hash": "97b34b21a7bd8ead",
+      "decode_verified": true
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024101,
+        "total_characters": 379900,
+        "corpus": "chinese",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 274.16109900000004,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "decode_mbps": 38.674809077141305,
+          "decode_ns_per_token": 106.7644410246437,
+          "decode_text_hash": "97b34b21a7bd8ead",
+          "decode_verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3259.207887,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "decode_mbps": 285.13920971212104,
+          "decode_ns_per_token": 14.48097712350601,
+          "decode_text_hash": "97b34b21a7bd8ead",
+          "decode_verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 279.51669899999996,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "decode_mbps": 30.027750445852035,
+          "decode_ns_per_token": 137.90091419460984,
+          "decode_text_hash": "f633e2f9375b414d",
+          "decode_verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 0,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 2997.018529,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "",
+          "verified": null,
+          "decode_mbps": 765.5110919495179,
+          "decode_ns_per_token": 5.409267457046422,
+          "decode_text_hash": "f633e2f9375b414d",
+          "decode_verified": true
+        }
+      ]
+    }
+  ]
+}
