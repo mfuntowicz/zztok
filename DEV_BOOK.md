@@ -711,15 +711,24 @@ probes and a full-vocabulary sweep:
 - Invalid ids (incl. UINT32_MAX) silently omitted by the oracle; our
   fail-closed InvalidId divergence stands, documented.
 
-**Contradiction in flight**: the long-s probe (`'ſa`) has an answer column
-("does NOT satisfy `'s`") that contradicts its own measured spans
-(`'ſ`+`a` = TWO spans — only consistent with A1 HAVING matched via
-Unicode full case folding ſ→s; A2-greedy would give ONE span). The fixture
-ids can't disambiguate (no cross-boundary merges). A fix-up track is
-re-measuring pre-tokenizer SPANS directly (not ids) and will fix the scanner
-to the measurement, correct the doc, and fill the skipped TODO test. Blog
-note: this is exactly the reviewer's point — "id equality is a LOSSY test of
-pre-tokenizer equivalence" — caught in the wild by our own probe harness.
+**Contradiction RESOLVED by fresh direct measurement**: a new probe binary
+(`oracle/fixtures-rs/src/bin/contraction_spans.rs`) reads pre-tokenizer
+spans directly (`PreTokenizedString::get_splits(Original, Byte)` through
+the configured normalizer + pre-tokenizer, fixture SHA-verified). Verdict:
+the doc's ANSWER column was wrong; its spans were right. **Oniguruma folds
+U+017F→s inside the `(?i:)` contraction group** — `'ſa` → `'ſ` + `a`, and
+the whole family (`'ſs/'ſt/'ſre/'ſve/'ſm/'ſll/'ſd`) behaves identically.
+The folding is pinned to U+017F ONLY: sharp-S (`'ẞa`, `'ßa`) stays a
+negative control (one A2 span), GPT-2 (case-sensitive) and DeepSeek (no
+contraction group; `'` is \p{P} so excluded from A2's prefix class) split
+`'ſa` as `'` + `ſa` by different mechanisms. Scanner fixed to the
+measurement; doc CORRECTION appended (original row preserved); skipped TODO
+test filled with span assertions (ids are lossy — assert SPANS). Scanner
+gate: **21/21 green**, independently re-verified.
+
+Blog note: this is the reviewer's point — "id equality is a LOSSY test of
+pre-tokenizer equivalence" — caught in the wild by our own probe harness,
+then resolved by measuring the right layer (spans, not ids).
 
 ## 9. Blog-post outline (seed)
 
