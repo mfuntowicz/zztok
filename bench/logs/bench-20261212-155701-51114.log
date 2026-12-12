@@ -1,0 +1,8 @@
++ /home/mfuntowicz/workspace/zztok/vendor/tokbench/target/release/tokbench --help
++ (cd /home/mfuntowicz/workspace/zztok/vendor/tokbench && env ZZTOK_ROOT=/home/mfuntowicz/workspace/zztok /home/mfuntowicz/workspace/zztok/vendor/tokbench/target/release/tokbench measure encode --engine zztok --compare-to hf-tokenizers --corpus english --reps 1 --model qwen35-4b --corpora /home/mfuntowicz/workspace/zztok/fixtures --out /home/mfuntowicz/workspace/zztok/vendor/tokbench/tokenizer_bench_results.json )
+tokbench measure encode: 2 engine(s) × 1 model(s) × 1 corpus/corpora, 1 reps each
+
+model      MB/s    ns/B  tokens  vs hf-tokenizers
+---------  ----  ------  ------  ----------------
+qwen35-4b   9.2  103.79  235836             ×2.17
+wrote /home/mfuntowicz/workspace/zztok/vendor/tokbench/tokenizer_bench_results.json

@@ -1,0 +1,61 @@
+{
+  "counts": {
+    "added_tokens": {
+      "decoded_bytes": 22354,
+      "empty_inputs": 0,
+      "input_bytes": 22355,
+      "records": 897,
+      "tokens": 2126
+    },
+    "core_grammar": {
+      "decoded_bytes": 3950,
+      "empty_inputs": 1,
+      "input_bytes": 3950,
+      "records": 1314,
+      "tokens": 2963
+    },
+    "corpus_sample": {
+      "decoded_bytes": 1572858,
+      "empty_inputs": 0,
+      "input_bytes": 1572858,
+      "records": 168,
+      "tokens": 398651
+    },
+    "pathological": {
+      "decoded_bytes": 13238,
+      "empty_inputs": 0,
+      "input_bytes": 13238,
+      "records": 15,
+      "tokens": 8553
+    },
+    "unicode": {
+      "decoded_bytes": 640,
+      "empty_inputs": 0,
+      "input_bytes": 662,
+      "records": 39,
+      "tokens": 217
+    },
+    "vocab_sample": {
+      "decoded_bytes": 71578,
+      "empty_inputs": 0,
+      "input_bytes": 71578,
+      "records": 4000,
+      "tokens": 9638
+    }
+  },
+  "files": {
+    "added_tokens": "added_tokens.jsonl",
+    "core_grammar": "core_grammar.jsonl",
+    "corpus_sample": "corpus_sample.jsonl",
+    "pathological": "pathological.jsonl",
+    "unicode": "unicode.jsonl",
+    "vocab_sample": "vocab_sample.jsonl"
+  },
+  "generated_utc": "2026-12-12T14:38:39Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "tree_bytes": 9611074
+}

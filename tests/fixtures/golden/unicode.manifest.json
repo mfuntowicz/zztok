@@ -1,0 +1,15 @@
+{
+  "counts": {
+    "decoded_bytes": 640,
+    "empty_inputs": 0,
+    "input_bytes": 662,
+    "records": 39,
+    "tokens": 217
+  },
+  "generated_utc": "2026-12-12T14:38:39Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

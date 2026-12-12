@@ -1,6 +1,5 @@
 const std = @import("std");
-const compiler = @import("compiler/compile.zig");
-const decode = @import("decode/decode.zig");
+const engine_module = @import("engine.zig");
 const model_module = @import("model/model.zig");
 const worker_module = @import("model/worker.zig");
 
@@ -23,11 +22,12 @@ pub const ZZTOK_BACKEND_SCALAR: u32 = 1;
 pub const ZZTOK_BACKEND_NEON: u32 = 2;
 
 const ModelHandle = struct {
-    model: *Model,
+    engine: engine_module.Engine,
 };
 
 const WorkerHandle = struct {
-    worker: *Worker,
+    // The engine borrows its model; only a BPE worker is owned here.
+    engine: engine_module.Engine,
 };
 
 pub const WorkerOptionsC = extern struct {
@@ -53,14 +53,19 @@ pub export fn zztok_model_from_json(
     output.* = null;
     const source = bytesInput(json, json_len) orelse return ZZ_ERR_INVALID_ARG;
 
-    const model = compiler.compileFromJson(allocator, source) catch |err| {
+    var engine = engine_module.compile(allocator, source) catch |err| {
         return mapCompileError(err);
     };
+    // Model handles own no cache; each worker_new call applies its own capacity.
+    engine_module.configureWorker(&engine, 0, .auto) catch |err| {
+        engine_module.destroy(&engine);
+        return mapWorkerInitError(err);
+    };
     const handle = allocator.create(ModelHandle) catch {
-        model.deinit();
+        engine_module.destroy(&engine);
         return ZZ_ERR_NOMEM;
     };
-    handle.* = .{ .model = model };
+    handle.* = .{ .engine = engine };
     output.* = handle;
     return ZZ_OK;
 }
@@ -88,19 +93,19 @@ pub export fn zztok_model_from_file(
 
 pub export fn zztok_model_destroy(model: ?*ModelHandle) void {
     if (model) |handle| {
-        handle.model.deinit();
+        engine_module.destroy(&handle.engine);
         allocator.destroy(handle);
     }
 }
 
 pub export fn zztok_vocab_len(model: ?*const ModelHandle) usize {
     const handle = model orelse return 0;
-    return handle.model.vocab_len;
+    return engine_module.vocabLen(&handle.engine);
 }
 
 pub export fn zztok_added_len(model: ?*const ModelHandle) usize {
     const handle = model orelse return 0;
-    return handle.model.added_len;
+    return engine_module.addedLen(&handle.engine);
 }
 
 pub export fn zztok_worker_new(
@@ -118,34 +123,56 @@ pub export fn zztok_worker_new(
         else => return ZZ_ERR_INVALID_ARG,
     };
 
-    const worker = allocator.create(Worker) catch return ZZ_ERR_NOMEM;
-    worker.* = Worker.init(handle_model.model, .{
-        .cache_capacity = options.cache_capacity,
-        .backend = backend,
-    }) catch |err| {
-        allocator.destroy(worker);
+    var engine = createWorkerEngine(
+        &handle_model.engine,
+        options.cache_capacity,
+        backend,
+    ) catch |err| {
         return mapWorkerInitError(err);
     };
     const handle = allocator.create(WorkerHandle) catch {
-        worker.deinit();
-        allocator.destroy(worker);
+        engine_module.destroyWorker(&engine);
         return ZZ_ERR_NOMEM;
     };
-    handle.* = .{ .worker = worker };
+    handle.* = .{ .engine = engine };
     output.* = handle;
     return ZZ_OK;
 }
 
 pub export fn zztok_worker_destroy(worker: ?*WorkerHandle) void {
     if (worker) |handle| {
-        handle.worker.deinit();
-        allocator.destroy(handle.worker);
+        engine_module.destroyWorker(&handle.engine);
         allocator.destroy(handle);
     }
 }
 
 pub export fn zztok_worker_reset(worker: ?*WorkerHandle) void {
-    if (worker) |handle| handle.worker.reset();
+    if (worker) |handle| engine_module.reset(&handle.engine);
+}
+
+fn createWorkerEngine(
+    model_engine: *const engine_module.Engine,
+    cache_capacity: usize,
+    backend: worker_module.Backend,
+) !engine_module.Engine {
+    switch (model_engine.*) {
+        .bpe_byte_level => |bpe| {
+            const worker = try allocator.create(Worker);
+            errdefer allocator.destroy(worker);
+            worker.* = try Worker.init(bpe.model, .{
+                .cache_capacity = cache_capacity,
+                .backend = backend,
+            });
+            return .{ .bpe_byte_level = .{
+                .model = bpe.model,
+                .worker = worker,
+            } };
+        },
+        // Cache capacity is BPE-only and intentionally a no-op for these
+        // workerless models. NEON was rejected before entering this helper.
+        .wordpiece => |model| return .{ .wordpiece = model },
+        .unigram_sentencepiece => |model| return .{ .unigram_sentencepiece = model },
+    }
 }
 
 pub export fn zztok_encode(
@@ -163,9 +190,9 @@ pub export fn zztok_encode(
     const target = idsOutput(out_ids, out_cap) orelse return ZZ_ERR_INVALID_ARG;
     if (!std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
 
-    const outcome = handle.worker.encodeSlice(source, target) catch |err| {
+    const outcome = engine_module.encodeSlice(&handle.engine, source, target) catch |err| {
         if (err == error.SpaceLeft) {
-            const required = handle.worker.count(source) catch |count_err| {
+            const required = engine_module.count(&handle.engine, source) catch |count_err| {
                 return mapEncodeError(count_err);
             };
             setOptional(required_ids, required);
@@ -197,7 +224,7 @@ pub export fn zztok_encode_count(
     const source = bytesInput(text, text_len) orelse return ZZ_ERR_INVALID_ARG;
     if (!std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
 
-    output.* = handle.worker.count(source) catch |err| {
+    output.* = engine_module.count(&handle.engine, source) catch |err| {
         output.* = 0;
         return mapEncodeError(err);
     };
@@ -218,7 +245,7 @@ pub export fn zztok_decode(
     const source = idsInput(ids, id_count) orelse return ZZ_ERR_INVALID_ARG;
     const target = bytesOutput(out_bytes, out_cap) orelse return ZZ_ERR_INVALID_ARG;
 
-    const outcome = decode.decodeSlice(handle.worker.model, source, target) catch |err| {
+    const outcome = engine_module.decodeSlice(&handle.engine, source, target) catch |err| {
         return mapDecodeError(err);
     };
     switch (outcome) {
@@ -363,10 +390,16 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
     model.vocab_len = 1;
     model.added_by_id = &.{};
     model.added_len = 0;
-    const model_handle = ModelHandle{ .model = &model };
     var worker: Worker = undefined;
     worker.model = &model;
-    var worker_handle = WorkerHandle{ .worker = &worker };
+    var worker_handle = WorkerHandle{ .engine = .{ .bpe_byte_level = .{
+        .model = &model,
+        .worker = &worker,
+    } } };
+    const model_handle = ModelHandle{ .engine = .{ .bpe_byte_level = .{
+        .model = &model,
+        .worker = &worker,
+    } } };
 
     var output_byte: u8 = 0xa5;
     var out_len: usize = 99;
@@ -378,7 +411,7 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
             &worker_handle,
             &invalid_id,
             1,
-            &output_byte,
+            @ptrCast(&output_byte),
             1,
             &out_len,
             &required,
@@ -418,6 +451,177 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
         }, &new_worker),
     );
     try std.testing.expectEqual(@as(?*WorkerHandle, null), new_worker);
+}
+
+test "ABI BPE model owns no cache and workers encode independently" {
+    // This mirrors the C smoke path through the new Engine-backed handles.
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "models/qwen35-4b/tokenizer.json",
+        std.testing.allocator,
+        .limited(32 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(source);
+    var model: ?*ModelHandle = null;
+    try std.testing.expectEqual(
+        ZZ_OK,
+        zztok_model_from_json(source.ptr, source.len, &model),
+    );
+    defer zztok_model_destroy(model);
+    switch (model.?.engine) {
+        .bpe_byte_level => |bpe| try std.testing.expect(bpe.worker.cache == null),
+        else => return error.WrongFamily,
+    }
+
+    var worker: ?*WorkerHandle = null;
+    try std.testing.expectEqual(ZZ_OK, zztok_worker_new(model, .{
+        .cache_capacity = 0,
+        .backend = ZZTOK_BACKEND_SCALAR,
+    }, &worker));
+    defer zztok_worker_destroy(worker);
+    var ids: [1]u32 = undefined;
+    var out_len: usize = 0;
+    var required: usize = 0;
+    try std.testing.expectEqual(ZZ_OK, zztok_encode(
+        worker,
+        "hello",
+        5,
+        &ids,
+        ids.len,
+        &out_len,
+        &required,
+    ));
+    try std.testing.expectEqual(@as(u32, 14556), ids[0]);
+    var decoded: [5]u8 = undefined;
+    try std.testing.expectEqual(ZZ_OK, zztok_decode(
+        worker,
+        &ids,
+        ids.len,
+        &decoded,
+        decoded.len,
+        &out_len,
+        &required,
+    ));
+    try std.testing.expectEqualStrings("hello", &decoded);
+}
+
+test "ABI workerless families honor encode count decode and capacity" {
+    // One model enters through JSON bytes and the other through from_file.
+    // Both prove cache options are harmless no-ops outside the BPE family.
+    const cases = [_]struct {
+        path: [:0]const u8,
+        from_file: bool,
+        vocab_len: usize,
+        added_len: usize,
+        expected_id: u32,
+    }{
+        .{
+            .path = "vendor/tokbench/data/models/bert-base-uncased/tokenizer.json",
+            .from_file = false,
+            .vocab_len = 30522,
+            .added_len = 5,
+            .expected_id = 7592,
+        },
+        .{
+            .path = "vendor/tokbench/data/models/t5-base/tokenizer.json",
+            .from_file = true,
+            .vocab_len = 32100,
+            .added_len = 103,
+            .expected_id = 21820,
+        },
+    };
+    for (cases) |case| {
+        var model: ?*ModelHandle = null;
+        if (case.from_file) {
+            try std.testing.expectEqual(ZZ_OK, zztok_model_from_file(case.path, &model));
+        } else {
+            const source = try std.Io.Dir.cwd().readFileAlloc(
+                std.testing.io,
+                case.path,
+                std.testing.allocator,
+                .limited(2 * 1024 * 1024),
+            );
+            defer std.testing.allocator.free(source);
+            try std.testing.expectEqual(
+                ZZ_OK,
+                zztok_model_from_json(source.ptr, source.len, &model),
+            );
+        }
+        defer zztok_model_destroy(model);
+        try std.testing.expectEqual(case.vocab_len, zztok_vocab_len(model));
+        try std.testing.expectEqual(case.added_len, zztok_added_len(model));
+
+        var worker: ?*WorkerHandle = null;
+        try std.testing.expectEqual(ZZ_OK, zztok_worker_new(model, .{
+            .cache_capacity = 64,
+            .backend = ZZTOK_BACKEND_SCALAR,
+        }, &worker));
+        defer zztok_worker_destroy(worker);
+
+        var out_len: usize = 99;
+        var required: usize = 0;
+        try std.testing.expectEqual(ZZ_ERR_SPACE_LEFT, zztok_encode(
+            worker,
+            "hello",
+            5,
+            null,
+            0,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 1), required);
+        var ids: [1]u32 = undefined;
+        try std.testing.expectEqual(ZZ_OK, zztok_encode(
+            worker,
+            "hello",
+            5,
+            &ids,
+            ids.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 1), out_len);
+        try std.testing.expectEqual(case.expected_id, ids[0]);
+        var count: usize = 0;
+        try std.testing.expectEqual(ZZ_OK, zztok_encode_count(worker, "hello", 5, &count));
+        try std.testing.expectEqual(@as(usize, 1), count);
+
+        try std.testing.expectEqual(ZZ_ERR_SPACE_LEFT, zztok_decode(
+            worker,
+            &ids,
+            ids.len,
+            null,
+            0,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 5), required);
+        var decoded: [5]u8 = undefined;
+        try std.testing.expectEqual(ZZ_OK, zztok_decode(
+            worker,
+            &ids,
+            ids.len,
+            &decoded,
+            decoded.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqualStrings("hello", &decoded);
+
+        const invalid_id = [_]u32{@intCast(case.vocab_len)};
+        decoded = @splat(0xa5);
+        try std.testing.expectEqual(ZZ_ERR_INVALID_ID, zztok_decode(
+            worker,
+            &invalid_id,
+            invalid_id.len,
+            &decoded,
+            decoded.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqualSlices(u8, &@as([5]u8, @splat(0xa5)), &decoded);
+        zztok_worker_reset(worker);
+    }
 }
 
 test "ABI validates constructor arguments and accepts null destructors" {

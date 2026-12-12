@@ -1,13 +1,9 @@
 const std = @import("std");
-const compiler = @import("compiler/compile.zig");
-const decode = @import("decode/decode.zig");
+const engine_module = @import("engine.zig");
 const image = @import("model/image.zig");
-const model_module = @import("model/model.zig");
 const nfc_module = @import("unicode/nfc.zig");
 const worker_module = @import("model/worker.zig");
 
-const Model = model_module.Model;
-const Worker = worker_module.Worker;
 const Backend = worker_module.Backend;
 
 const image_magic = image.image_magic;
@@ -173,39 +169,102 @@ fn parseBackend(argument: []const u8) !Backend {
 fn runInspect(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    const model = try loadModel(gpa, source);
-    defer model.deinit();
+    var engine = try loadEngine(gpa, source);
+    defer engine_module.destroy(&engine);
 
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     var output: std.ArrayList(u8) = .empty;
     defer output.deinit(gpa);
-    try output.print(gpa,
-        "{{\"vocab_len\":{d},\"merge_len\":{d},\"added_len\":{d},\"added\":[",
-        .{ model.vocab_len, model.merge_len, model.added_len });
-    for (model.added_by_id, 0..) |added, index| {
-        if (index != 0) try output.append(gpa, ',');
-        try output.print(gpa, "{{\"id\":{d},\"special\":{s}}}", .{
-            added.id,
-            if (added.special) "true" else "false",
-        });
+    try output.appendSlice(gpa, "{\"family\":");
+    try appendJsonString(&output, gpa, @tagName(engine_module.kind(&engine)));
+    try output.print(gpa, ",\"vocab_len\":{d},\"merge_len\":{d},\"added_len\":{d},\"added\":[", .{
+        engine_module.vocabLen(&engine),
+        engine_module.mergeLen(&engine),
+        engine_module.addedLen(&engine),
+    });
+    switch (engine) {
+        .bpe_byte_level => |bpe| {
+            for (bpe.model.added_by_id, 0..) |added, index| {
+                if (index != 0) try output.append(gpa, ',');
+                try appendAddedJson(&output, gpa, added.id, added.special);
+            }
+        },
+        .wordpiece => {
+            const added_ids = [_]u32{ 0, 100, 101, 102, 103 };
+            for (added_ids, 0..) |id, index| {
+                if (index != 0) try output.append(gpa, ',');
+                try appendAddedJson(&output, gpa, id, true);
+            }
+        },
+        .unigram_sentencepiece => {
+            for (0..103) |index| {
+                if (index != 0) try output.append(gpa, ',');
+                const id: u32 = if (index < 3)
+                    @intCast(index)
+                else
+                    32000 + @as(u32, @intCast(index - 3));
+                try appendAddedJson(&output, gpa, id, true);
+            }
+        },
     }
     try output.appendSlice(gpa, "],\"grammar\":");
-    try appendJsonString(&output, gpa, @tagName(model.grammar));
-    try output.appendSlice(gpa, ",\"unicode_version\":");
-    try appendJsonString(&output, gpa, &model.unicode_version);
+    switch (engine) {
+        .bpe_byte_level => |bpe| {
+            try appendJsonString(&output, gpa, @tagName(bpe.model.grammar));
+            try output.appendSlice(gpa, ",\"normalizer\":");
+            try appendJsonString(&output, gpa, @tagName(bpe.model.normalizer));
+            try output.print(gpa, ",\"ignore_merges\":{}", .{bpe.model.ignore_merges});
+            try output.appendSlice(gpa, ",\"unicode_version\":");
+            try appendJsonString(&output, gpa, &bpe.model.unicode_version);
+        },
+        .wordpiece => {
+            try appendJsonString(&output, gpa, "bert_wordpiece");
+            try output.appendSlice(gpa, ",\"normalizer\":null,\"unicode_version\":null");
+        },
+        .unigram_sentencepiece => {
+            try appendJsonString(&output, gpa, "t5_unigram_sentencepiece");
+            try output.appendSlice(gpa, ",\"normalizer\":null,\"unicode_version\":null");
+        },
+    }
     try output.appendSlice(gpa, ",\"sha256\":\"");
     try appendHex(&output, gpa, &digest);
-    try output.print(gpa, "\",\"max_piece_len\":{d}}}\n", .{model.max_piece_len});
+    switch (engine) {
+        .bpe_byte_level => |bpe| {
+            try output.print(gpa, "\",\"max_piece_len\":{d}}}\n", .{
+                bpe.model.max_piece_len,
+            });
+        },
+        .wordpiece, .unigram_sentencepiece => {
+            try output.appendSlice(gpa, "\",\"max_piece_len\":null}\n");
+        },
+    }
     try writeStdout(io, output.items);
+}
+
+fn appendAddedJson(
+    output: *std.ArrayList(u8),
+    gpa: std.mem.Allocator,
+    id: u32,
+    special: bool,
+) !void {
+    try output.print(gpa, "{{\"id\":{d},\"special\":{s}}}", .{
+        id,
+        if (special) "true" else "false",
+    });
 }
 
 fn runCompile(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
     if (isImage(source)) return error.UnsupportedPipeline;
-    const model = try compiler.compileFromJson(gpa, source);
-    defer model.deinit();
+    var engine = try engine_module.compile(gpa, source);
+    defer engine_module.destroy(&engine);
+    const model = switch (engine) {
+        .bpe_byte_level => |bpe| bpe.model,
+        // No WordPiece or Unigram image schema exists in ABI v1.
+        .wordpiece, .unigram_sentencepiece => return error.UnsupportedPipeline,
+    };
 
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
@@ -236,17 +295,13 @@ fn runCompile(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    const model = try loadModel(gpa, source);
-    defer model.deinit();
+    var engine = try loadEngine(gpa, source);
+    defer engine_module.destroy(&engine);
+    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const text = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(text);
 
-    var worker = try Worker.init(model, .{
-        .cache_capacity = options.cache_capacity,
-        .backend = options.backend,
-    });
-    defer worker.deinit();
-    const ids = try encodeAlloc(gpa, &worker, text);
+    const ids = try encodeAlloc(gpa, &engine, text);
     defer gpa.free(ids);
 
     var output: std.ArrayList(u8) = .empty;
@@ -271,19 +326,15 @@ fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    const model = try loadModel(gpa, source);
-    defer model.deinit();
+    var engine = try loadEngine(gpa, source);
+    defer engine_module.destroy(&engine);
+    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const ids_text = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(ids_text);
     const ids = try parseIdsAlloc(gpa, ids_text);
     defer gpa.free(ids);
 
-    var worker = try Worker.init(model, .{
-        .cache_capacity = options.cache_capacity,
-        .backend = options.backend,
-    });
-    defer worker.deinit();
-    const bytes = try decodeAlloc(gpa, &worker, ids);
+    const bytes = try decodeAlloc(gpa, &engine, ids);
     defer gpa.free(bytes);
 
     if (!options.json) {
@@ -301,40 +352,49 @@ fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    const model = try loadModel(gpa, source);
-    defer model.deinit();
+    var engine = try loadEngine(gpa, source);
+    defer engine_module.destroy(&engine);
+    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const corpus = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(corpus);
 
-    var worker = try Worker.init(model, .{
-        .cache_capacity = options.cache_capacity,
-        .backend = options.backend,
-    });
-    defer worker.deinit();
-    const ids = try encodeAlloc(gpa, &worker, corpus);
+    const ids = try encodeAlloc(gpa, &engine, corpus);
     defer gpa.free(ids);
-    const counted_ids = try worker.count(corpus);
+    const counted_ids = try engine_module.count(&engine, corpus);
     if (counted_ids != ids.len) return error.VerificationFailed;
-    const decoded = try decodeAlloc(gpa, &worker, ids);
+    const decoded = try decodeAlloc(gpa, &engine, ids);
     defer gpa.free(decoded);
 
     var normalized: std.ArrayList(u8) = .empty;
     defer normalized.deinit(gpa);
-    try nfc_module.nfc(gpa, corpus, &normalized);
-    if (!std.mem.eql(u8, decoded, normalized.items)) {
-        return error.VerificationFailed;
+    switch (engine) {
+        .bpe_byte_level => |bpe| {
+            const expected = switch (bpe.model.normalizer) {
+                .nfc => blk: {
+                    try nfc_module.nfc(gpa, corpus, &normalized);
+                    break :blk normalized.items;
+                },
+                .none, .identity => corpus,
+            };
+            if (!std.mem.eql(u8, decoded, expected)) return error.VerificationFailed;
+        },
+        // WordPiece and SentencePiece normalization is intentionally lossy;
+        // their exact round-trip gate is the optional oracle golden file.
+        .wordpiece, .unigram_sentencepiece => {},
     }
 
     var golden_summary = GoldenSummary{ .records = 0 };
     if (options.golden_path) |path| {
-        golden_summary = try verifyGoldenFile(gpa, io, &worker, path);
+        golden_summary = try verifyGoldenFile(gpa, io, &engine, path);
     }
     var output: std.ArrayList(u8) = .empty;
     defer output.deinit(gpa);
     if (options.json) {
-        try output.print(gpa,
+        try output.print(
+            gpa,
             "{{\"ok\":true,\"id_count\":{d},\"decoded_bytes\":{d},\"golden_records\":{d}}}\n",
-            .{ ids.len, decoded.len, golden_summary.records });
+            .{ ids.len, decoded.len, golden_summary.records },
+        );
     } else {
         try output.print(gpa, "ok: {d} ids, {d} decoded bytes, {d} golden records\n", .{
             ids.len,
@@ -345,9 +405,13 @@ fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     try writeStdout(io, output.items);
 }
 
-fn loadModel(gpa: std.mem.Allocator, source: []const u8) !*Model {
-    if (isImage(source)) return image.loadFromSlice(gpa, source);
-    return compiler.compileFromJson(gpa, source);
+fn loadEngine(gpa: std.mem.Allocator, source: []const u8) !engine_module.Engine {
+    if (isImage(source)) {
+        const model = try image.loadFromSlice(gpa, source);
+        errdefer model.deinit();
+        return engine_module.fromBpeModel(gpa, model);
+    }
+    return engine_module.compile(gpa, source);
 }
 
 fn isImage(source: []const u8) bool {
@@ -357,38 +421,31 @@ fn isImage(source: []const u8) bool {
 
 fn encodeAlloc(
     gpa: std.mem.Allocator,
-    worker: *Worker,
+    engine: *engine_module.Engine,
     text: []const u8,
 ) ![]u32 {
     if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
     var ids: std.ArrayList(u32) = .empty;
     errdefer ids.deinit(gpa);
-    try worker.encodeAppend(text, &ids);
+    try engine_module.encode(engine, text, &ids);
     return ids.toOwnedSlice(gpa);
 }
 
 fn decodeAlloc(
     gpa: std.mem.Allocator,
-    worker: *Worker,
+    engine: *engine_module.Engine,
     ids: []const u32,
 ) ![]u8 {
-    const required_bytes = try decode.countDecodeBytes(worker.model, ids);
-    const bytes = try gpa.alloc(u8, required_bytes);
-    errdefer gpa.free(bytes);
-    const outcome = try decode.decodeSlice(worker.model, ids, bytes);
-    switch (outcome) {
-        .ok => |written_bytes| {
-            if (written_bytes != required_bytes) return error.VerificationFailed;
-            return bytes;
-        },
-        .space_left => return error.VerificationFailed,
-    }
+    var bytes: std.ArrayList(u8) = .empty;
+    errdefer bytes.deinit(gpa);
+    try engine_module.decode(engine, ids, &bytes);
+    return bytes.toOwnedSlice(gpa);
 }
 
 fn verifyGoldenFile(
     gpa: std.mem.Allocator,
     io: std.Io,
-    worker: *Worker,
+    engine: *engine_module.Engine,
     path: []const u8,
 ) !GoldenSummary {
     const source = try readPathAlloc(gpa, io, path);
@@ -420,8 +477,8 @@ fn verifyGoldenFile(
         const expected_decoded = try decodeHexAlloc(gpa, decoded_value.string);
         defer gpa.free(expected_decoded);
 
-        worker.reset();
-        const actual_ids = try encodeAlloc(gpa, worker, input);
+        engine_module.reset(engine);
+        const actual_ids = try encodeAlloc(gpa, engine, input);
         defer gpa.free(actual_ids);
         const expected_ids = ids_value.array.items;
         var matches = expected_ids.len == actual_ids.len;
@@ -439,7 +496,7 @@ fn verifyGoldenFile(
             std.debug.print("zztok: golden encode mismatch at line {d}\n", .{line_number});
             return error.GoldenMismatch;
         }
-        const actual_decoded = try decodeAlloc(gpa, worker, actual_ids);
+        const actual_decoded = try decodeAlloc(gpa, engine, actual_ids);
         defer gpa.free(actual_decoded);
         // The oracle is lossy only for invalid UTF-8; valid outputs must be exact.
         // Invalid byte streams remain the Rust adapter's explicit policy layer.
@@ -626,8 +683,7 @@ fn writeStdout(io: std.Io, bytes: []const u8) !void {
 }
 
 fn writeUsage(io: std.Io) !void {
-    try writeStdout(io,
-        "usage:\n" ++
+    try writeStdout(io, "usage:\n" ++
         "  zztok inspect <tokenizer.json> [--json]\n" ++
         "  zztok compile <tokenizer.json> [-o model.zztokimg] [--json]\n" ++
         "  zztok encode <tokenizer.json|image> [--input f|-] [--json]" ++
@@ -635,7 +691,9 @@ fn writeUsage(io: std.Io) !void {
         "  zztok decode <tokenizer.json|image> [--ids f|-] [--json]" ++
         " [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
         "  zztok verify <tokenizer.json> [--corpus f|-] [--golden jsonl]" ++
-        " [--json] [--backend auto|scalar|neon] [--cache-capacity N]\n");
+        " [--json] [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
+        "compile supports BPE images only; cache capacity is a no-op for other families.\n" ++
+        "NEON is unavailable. WordPiece and Unigram verify use --golden for exact text.\n");
 }
 
 test "CLI encode path matches core grammar golden fixtures" {
@@ -645,18 +703,14 @@ test "CLI encode path matches core grammar golden fixtures" {
     const io = std.testing.io;
     const source = try readPathAlloc(gpa, io, "models/qwen35-4b/tokenizer.json");
     defer gpa.free(source);
-    const model = try compiler.compileFromJson(gpa, source);
-    defer model.deinit();
-    var worker = try Worker.init(model, .{
-        .cache_capacity = 0,
-        .backend = .scalar,
-    });
-    defer worker.deinit();
+    var engine = try engine_module.compile(gpa, source);
+    defer engine_module.destroy(&engine);
+    try engine_module.configureWorker(&engine, 0, .scalar);
 
     const summary = try verifyGoldenFile(
         gpa,
         io,
-        &worker,
+        &engine,
         "tests/fixtures/golden/core_grammar.jsonl",
     );
     try std.testing.expect(summary.records > 0);

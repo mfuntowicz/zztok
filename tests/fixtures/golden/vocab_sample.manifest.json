@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "decoded_bytes": 71578,
+    "empty_inputs": 0,
+    "input_bytes": 71578,
+    "records": 4000,
+    "tokens": 9638
+  },
+  "generated_utc": "2026-12-12T14:38:39Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Only vocabulary entries whose inverse-ByteLevel bytes are valid UTF-8 can be re-encoded through the oracle; invalid entries are ineligible.",
+    "Sampling is deterministic and id-stratified within seven decoded-byte-length classes; shortfalls in a class are filled from unsampled entries in other classes.",
+    "Selected 128 entries in decoded-byte-length class 1.",
+    "Selected 291 entries in decoded-byte-length class 2.",
+    "Selected 347 entries in decoded-byte-length class 3-4.",
+    "Selected 465 entries in decoded-byte-length class 5-8.",
+    "Selected 389 entries in decoded-byte-length class 9-16.",
+    "Selected 295 entries in decoded-byte-length class 17-64.",
+    "Selected 85 entries in decoded-byte-length class 65+."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

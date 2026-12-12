@@ -1,0 +1,39 @@
+{"decoded_hex":"c3a9","ids":[933],"input_hex":"c3a9","note":"NFC precomposed e-acute"}
+{"decoded_hex":"c3a9","ids":[933],"input_hex":"65cc81","note":"NFD e plus combining acute"}
+{"decoded_hex":"636166c3a9","ids":[895,56868],"input_hex":"636166c3a9","note":"NFC precomposed cafe"}
+{"decoded_hex":"636166c3a9","ids":[895,56868],"input_hex":"63616665cc81","note":"NFD cafe"}
+{"decoded_hex":"72c3a973756dc3a9","ids":[41196,168699],"input_hex":"72c3a973756dc3a9","note":"NFC resume with precomposed accents"}
+{"decoded_hex":"72c3a973756dc3a9","ids":[41196,168699],"input_hex":"7265cc8173756d65cc81","note":"NFD resume with combining accents"}
+{"decoded_hex":"c3856e67737472c3b66d","ids":[169111,938,485,82628],"input_hex":"c3856e67737472c3b66d","note":"NFC Angstrom word"}
+{"decoded_hex":"c3856e67737472c3b66d","ids":[169111,938,485,82628],"input_hex":"41cc8a6e677374726fcc886d","note":"NFD Angstrom word"}
+{"decoded_hex":"c3a0cc95","ids":[6161,136,243],"input_hex":"61cc95cc80","note":"combining marks requiring canonical reordering"}
+{"decoded_hex":"c3a0cc95","ids":[6161,136,243],"input_hex":"61cc80cc95","note":"canonically ordered counterpart"}
+{"decoded_hex":"71cca3cc87","ids":[80,136,96,136,229],"input_hex":"71cc87cca3","note":"above and below marks in reverse canonical order"}
+{"decoded_hex":"71cca3cc87","ids":[80,136,96,136,229],"input_hex":"71cca3cc87","note":"above and below marks in canonical order"}
+{"decoded_hex":"e1b88dcc87","ids":[157,116,235,136,229],"input_hex":"e1b88bcca3","note":"precomposed dot above plus dot below"}
+{"decoded_hex":"e1b88dcc87","ids":[157,116,235,136,229],"input_hex":"64cca3cc87","note":"decomposed composition sequence"}
+{"decoded_hex":"cc88cc81","ids":[136,230,52033],"input_hex":"cd84","note":"composition exclusion Greek dialytika tonos"}
+{"decoded_hex":"e0bdb1e0bdb2","ids":[60313,109,158992],"input_hex":"e0bdb3","note":"composition exclusion Tibetan vowel sign ii"}
+{"decoded_hex":"eab080","ids":[19360],"input_hex":"e18480e185a1","note":"Hangul L plus V jamo"}
+{"decoded_hex":"eab080","ids":[19360],"input_hex":"eab080","note":"precomposed Hangul syllable GA"}
+{"decoded_hex":"eab081","ids":[149252],"input_hex":"e18480e185a1e186a8","note":"Hangul L V T jamo"}
+{"decoded_hex":"eab081","ids":[149252],"input_hex":"eab081","note":"precomposed Hangul syllable GAG"}
+{"decoded_hex":"ed959ceca095","ids":[22836,28322],"input_hex":"e18492e185a1e186abe1848ce185a5e186bc","note":"decomposed Hangul word"}
+{"decoded_hex":"ed959ceab880","ids":[22836,80418],"input_hex":"ed959ceab880","note":"precomposed Hangul word"}
+{"decoded_hex":"e4b8ade6968720746f6b656e697a657220e5ad97e88a82","ids":[99986,44424,220,113264],"input_hex":"e4b8ade6968720746f6b656e697a657220e5ad97e88a82","note":"Chinese mixed with ASCII"}
+{"decoded_hex":"e697a5e69cace8aa9ee381aee38386e382ade382b9e38388e38081e381b2e38289e3818ce381aae381a8e382abe382bfe382abe3838ae38082","ids":[247359,15303,210342,5205,149989,203338,24950,18602,167281,221215,1710],"input_hex":"e697a5e69cace8aa9ee381aee38386e382ade382b9e38388e38081e381b2e38289e3818ce381aae381a8e382abe382bfe382abe3838ae38082","note":"Japanese scripts and punctuation"}
+{"decoded_hex":"ed959ceab5adec96b420ed858dec8aa4ed8ab8ec998020ed86a0ed81b0ed9994","ids":[174675,30061,225287,77792,10448,228,55246,223,108,54398],"input_hex":"ed959ceab5adec96b420ed858dec8aa4ed8ab8ec998020ed86a0ed81b0ed9994","note":"Korean sentence"}
+{"decoded_hex":"d8a7d984d8b9d98ed8b1d98ed8a8d990d98ad98ed991d8a9d98f20d986d98ed8b5d98cd99120d985d98fd8b4d98ed983d98ed991d984d98c","ids":[179415,153458,150765,151003,178402,62422,48556,194784,244285,155938,31704,161121,204590,154876],"input_hex":"d8a7d984d8b9d98ed8b1d98ed8a8d990d98ad98ed991d8a9d98f20d986d98ed8b5d98cd99120d985d98fd8b4d98ed983d98ed991d984d98c","note":"Arabic with combining harakat"}
+{"decoded_hex":"d8a7d98ed984d992d8b9d98ed8b1d98ed8a8d990d98ad98ed991d8a920313233","ids":[5525,149331,187581,153458,150765,151003,178402,220,16,17,18],"input_hex":"d8a7d98ed984d992d8b9d98ed8b1d98ed8a8d990d98ad98ed991d8a920313233","note":"Arabic with marks and digits"}
+{"decoded_hex":"e0a4a6e0a587e0a4b5e0a4a8e0a4bee0a497e0a4b0e0a58020e0a4aee0a587e0a48220e0a4aae0a4bee0a4a0","ids":[198682,148481,149682,148610,155379,170239,160211,151356],"input_hex":"e0a4a6e0a587e0a4b5e0a4a8e0a4bee0a497e0a4b0e0a58020e0a4aee0a587e0a48220e0a4aae0a4bee0a4a0","note":"Devanagari text"}
+{"decoded_hex":"e0a495e0a4bc20e0a495e0a4bc","ids":[62516,150502,46215,150502],"input_hex":"e0a495e0a4bc20e0a598","note":"Devanagari nukta decomposition pair"}
+{"decoded_hex":"e0b8a0e0b8b2e0b8a9e0b8b2e0b984e0b897e0b8a2e0b984e0b8a1e0b988e0b8a1e0b8b5e0b881e0b8b2e0b8a3e0b980e0b8a7e0b989e0b899e0b8a7e0b8a3e0b8a3e0b884","ids":[229936,148468,151621,195653,151944,38991],"input_hex":"e0b8a0e0b8b2e0b8a9e0b8b2e0b984e0b897e0b8a2e0b984e0b8a1e0b988e0b8a1e0b8b5e0b881e0b8b2e0b8a3e0b980e0b8a7e0b989e0b899e0b8a7e0b8a3e0b8a3e0b884","note":"Thai without spaces"}
+{"decoded_hex":"456e676c69736820e4b8ade6968720d8a7d984d8b9d8b1d8a8d98ad8a920e0a4b9e0a4bfe0a4a8e0a58de0a4a6e0a58020ed959ceab5adec96b4","ids":[21874,220,99986,171405,190488,150127,177453,190925],"input_hex":"456e676c69736820e4b8ade6968720d8a7d984d8b9d8b1d8a8d98ad8a920e0a4b9e0a4bfe0a4a8e0a58de0a4a6e0a58020ed959ceab5adec96b4","note":"mixed scripts"}
+{"decoded_hex":"f09f91a9e2808df09f92bb","ids":[9008,239,102,373,235,88995,119],"input_hex":"f09f91a9e2808df09f92bb","note":"emoji ZWJ woman technologist"}
+{"decoded_hex":"f09f91a8e2808df09f91a9e2808df09f91a7e2808df09f91a6","ids":[9008,239,101,373,235,9008,239,102,373,235,9008,239,100,373,235,9008,239,99],"input_hex":"f09f91a8e2808df09f91a9e2808df09f91a7e2808df09f91a6","note":"emoji ZWJ family"}
+{"decoded_hex":"f09f8fb3efb88fe2808df09f8c88","ids":[9008,237,111,29545,373,235,9008,234,230],"input_hex":"f09f8fb3efb88fe2808df09f8c88","note":"emoji ZWJ rainbow flag with variation selector"}
+{"decoded_hex":"f09f87abf09f87b7f09f87aff09f87b5f09f87a7f09f87b7","ids":[9008,229,104,9008,229,115,9008,229,107,9008,229,113,9008,229,100,9008,229,115],"input_hex":"f09f87abf09f87b7f09f87aff09f87b5f09f87a7f09f87b7","note":"regional-indicator flags"}
+{"decoded_hex":"e29c88efb88e20e29c88efb88f","ids":[36450,230,169484,24708,230,29545],"input_hex":"e29c88efb88e20e29c88efb88f","note":"text and emoji variation selectors"}
+{"decoded_hex":"e29da4efb88e20e29da4efb88f","ids":[158938,169484,68089,29545],"input_hex":"e29da4efb88e20e29da4efb88f","note":"heart text and emoji variation selectors"}
+{"decoded_hex":"31efb88fe283a32032efb88fe283a3","ids":[16,29545,158,225,96,220,17,29545,158,225,96],"input_hex":"31efb88fe283a32032efb88fe283a3","note":"keycap sequences"}
+{"decoded_hex":"c3a9f09f91a9e2808df09f92bbe4b8ade696873c7c696d5f656e647c3e","ids":[933,9008,239,102,373,235,88995,119,99986,248046],"input_hex":"65cc81f09f91a9e2808df09f92bbe4b8ade696873c7c696d5f656e647c3e","note":"NFC emoji CJK and added-token mixture"}

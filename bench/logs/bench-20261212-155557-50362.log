@@ -1,0 +1,21 @@
++ (cd /home/mfuntowicz/workspace/zztok && /home/mfuntowicz/.zig/latest/zig run /home/mfuntowicz/workspace/zztok/bench/tokbench/apply.zig -- /home/mfuntowicz/workspace/zztok/vendor/tokbench )
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/engines/zztok/Cargo.toml — copy and normalize the tokbench-zztok crate
+updated   /home/mfuntowicz/workspace/zztok/vendor/tokbench/engines/zztok/build.rs — copy and normalize the tokbench-zztok crate
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/engines/zztok/src/lib.rs — copy and normalize the tokbench-zztok crate
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/Cargo.toml — add engines/zztok to workspace members
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/driver/Cargo.toml — add the opt-in zztok dependency and feature (not rust-engines)
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/driver/src/registry.rs — register zztok and its automatic zztok-no-cache twin after pipeline
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/driver/src/main.rs — route --cache-capacity to zztok in timing and both memory paths
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/Makefile — add qwen35-4b and a source/destination SHA-256-checked staging rule
+unchanged /home/mfuntowicz/workspace/zztok/vendor/tokbench/scripts/make_artifacts.py — unknown models already skip optional artifacts without a name lookup crash
+apply.zig summary: 1 updated, 8 unchanged; tokbench=/home/mfuntowicz/workspace/zztok/vendor/tokbench
++ printf '%s  %s\n' '5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42' '/home/mfuntowicz/workspace/zztok/models/qwen35-4b/tokenizer.json' | sha256sum -c -
+/home/mfuntowicz/workspace/zztok/models/qwen35-4b/tokenizer.json: OK
++ (cd /home/mfuntowicz/workspace/zztok && mkdir -p /home/mfuntowicz/workspace/zztok/vendor/tokbench/data/models/qwen35-4b )
++ (cd /home/mfuntowicz/workspace/zztok && cp /home/mfuntowicz/workspace/zztok/models/qwen35-4b/tokenizer.json /home/mfuntowicz/workspace/zztok/vendor/tokbench/data/models/qwen35-4b/tokenizer.json )
++ printf '%s  %s\n' '5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42' '/home/mfuntowicz/workspace/zztok/vendor/tokbench/data/models/qwen35-4b/tokenizer.json' | sha256sum -c -
+/home/mfuntowicz/workspace/zztok/vendor/tokbench/data/models/qwen35-4b/tokenizer.json: OK
++ (cd /home/mfuntowicz/workspace/zztok/vendor/tokbench && env ZZTOK_ROOT=/home/mfuntowicz/workspace/zztok cargo build --release -p tokbench --features zztok\,hf-tokenizers\,pipeline )
+   Compiling tokbench-zztok v0.1.0 (/home/mfuntowicz/workspace/zztok/vendor/tokbench/engines/zztok)
+   Compiling tokbench v0.1.0 (/home/mfuntowicz/workspace/zztok/vendor/tokbench/driver)
+    Finished `release` profile [optimized + debuginfo] target(s) in 45.55s

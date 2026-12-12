@@ -209,6 +209,12 @@ pub const Worker = struct {
     ids_scratch: std.ArrayList(u32),
     bpe_scratch: bpe.Scratch,
     cache: ?PieceCache,
+    /// Force-off switch for the literal matcher's first-byte candidate search.
+    use_added_first_byte_skip: bool = true,
+    /// Force-off switch for the allocation-free NFC identity proof.
+    use_nfc_identity_check: bool = true,
+    /// Force-off switch for localizing full NFC to independent input segments.
+    use_nfc_islands: bool = true,
 
     pub const SliceOutcome = encode_pipeline.SliceOutcome;
     pub const SliceOutcome2 = decode_pipeline.SliceOutcome;

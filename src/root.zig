@@ -5,6 +5,7 @@ const std = @import("std");
 /// the per-track modules per docs/CONTRACT.md.
 pub const abi_version: u32 = 1;
 
+pub const engine = @import("engine.zig");
 pub const model = @import("model/model.zig");
 pub const index = @import("model/index.zig");
 pub const image = @import("model/image.zig");
@@ -12,6 +13,9 @@ pub const worker = @import("model/worker.zig");
 
 pub const compile = @import("compiler/compile.zig");
 pub const compiler_json = @import("compiler/json.zig");
+pub const wordpiece = @import("wordpiece/root.zig");
+pub const unigram = @import("unigram/root.zig");
+pub const sentencepiece = @import("sentencepiece/root.zig");
 
 pub const nfc = @import("unicode/nfc.zig");
 pub const conformance = @import("unicode/conformance.zig");
@@ -29,18 +33,23 @@ pub const abi = @import("abi.zig");
 // Generated normalization vectors (test-only content; imported so the test
 // runner registers them).
 pub const vectors = @import("unicode/vectors.zig");
+pub const engine_differential = @import("engine_differential.zig");
 
 // Zig 0.17 registers an imported file's test declarations only when the file
 // is forced into analysis from a test block; pub-const imports alone do not
 // trigger it. This block is what makes `zig build test` run every track's
 // tests (verified empirically with a two-file reproduction).
 test {
+    _ = &engine;
     _ = &model;
     _ = &index;
     _ = &image;
     _ = &worker;
     _ = &compile;
     _ = &compiler_json;
+    _ = &wordpiece;
+    _ = &unigram;
+    _ = &sentencepiece;
     _ = &nfc;
     _ = &conformance;
     _ = &nfc_tables;
@@ -52,11 +61,15 @@ test {
     _ = &decode;
     _ = &abi;
     _ = &vectors;
+    _ = &engine_differential;
 }
 
+pub const Engine = engine.Engine;
+pub const EngineKind = engine.Kind;
 pub const Model = model.Model;
 pub const Worker = worker.Worker;
 pub const WorkerOptions = worker.WorkerOptions;
 pub const Merge = model.Merge;
 pub const AddedToken = model.AddedToken;
 pub const Grammar = model.Grammar;
+pub const Normalizer = model.Normalizer;
