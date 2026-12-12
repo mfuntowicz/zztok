@@ -763,6 +763,58 @@ english; the BPE kernel and orchestration dominate. This is why the review's
 P1 (quadratic merge search) mattered more than SIMD: fixing the kernel is
 the 2–4× lever, the scanner is the 1.3× lever.
 
+### 2026-12-12 — Optimization wave 1: kernel, cache, scanner — all gated, all landed
+
+Three optimization tracks landed with measurement discipline (interleaved
+A/B, medians of ≥5, spreads reported, losers REVERTED with numbers):
+
+**BPE kernel** (the review's P1): incremental cached-rank contiguous kernel
+(only the two changed adjacencies are re-looked-up after a merge), lazy
+min-heap for pretokens >16 bytes with content-generation pop validation,
+tiny/small-pretoken fast paths, packed PairRank (`left:18|right:18|rank+1:18`
+in one u64 — 248,044 < 2^18; table 6→4 MiB, one aligned load per probe),
+one-multiply folded pair hash. Results: BPE stage isolated english +17.8%,
+chinese **+135.2%**, math-latex +26.6%; end-to-end chinese **+61%**; 1,024
+repeated `a` bytes 1.06→25.98 MB/s (**24.5×**). Chinese pair candidates fell
+93.8M→7.4M — the quadratic search was real and is gone. Two heap safety
+defects found during integration (read-after-shrink, index-vs-count compare)
+and fixed. Rejected with data: dense-before-bitmap (−5..−9%), 16 KiB hot
+dense table (−5..−12%), u16 dense ranks (impossible: max dense rank 246,624),
+heap threshold 64, safe-cut partitioning (bitmap rejection was only 0.2–1.0%
+— the incremental kernel eliminated the cost first), vocab-membership
+singleton shortcuts (the 201-unreachable set forbids them).
+
+**Pretoken cache** (the mystery): NOT broken — the original CLI A/B hid a
+real 8.8% english gain behind process-load time and ±10% noise. Hit rates:
+english 76.3% entries / 64.7% bytes, chinese 43.5% / 6.9%, math-latex 84.7%
+/ 74.2%. Delivered: fixed 64-byte inline entries (16-byte key + ≤8 ids, one
+cache line, oversized bypass, zero-alloc inserts, storage exactly 64×cap),
+miss-path hash reuse (get lends its hash to the following put; +5.2/+11.4/
++4.2%), power-of-two mask indexing, publication ordering (occupancy last,
+hits copied before replacement, no partial entries on SPACE_LEFT). The
+reviewer's forced-collision battery (A→B→A→C→B→A, oversized, retries) is
+in the suite. Rejected with data: wyhash, chunked hashing, two-way
+associativity (hit rates up, throughput DOWN), adaptive suspension. Default
+stays 4096: chinese is neutral there but LOSES 3.4–4.4% at 16K/64K —
+"bigger cache" is not automatically better.
+
+**Scanner SIMD**: landed earlier this day — stage 1.04–1.53×, full-corpus
+identical spans, per-call force-off. One sub-1.0 cell (deepseek-chinese
+0.934× stage-level) deferred to end-to-end measurement for the default-on
+decision.
+
+**Honest accounting**: the kernel track's own report says the 38 MB/s
+end-to-end target is NOT met — english/math BPE exceed 38 MB/s in ISOLATION
+while the unchanged surrounding pipeline dominates end-to-end (~9.7 MB/s).
+Stage arithmetic leaves a large unexplained remainder on english (scanner
+72 MB/s, BPE 41.6 MB/s isolated ⇒ ~26 MB/s in series, measured 9.7).
+Suspects under investigation: the NFC quick-check's per-code-point table
+probes over entire mixed texts (english.txt is ~99% ASCII but 50,323 non-ASCII
+bytes defeat the O(1) isAscii path — a unicode fix-up track is measuring and
+will add a sound ASCII-skip), and per-pretoken handoff overhead (the brief's
+§3.1.5 fusion question). Clean tokbench re-measurement after the production
+build is green is the next gate.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
