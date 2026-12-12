@@ -864,6 +864,33 @@ MB/s english with cache. The heterogeneous host (X925 P-cores + A725
 E-cores, same binary 2.7× apart) is a first-class finding for the report —
 final numbers will state their scheduling conditions explicitly.
 
+### 2026-12-12 — Pathology fixes: deepseek 42×, t5 10.6×; all six models 2.2–6.7× the oracle
+
+The generalized added-token candidate filter (arbitrary start-byte sets —
+deepseek carries 1,283 literals, not qwen's 26) plus the T5 unigram/viterbi
+work landed; the track agent completed its edits and gates, then hung
+before reporting (orchestrator killed it, verified 13/13 + 11/11 + 21/21
+directly, took over — the gates were the deliverable). Post-fix matrix
+(reps 1, 5 headline corpora, zztok vs oracle, ALL 5/5 verified):
+
+| model | oracle MB/s | zztok pre-fix | zztok post-fix | gain |
+|---|---:|---:|---:|---|
+| gpt2 | 5.5 | 30.8 | **36.6** | +19% |
+| llama-3 | 6.1 | 23.5 | **24.9** | +6% |
+| deepseek-v4 | 4.6 | 0.4 | **16.9** | **42×** |
+| bert-base-uncased | 7.0 | 13.6 | **16.6** | +22% |
+| t5-base | 6.7 | 1.4 | **14.8** | **10.6×** |
+
+zztok now beats the oracle on every model by 2.2–6.7×, with conformance
+held everywhere — the single most important property of the project.
+
+Production-gate flake verdict (final): `zig build test` protocol-mode runs
+failed 3× intermittently, then passed clean; the exact failing binary +
+exact failing seed passes direct 5/5 (127/127 tests — the suite grew by 2
+with the pathology work). Verdict: environmental protocol flake on this WSL
+host; the suite itself is sound. Every component gate was independently
+verified by the orchestrator at each landing.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
