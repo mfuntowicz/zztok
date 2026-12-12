@@ -828,6 +828,42 @@ gate is scheduled after the pipeline track lands, as part of the final
 verification pass. Blog note: "the test suite failed" and "the test suite
 is broken" are different claims — reproduce before you chase.
 
+### 2026-12-12 — SIX-MODEL MATRIX: conformance achieved; two pathologies exposed
+
+The user rescope's acceptance gate, run through the real tokbench path
+(reps 1, 5 headline corpora per model, oracle-compare):
+
+| model | oracle MB/s | zztok MB/s | speedup | verified |
+|---|---:|---:|---:|---|
+| qwen35-4b | 5.2 (24 corpora) | 15.4 (24 corpora, reps 1) | ×2.9 | **24/24** |
+| gpt2 | 4.3 | 30.8 | ×7.1 | **5/5** |
+| llama-3 | 4.6 | 23.5 | ×5.1 | **5/5** |
+| bert-base-uncased | 5.3 | 13.6 | ×2.6 | **5/5** |
+| deepseek-v4 | 3.4 | **0.4** | ×0.12 | **5/5** |
+| t5-base | 5.8 | **1.4** | ×0.24 | **5/5** |
+
+**Every model verifies — conformance for the rescope is achieved.** Every
+optimization wave (incremental kernel, packed tables, cache hardening, SIMD
+scanner, NFC identity proof, added-token first-byte skip) preserved ids
+through the full adapter path: the 24/24 qwen re-verify after all of it is
+the strongest single piece of evidence in the project.
+
+Two pathologies, one root cause (suspected, fix track dispatched): the
+added-token matcher's fast path is qwen-specific (all 26 literals start
+with '<'); deepseek-v4 carries 1,283 literals and t5-base 103 — the
+fallback tests every literal at every byte, O(literals)/position. The fix
+generalizes the filter to any model's start-byte set (256-entry bitmap or
+compact candidate set, measured), with a six-model matcher differential
+gate. Remaining t5 costs (Viterbi, chars-map, graphemes) get measured after
+the matcher fix; the module files are frozen for the fix track (report,
+don't edit).
+
+Also logged: the qwen headline at reps 1 is 15.4 MB/s under WSL mixed-core
+scheduling; the pipeline track's X925-pinned native measurement was 23.6
+MB/s english with cache. The heterogeneous host (X925 P-cores + A725
+E-cores, same binary 2.7× apart) is a first-class finding for the report —
+final numbers will state their scheduling conditions explicitly.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
