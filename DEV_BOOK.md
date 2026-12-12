@@ -686,6 +686,41 @@ The four-grammar scanner now mirrors each fixture's verbatim regex, and
 GPT-2's number runs are unbounded (`\p{N}+` behavior: `1234567890` is ONE
 pre-token) vs qwen's single `\p{N}`.
 
+### 2026-12-12 — Edge-probe sweep: reachability bound SATURATED; one contradiction in flight
+
+The ProbeOracleEdges track answered the reviewer's open questions with 114
+probes and a full-vocabulary sweep:
+
+- **Reachability: 247,843/248,044 singleton-reachable; exactly 201
+  UNREACHABLE** — the reviewer's arithmetic bound (248,044 − 256 − 247,587)
+  is saturated, and the unreachable set exactly equals the independently
+  derived "neither byte symbol nor merge result" set. The complete 201-id
+  set is now a committed regression gate (tests/fixtures/golden-edges/
+  vocab_reachability.jsonl) for any finalized-piece direct-lookup
+  optimization. Notable unreachable: 俱乐部, 毛泽东, 新加坡, 各种各样的.
+- **Whitespace ground truth**: NBSP, U+0085, U+2028, U+2029 ARE `\s`;
+  U+200B, U+FEFF, U+001C are NOT — Python `isspace()` (which accepts
+  U+001C) is formally unsuitable for the scanner. Proven by probe.
+- **Unicode-16 pin validated**: Unicode-17 additions (U+088F, U+1ACF,
+  U+A7CE, U+10940) are NOT letters to the oracle — the scanner's 16.0
+  category tables match the oracle's Oniguruma behavior.
+- **Decode lossy edges pinned**: `E2 82 AC` combines ACROSS tokens; truncated
+  `E2 82` → one U+FFFD; `E2 28 A1` → `U+FFFD ( U+FFFD`. Our Zig decode stays
+  raw-passthrough and the adapter's Rust `from_utf8_lossy` IS the reference
+  algorithm — automatic conformance.
+- Invalid ids (incl. UINT32_MAX) silently omitted by the oracle; our
+  fail-closed InvalidId divergence stands, documented.
+
+**Contradiction in flight**: the long-s probe (`'ſa`) has an answer column
+("does NOT satisfy `'s`") that contradicts its own measured spans
+(`'ſ`+`a` = TWO spans — only consistent with A1 HAVING matched via
+Unicode full case folding ſ→s; A2-greedy would give ONE span). The fixture
+ids can't disambiguate (no cross-boundary merges). A fix-up track is
+re-measuring pre-tokenizer SPANS directly (not ids) and will fix the scanner
+to the measurement, correct the doc, and fill the skipped TODO test. Blog
+note: this is exactly the reviewer's point — "id equality is a LOSSY test of
+pre-tokenizer equivalence" — caught in the wild by our own probe harness.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
