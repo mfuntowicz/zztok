@@ -1,0 +1,90 @@
+{
+  "artifact_sha256": {
+    "bpe_selection.jsonl": "930a7e721effd69f75a49a7f4a121f91c5d13ebcf93a80cfdb3bfa190fddb85a",
+    "bpe_selection.manifest.json": "e87a36adce939efb180f3cbe22ce469478baa388911a21c2241f5a922257bf8a",
+    "normalization.jsonl": "ddce97926f1153cf15bad61f854b71ebce12d5e11621b68d443d103504737a3a",
+    "normalization.manifest.json": "233d8e72ba97566a8d1f60e7a0b5a8a6c75688ebb2c65b3065746474e0721d2b",
+    "normalization_gaps.jsonl": "c0b9e0d1e628861e0fc03f120590db725dde51df2aaa462f84e112ab3e55925a",
+    "normalization_gaps.manifest.json": "fbc7f740c62639c9512e91ca3a92bd5eab819e9761e943cd626f61fb1d30ebbe",
+    "oracle/fixtures-rs/edge_probes.json": "3abc05780ac588d0421938de5acedab3bae69ae1a390d9d545e44f4e8ead6ddc",
+    "oracle/fixtures-rs/reachability-summary.json": "86075b2c23e9b0e84cd6f8660b881bd2e8cee6f29c084958a93122e3e14dcdc7",
+    "oracle/fixtures-rs/reachability.jsonl": "310215d1ad66b9f5406f6812acb691359bf3bb7c4913e7e470545ad4ee380db7",
+    "scanner.jsonl": "dc1365cf293365993345db0e8f9a290de7d875dc238c56d8e8a4e796386f45bc",
+    "scanner.manifest.json": "b935e347514af73695a53b91dfad8b783e0d898f21e2026380b452916eb362ed",
+    "vocab_reachability.jsonl": "e6cf180eeab1f5c6ca96ed4820d332fc25fe9d1103f6d2a57905152914ae77f3",
+    "vocab_reachability.manifest.json": "ec0d69ea60563296c73b714ae29cfba9b7e9f6394da2dc707405f04a55d11149"
+  },
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "counts": {
+    "bpe_selection": {
+      "decoded_bytes": 1021,
+      "empty_inputs": 0,
+      "input_bytes": 1021,
+      "records": 33,
+      "tokens": 270
+    },
+    "normalization": {
+      "decoded_bytes": 174,
+      "empty_inputs": 0,
+      "input_bytes": 189,
+      "records": 13,
+      "tokens": 124
+    },
+    "normalization_gaps": {
+      "decoded_bytes": 112,
+      "empty_inputs": 0,
+      "input_bytes": 113,
+      "records": 9,
+      "tokens": 31
+    },
+    "scanner": {
+      "decoded_bytes": 188,
+      "empty_inputs": 1,
+      "input_bytes": 188,
+      "records": 41,
+      "tokens": 143
+    },
+    "vocab_reachability": {
+      "decoded_bytes": 2717,
+      "empty_inputs": 0,
+      "input_bytes": 5183,
+      "records": 201,
+      "tokens": 640
+    }
+  },
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "files": {
+    "bpe_selection": "bpe_selection.jsonl",
+    "normalization": "normalization.jsonl",
+    "normalization_gaps": "normalization_gaps.jsonl",
+    "scanner": "scanner.jsonl",
+    "vocab_reachability": "vocab_reachability.jsonl"
+  },
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Golden JSONL records contain exactly input_hex, ids, decoded_hex, and note.",
+    "The vocab_reachability category contains every direct-BPE unreachable id, not a sample; all 248044 direct and full-pipeline results are in oracle/fixtures-rs/reachability.jsonl.",
+    "The pre-existing tests/fixtures/golden tree is neither read nor modified by --edge-probes."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "probe_count": 114,
+  "reachability": {
+    "base_ids": 248044,
+    "both_unreachable": 201,
+    "direct_bpe_non_singleton": 201,
+    "direct_bpe_only_unreachable": 0,
+    "direct_bpe_singleton_reachable": 247843,
+    "direct_bpe_singleton_wrong_id": 0,
+    "direct_bpe_unreachable": 201,
+    "full_pipeline_non_singleton": 190425,
+    "full_pipeline_only_unreachable": 190348,
+    "full_pipeline_singleton_reachable": 57495,
+    "full_pipeline_singleton_wrong_id": 124,
+    "full_pipeline_unreachable": 190549
+  },
+  "reachability_primary_definition": "Singleton reachability means the oracle BPE Model::tokenize of the stored byte-level glyph string returns exactly that vocabulary id. The separate full Tokenizer::encode pipeline count is also reported to avoid conflating model-level and end-to-end behavior.",
+  "tokenizers_dependency": "=0.23.1, default-features=false, features=[\"onig\"]",
+  "tree_bytes": 78493
+}

@@ -1,0 +1,19 @@
+{
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "counts": {
+    "decoded_bytes": 188,
+    "empty_inputs": 1,
+    "input_bytes": 188,
+    "records": 41,
+    "tokens": 143
+  },
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Every vector is end-to-end Tokenizer::encode with add_special_tokens=false. edge_probes.json additionally records Normalizer + Sequence(Split, ByteLevel) spans with original byte offsets.",
+    "The pre-tokenizer spans are direct oracle API results, not boundaries inferred from final ids."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

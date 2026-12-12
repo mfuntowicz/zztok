@@ -1,0 +1,8513 @@
+{
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "decode_skip_special_tokens_default": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "All encode probes call Tokenizer::from_file(model).encode(input, false).",
+    "Direct scanner probes apply the configured Normalizer and Sequence(Split, ByteLevel) to PreTokenizedString and record original byte offsets.",
+    "Decode-only probes have input=null because arbitrary id sequences do not necessarily arise by encoding their decoded text; offsets=null because decode exposes none.",
+    "Invalid UTF-8 encode inputs are not representable through Rust &str; raw invalid byte streams are constructed from base-vocabulary ids for decode probes only."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "probe_count": 114,
+  "probes": [
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61c2a062",
+        "ok": true,
+        "text": "a b"
+      },
+      "ids": [
+        64,
+        3966,
+        65
+      ],
+      "input": "a b",
+      "input_hex": "61c2a062",
+      "interpretation": "NBSP is Unicode White_Space and is not a letter prefix in the same way as an ordinary ASCII letter boundary.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nbsp",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a b",
+        "normalized_hex": "61c2a062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Âłb",
+            "byte_level_text_hex": "c382c58262",
+            "normalized_offsets_in_gap": [
+              1,
+              6
+            ],
+            "original_offsets": [
+              1,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Âł",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61c28562",
+        "ok": true,
+        "text": "ab"
+      },
+      "ids": [
+        64,
+        126,
+        227,
+        65
+      ],
+      "input": "ab",
+      "input_hex": "61c28562",
+      "interpretation": "NEXT LINE U+0085 must be recognized by Oniguruma whitespace matching.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "next_line",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ab",
+        "normalized_hex": "61c28562",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Âħb",
+            "byte_level_text_hex": "c382c4a762",
+            "normalized_offsets_in_gap": [
+              1,
+              6
+            ],
+            "original_offsets": [
+              1,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Â",
+        "ħ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e280a862",
+        "ok": true,
+        "text": "a b"
+      },
+      "ids": [
+        64,
+        373,
+        101,
+        65
+      ],
+      "input": "a b",
+      "input_hex": "61e280a862",
+      "interpretation": "LINE SEPARATOR is whitespace but is not literal CR or LF.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "line_separator",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a b",
+        "normalized_hex": "61e280a862",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "âĢ¨b",
+            "byte_level_text_hex": "c3a2c4a2c2a862",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "âĢ",
+        "¨",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e280a962",
+        "ok": true,
+        "text": "a b"
+      },
+      "ids": [
+        64,
+        373,
+        102,
+        65
+      ],
+      "input": "a b",
+      "input_hex": "61e280a962",
+      "interpretation": "PARAGRAPH SEPARATOR is whitespace but is not literal CR or LF.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "paragraph_separator",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a b",
+        "normalized_hex": "61e280a962",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "âĢ©b",
+            "byte_level_text_hex": "c3a2c4a2c2a962",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "âĢ",
+        "©",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e2808b62",
+        "ok": true,
+        "text": "a​b"
+      },
+      "ids": [
+        64,
+        15231,
+        65
+      ],
+      "input": "a​b",
+      "input_hex": "61e2808b62",
+      "interpretation": "ZERO WIDTH SPACE is not White_Space.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "zero_width_space",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a​b",
+        "normalized_hex": "61e2808b62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "âĢĭb",
+            "byte_level_text_hex": "c3a2c4a2c4ad62",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "âĢĭ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61efbbbf62",
+        "ok": true,
+        "text": "a﻿b"
+      },
+      "ids": [
+        64,
+        3121,
+        65
+      ],
+      "input": "a﻿b",
+      "input_hex": "61efbbbf62",
+      "interpretation": "BOM/ZWNBSP is not White_Space.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "bom",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a﻿b",
+        "normalized_hex": "61efbbbf62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ï»¿b",
+            "byte_level_text_hex": "c3afc2bbc2bf62",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ï»¿",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "611c62",
+        "ok": true,
+        "text": "a\u001cb"
+      },
+      "ids": [
+        64,
+        216,
+        65
+      ],
+      "input": "a\u001cb",
+      "input_hex": "611c62",
+      "interpretation": "FILE SEPARATOR distinguishes Python isspace from Oniguruma whitespace.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "file_separator",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a\u001cb",
+        "normalized_hex": "611c62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Ĝb",
+            "byte_level_text_hex": "c49c62",
+            "normalized_offsets_in_gap": [
+              1,
+              4
+            ],
+            "original_offsets": [
+              1,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Ĝ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e285a762",
+        "ok": true,
+        "text": "aⅧb"
+      },
+      "ids": [
+        64,
+        68086,
+        100,
+        65
+      ],
+      "input": "aⅧb",
+      "input_hex": "61e285a762",
+      "interpretation": "Roman numeral VIII has general category Nl and must match one-number alternative.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "roman_numeral_nl",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aⅧb",
+        "normalized_hex": "61e285a762",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "âħ§",
+            "byte_level_text_hex": "c3a2c4a7c2a7",
+            "normalized_offsets_in_gap": [
+              1,
+              7
+            ],
+            "original_offsets": [
+              1,
+              4
+            ]
+          },
+          {
+            "byte_level_text": "b",
+            "byte_level_text_hex": "62",
+            "normalized_offsets_in_gap": [
+              7,
+              8
+            ],
+            "original_offsets": [
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "âħ",
+        "§",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61c2b262",
+        "ok": true,
+        "text": "a²b"
+      },
+      "ids": [
+        64,
+        28495,
+        65
+      ],
+      "input": "a²b",
+      "input_hex": "61c2b262",
+      "interpretation": "Superscript two has general category No and must match one-number alternative.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "superscript_no",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a²b",
+        "normalized_hex": "61c2b262",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Â²",
+            "byte_level_text_hex": "c382c2b2",
+            "normalized_offsets_in_gap": [
+              1,
+              5
+            ],
+            "original_offsets": [
+              1,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "b",
+            "byte_level_text_hex": "62",
+            "normalized_offsets_in_gap": [
+              5,
+              6
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Â²",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61ccb862",
+        "ok": true,
+        "text": "a̸b"
+      },
+      "ids": [
+        64,
+        136,
+        116,
+        65
+      ],
+      "input": "a̸b",
+      "input_hex": "61ccb862",
+      "interpretation": "Combining overlay is a mark and joins the letter/mark run when NFC leaves it there.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "combining_overlay",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a̸b",
+        "normalized_hex": "61ccb862",
+        "splits": [
+          {
+            "byte_level_text": "aÌ¸b",
+            "byte_level_text_hex": "61c38cc2b862",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Ì",
+        "¸",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61f0a0808062",
+        "ok": true,
+        "text": "a𠀀b"
+      },
+      "ids": [
+        64,
+        172,
+        61084,
+        222,
+        65
+      ],
+      "input": "a𠀀b",
+      "input_hex": "61f0a0808062",
+      "interpretation": "A supplementary-plane CJK letter exercises scalar rather than byte classification.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "supplementary_cjk",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a𠀀b",
+        "normalized_hex": "61f0a0808062",
+        "splits": [
+          {
+            "byte_level_text": "aðłĢĢb",
+            "byte_level_text_hex": "61c3b0c582c4a2c4a262",
+            "normalized_offsets_in_gap": [
+              0,
+              10
+            ],
+            "original_offsets": [
+              0,
+              6
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ð",
+        "łĢ",
+        "Ģ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e1b28862",
+        "ok": true,
+        "text": "aᲈb"
+      },
+      "ids": [
+        64,
+        157,
+        110,
+        230,
+        65
+      ],
+      "input": "aᲈb",
+      "input_hex": "61e1b28862",
+      "interpretation": "U+1C88 is a Unicode 16 letter control for the new-scalar probes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode16_letter_control",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aᲈb",
+        "normalized_hex": "61e1b28862",
+        "splits": [
+          {
+            "byte_level_text": "aá²Īb",
+            "byte_level_text_hex": "61c3a1c2b2c4aa62",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "á",
+        "²",
+        "Ī",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e1b28962",
+        "ok": true,
+        "text": "aᲉb"
+      },
+      "ids": [
+        64,
+        157,
+        110,
+        231,
+        65
+      ],
+      "input": "aᲉb",
+      "input_hex": "61e1b28962",
+      "interpretation": "U+1C89 is already a letter in Unicode 16; it is a control, not a Unicode 17 addition.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode16_cyrillic_tje_control",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aᲉb",
+        "normalized_hex": "61e1b28962",
+        "splits": [
+          {
+            "byte_level_text": "aá²īb",
+            "byte_level_text_hex": "61c3a1c2b2c4ab62",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "á",
+        "²",
+        "ī",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61f096b58062",
+        "ok": true,
+        "text": "a𖵀b"
+      },
+      "ids": [
+        64,
+        172,
+        244,
+        113,
+        222,
+        65
+      ],
+      "input": "a𖵀b",
+      "input_hex": "61f096b58062",
+      "interpretation": "U+16D40 is already a modifier letter in Unicode 16 and controls for supplementary-plane classification.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode16_kirat_sign_control",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a𖵀b",
+        "normalized_hex": "61f096b58062",
+        "splits": [
+          {
+            "byte_level_text": "aðĸµĢb",
+            "byte_level_text_hex": "61c3b0c4b8c2b5c4a262",
+            "normalized_offsets_in_gap": [
+              0,
+              10
+            ],
+            "original_offsets": [
+              0,
+              6
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ð",
+        "ĸ",
+        "µ",
+        "Ģ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e0a28f62",
+        "ok": true,
+        "text": "a࢏b"
+      },
+      "ids": [
+        64,
+        156,
+        95,
+        237,
+        65
+      ],
+      "input": "a࢏b",
+      "input_hex": "61e0a28f62",
+      "interpretation": "U+088F ARABIC LETTER NOON WITH RING ABOVE was assigned as Lo in Unicode 17 and is absent from Unicode 16.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode17_arabic_noon",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a࢏b",
+        "normalized_hex": "61e0a28f62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "à¢ıb",
+            "byte_level_text_hex": "c3a0c2a2c4b162",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "à",
+        "¢",
+        "ı",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61e1ab8f62",
+        "ok": true,
+        "text": "a᫏b"
+      },
+      "ids": [
+        64,
+        157,
+        104,
+        237,
+        65
+      ],
+      "input": "a᫏b",
+      "input_hex": "61e1ab8f62",
+      "interpretation": "U+1ACF COMBINING DOUBLE CARON was assigned as Mn/CCC=230 in Unicode 17 and is absent from Unicode 16.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode17_combining_double_caron",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a᫏b",
+        "normalized_hex": "61e1ab8f62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "á«ıb",
+            "byte_level_text_hex": "c3a1c2abc4b162",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "á",
+        "«",
+        "ı",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61ea9f8e62",
+        "ok": true,
+        "text": "a꟎b"
+      },
+      "ids": [
+        64,
+        166,
+        253,
+        236,
+        65
+      ],
+      "input": "a꟎b",
+      "input_hex": "61ea9f8e62",
+      "interpretation": "U+A7CE was assigned as Lu in Unicode 17 and is absent from Unicode 16, testing the scanner's independent Unicode version.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode17_pharyngeal",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a꟎b",
+        "normalized_hex": "61ea9f8e62",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "êŁİb",
+            "byte_level_text_hex": "c3aac581c4b062",
+            "normalized_offsets_in_gap": [
+              1,
+              8
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ê",
+        "Ł",
+        "İ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61f090a58062",
+        "ok": true,
+        "text": "a𐥀b"
+      },
+      "ids": [
+        64,
+        172,
+        238,
+        98,
+        222,
+        65
+      ],
+      "input": "a𐥀b",
+      "input_hex": "61f090a58062",
+      "interpretation": "U+10940 SIDETIC LETTER N01 was assigned as Lo in Unicode 17 and tests a supplementary-plane new letter.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "unicode17_sidetic_letter",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a𐥀b",
+        "normalized_hex": "61f090a58062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ðĲ¥Ģb",
+            "byte_level_text_hex": "c3b0c4b2c2a5c4a262",
+            "normalized_offsets_in_gap": [
+              1,
+              10
+            ],
+            "original_offsets": [
+              1,
+              6
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ð",
+        "Ĳ",
+        "¥",
+        "Ģ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "27c5bf61",
+        "ok": true,
+        "text": "'ſa"
+      },
+      "ids": [
+        6,
+        129,
+        123,
+        64
+      ],
+      "input": "'ſa",
+      "input_hex": "27c5bf61",
+      "interpretation": "Tests whether Unicode simple case folding lets long s satisfy the case-insensitive literal 's alternative.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_long_s",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "'ſa",
+        "normalized_hex": "27c5bf61",
+        "splits": [
+          {
+            "byte_level_text": "'Å¿",
+            "byte_level_text_hex": "27c385c2bf",
+            "normalized_offsets_in_gap": [
+              0,
+              5
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              5,
+              6
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "'",
+        "Å",
+        "¿",
+        "a"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "2752456d61696e646572",
+        "ok": true,
+        "text": "'REmainder"
+      },
+      "ids": [
+        90902,
+        3689,
+        1071
+      ],
+      "input": "'REmainder",
+      "input_hex": "2752456d61696e646572",
+      "interpretation": "The case-insensitive 're prefix may match without a word boundary, leaving mainder as another split.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_re_remainder",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          7
+        ],
+        [
+          7,
+          10
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "'REmainder",
+        "normalized_hex": "2752456d61696e646572",
+        "splits": [
+          {
+            "byte_level_text": "'RE",
+            "byte_level_text_hex": "275245",
+            "normalized_offsets_in_gap": [
+              0,
+              3
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "mainder",
+            "byte_level_text_hex": "6d61696e646572",
+            "normalized_offsets_in_gap": [
+              3,
+              10
+            ],
+            "original_offsets": [
+              3,
+              10
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "'RE",
+        "main",
+        "der"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "27566558",
+        "ok": true,
+        "text": "'VeX"
+      },
+      "ids": [
+        6,
+        41197,
+        55
+      ],
+      "input": "'VeX",
+      "input_hex": "27566558",
+      "interpretation": "The case-insensitive 've prefix may match before the final capital X.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_ve_remainder",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "'VeX",
+        "normalized_hex": "27566558",
+        "splits": [
+          {
+            "byte_level_text": "'Ve",
+            "byte_level_text_hex": "275665",
+            "normalized_offsets_in_gap": [
+              0,
+              3
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "X",
+            "byte_level_text_hex": "58",
+            "normalized_offsets_in_gap": [
+              3,
+              4
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "'",
+        "Ve",
+        "X"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "212773",
+        "ok": true,
+        "text": "!'s"
+      },
+      "ids": [
+        30351,
+        82
+      ],
+      "input": "!'s",
+      "input_hex": "212773",
+      "interpretation": "Earlier greedy punctuation matching can consume the apostrophe before the contraction alternative gets a chance.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_after_exclamation",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!'s",
+        "normalized_hex": "212773",
+        "splits": [
+          {
+            "byte_level_text": "!'",
+            "byte_level_text_hex": "2127",
+            "normalized_offsets_in_gap": [
+              0,
+              2
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          },
+          {
+            "byte_level_text": "s",
+            "byte_level_text_hex": "73",
+            "normalized_offsets_in_gap": [
+              2,
+              3
+            ],
+            "original_offsets": [
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!'",
+        "s"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "e280997374",
+        "ok": true,
+        "text": "’st"
+      },
+      "ids": [
+        515,
+        267
+      ],
+      "input": "’st",
+      "input_hex": "e280997374",
+      "interpretation": "U+2019 is punctuation, not the ASCII contraction delimiter.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_curly_apostrophe",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "’st",
+        "normalized_hex": "e280997374",
+        "splits": [
+          {
+            "byte_level_text": "âĢĻst",
+            "byte_level_text_hex": "c3a2c4a2c4bb7374",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "âĢĻ",
+        "st"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "cabc7374",
+        "ok": true,
+        "text": "ʼst"
+      },
+      "ids": [
+        134,
+        120,
+        267
+      ],
+      "input": "ʼst",
+      "input_hex": "cabc7374",
+      "interpretation": "U+02BC is a modifier letter, not the ASCII contraction delimiter or whitespace.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_modifier_apostrophe",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ʼst",
+        "normalized_hex": "cabc7374",
+        "splits": [
+          {
+            "byte_level_text": "Ê¼st",
+            "byte_level_text_hex": "c38ac2bc7374",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ê",
+        "¼",
+        "st"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "2773",
+        "ok": true,
+        "text": "'s"
+      },
+      "ids": [
+        579
+      ],
+      "input": "'s",
+      "input_hex": "2773",
+      "interpretation": "ASCII contraction control for the case-folding probes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "contraction_ascii_control",
+      "offsets": [
+        [
+          0,
+          2
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "'s",
+        "normalized_hex": "2773",
+        "splits": [
+          {
+            "byte_level_text": "'s",
+            "byte_level_text_hex": "2773",
+            "normalized_offsets_in_gap": [
+              0,
+              2
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "'s"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "6109c2a062",
+        "ok": true,
+        "text": "a\t b"
+      },
+      "ids": [
+        64,
+        197,
+        3966,
+        65
+      ],
+      "input": "a\t b",
+      "input_hex": "6109c2a062",
+      "interpretation": "Mixed tab and NBSP before b exposes optional-prefix and whitespace-run decisions.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_tab_nbsp",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a\t b",
+        "normalized_hex": "6109c2a062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ĉ",
+            "byte_level_text_hex": "c489",
+            "normalized_offsets_in_gap": [
+              1,
+              3
+            ],
+            "original_offsets": [
+              1,
+              2
+            ]
+          },
+          {
+            "byte_level_text": "Âłb",
+            "byte_level_text_hex": "c382c58262",
+            "normalized_offsets_in_gap": [
+              3,
+              8
+            ],
+            "original_offsets": [
+              2,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ĉ",
+        "Âł",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61202031",
+        "ok": true,
+        "text": "a  1"
+      },
+      "ids": [
+        64,
+        220,
+        220,
+        16
+      ],
+      "input": "a  1",
+      "input_hex": "61202031",
+      "interpretation": "A digit has no optional-space prefix alternative; trailing-whitespace lookahead cannot consume the whole run.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_two_spaces_digit",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a  1",
+        "normalized_hex": "61202031",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              1,
+              3
+            ],
+            "original_offsets": [
+              1,
+              2
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              3,
+              5
+            ],
+            "original_offsets": [
+              2,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "1",
+            "byte_level_text_hex": "31",
+            "normalized_offsets_in_gap": [
+              5,
+              6
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Ġ",
+        "Ġ",
+        "1"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "61200d090a202062",
+        "ok": true,
+        "text": "a \r\t\n  b"
+      },
+      "ids": [
+        64,
+        220,
+        201,
+        1517,
+        220,
+        292
+      ],
+      "input": "a \r\t\n  b",
+      "input_hex": "61200d090a202062",
+      "interpretation": "The newline alternative may consume through the last eligible newline while leaving following whitespace.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_mixed_newline",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          6,
+          8
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a \r\t\n  b",
+        "normalized_hex": "61200d090a202062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ĠčĉĊ",
+            "byte_level_text_hex": "c4a0c48dc489c48a",
+            "normalized_offsets_in_gap": [
+              1,
+              9
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              9,
+              11
+            ],
+            "original_offsets": [
+              5,
+              6
+            ]
+          },
+          {
+            "byte_level_text": "Ġb",
+            "byte_level_text_hex": "c4a062",
+            "normalized_offsets_in_gap": [
+              11,
+              14
+            ],
+            "original_offsets": [
+              6,
+              8
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "Ġ",
+        "č",
+        "ĉĊ",
+        "Ġ",
+        "Ġb"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "610d0a0d0a202020",
+        "ok": true,
+        "text": "a\r\n\r\n   "
+      },
+      "ids": [
+        64,
+        845,
+        262
+      ],
+      "input": "a\r\n\r\n   ",
+      "input_hex": "610d0a0d0a202020",
+      "interpretation": "Two CRLF pairs and trailing spaces exercise newline greediness and final-whitespace lookahead.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_crlf_crlf_trailing",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          8
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a\r\n\r\n   ",
+        "normalized_hex": "610d0a0d0a202020",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "čĊčĊ",
+            "byte_level_text_hex": "c48dc48ac48dc48a",
+            "normalized_offsets_in_gap": [
+              1,
+              9
+            ],
+            "original_offsets": [
+              1,
+              5
+            ]
+          },
+          {
+            "byte_level_text": "ĠĠĠ",
+            "byte_level_text_hex": "c4a0c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              9,
+              15
+            ],
+            "original_offsets": [
+              5,
+              8
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "čĊčĊ",
+        "ĠĠĠ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "200a20",
+        "ok": true,
+        "text": " \n "
+      },
+      "ids": [
+        695,
+        220
+      ],
+      "input": " \n ",
+      "input_hex": "200a20",
+      "interpretation": "Leading and trailing single spaces surround one newline.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_space_newline_space",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": " \n ",
+        "normalized_hex": "200a20",
+        "splits": [
+          {
+            "byte_level_text": "ĠĊ",
+            "byte_level_text_hex": "c4a0c48a",
+            "normalized_offsets_in_gap": [
+              0,
+              4
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              4,
+              6
+            ],
+            "original_offsets": [
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ĠĊ",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "612020c2a062",
+        "ok": true,
+        "text": "a   b"
+      },
+      "ids": [
+        64,
+        256,
+        3966,
+        65
+      ],
+      "input": "a   b",
+      "input_hex": "612020c2a062",
+      "interpretation": "The run-minus-last decision must leave one whole NBSP scalar, not one UTF-8 byte.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_run_minus_last_scalar",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a   b",
+        "normalized_hex": "612020c2a062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ĠĠ",
+            "byte_level_text_hex": "c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              1,
+              5
+            ],
+            "original_offsets": [
+              1,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "Âłb",
+            "byte_level_text_hex": "c382c58262",
+            "normalized_offsets_in_gap": [
+              5,
+              10
+            ],
+            "original_offsets": [
+              3,
+              6
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ĠĠ",
+        "Âł",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "612020c28562",
+        "ok": true,
+        "text": "a  b"
+      },
+      "ids": [
+        64,
+        256,
+        126,
+        227,
+        65
+      ],
+      "input": "a  b",
+      "input_hex": "612020c28562",
+      "interpretation": "A two-byte NEXT LINE scalar is another scalar-boundary test for run-minus-last behavior.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_run_minus_last_nel",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a  b",
+        "normalized_hex": "612020c28562",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ĠĠ",
+            "byte_level_text_hex": "c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              1,
+              5
+            ],
+            "original_offsets": [
+              1,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "Âħb",
+            "byte_level_text_hex": "c382c4a762",
+            "normalized_offsets_in_gap": [
+              5,
+              10
+            ],
+            "original_offsets": [
+              3,
+              6
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ĠĠ",
+        "Â",
+        "ħ",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "6120202062",
+        "ok": true,
+        "text": "a   b"
+      },
+      "ids": [
+        64,
+        256,
+        292
+      ],
+      "input": "a   b",
+      "input_hex": "6120202062",
+      "interpretation": "ASCII reference for multi-space splitting before an ordinary letter.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_ascii_reference",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "a   b",
+        "normalized_hex": "6120202062",
+        "splits": [
+          {
+            "byte_level_text": "a",
+            "byte_level_text_hex": "61",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "ĠĠ",
+            "byte_level_text_hex": "c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              1,
+              5
+            ],
+            "original_offsets": [
+              1,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "Ġb",
+            "byte_level_text_hex": "c4a062",
+            "normalized_offsets_in_gap": [
+              5,
+              8
+            ],
+            "original_offsets": [
+              3,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "a",
+        "ĠĠ",
+        "Ġb"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [],
+      "input": "",
+      "input_hex": "",
+      "interpretation": "Empty scanner input produces no splits and no ids.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "whitespace_empty",
+      "offsets": [],
+      "pre_tokenization": {
+        "normalized": "",
+        "normalized_hex": "",
+        "splits": []
+      },
+      "token_strings": []
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "c2a020",
+        "ok": true,
+        "text": "  "
+      },
+      "ids": [
+        3966,
+        220
+      ],
+      "input": "  ",
+      "input_hex": "c2a020",
+      "interpretation": "NBSP followed by ASCII space distinguishes a single trailing-whitespace split from two non-whitespace/space splits.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_nbsp_trailing",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "  ",
+        "normalized_hex": "c2a020",
+        "splits": [
+          {
+            "byte_level_text": "ÂłĠ",
+            "byte_level_text_hex": "c382c582c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Âł",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "c28520",
+        "ok": true,
+        "text": " "
+      },
+      "ids": [
+        126,
+        227,
+        220
+      ],
+      "input": " ",
+      "input_hex": "c28520",
+      "interpretation": "NEXT LINE followed by space directly tests membership in the regex whitespace class.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_next_line_trailing",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": " ",
+        "normalized_hex": "c28520",
+        "splits": [
+          {
+            "byte_level_text": "ÂħĠ",
+            "byte_level_text_hex": "c382c4a7c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Â",
+        "ħ",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "e280a820",
+        "ok": true,
+        "text": "  "
+      },
+      "ids": [
+        373,
+        101,
+        220
+      ],
+      "input": "  ",
+      "input_hex": "e280a820",
+      "interpretation": "LINE SEPARATOR followed by space directly tests whitespace-class membership without relying on ids.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_line_separator_trailing",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "  ",
+        "normalized_hex": "e280a820",
+        "splits": [
+          {
+            "byte_level_text": "âĢ¨Ġ",
+            "byte_level_text_hex": "c3a2c4a2c2a8c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "âĢ",
+        "¨",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "e280a920",
+        "ok": true,
+        "text": "  "
+      },
+      "ids": [
+        373,
+        102,
+        220
+      ],
+      "input": "  ",
+      "input_hex": "e280a920",
+      "interpretation": "PARAGRAPH SEPARATOR followed by space directly tests whitespace-class membership.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_paragraph_separator_trailing",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "  ",
+        "normalized_hex": "e280a920",
+        "splits": [
+          {
+            "byte_level_text": "âĢ©Ġ",
+            "byte_level_text_hex": "c3a2c4a2c2a9c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "âĢ",
+        "©",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "e2808b20",
+        "ok": true,
+        "text": "​ "
+      },
+      "ids": [
+        15231,
+        220
+      ],
+      "input": "​ ",
+      "input_hex": "e2808b20",
+      "interpretation": "ZERO WIDTH SPACE followed by space must split separately if it is not regex whitespace.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_zero_width_space_trailing",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "​ ",
+        "normalized_hex": "e2808b20",
+        "splits": [
+          {
+            "byte_level_text": "âĢĭ",
+            "byte_level_text_hex": "c3a2c4a2c4ad",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              6,
+              8
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "âĢĭ",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "efbbbf20",
+        "ok": true,
+        "text": "﻿ "
+      },
+      "ids": [
+        3121,
+        220
+      ],
+      "input": "﻿ ",
+      "input_hex": "efbbbf20",
+      "interpretation": "BOM/ZWNBSP followed by space must split separately if it is not regex whitespace.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_bom_trailing",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "﻿ ",
+        "normalized_hex": "efbbbf20",
+        "splits": [
+          {
+            "byte_level_text": "ï»¿",
+            "byte_level_text_hex": "c3afc2bbc2bf",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              6,
+              8
+            ],
+            "original_offsets": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ï»¿",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "scanner",
+      "decode": {
+        "error": null,
+        "hex": "1c20",
+        "ok": true,
+        "text": "\u001c "
+      },
+      "ids": [
+        216,
+        220
+      ],
+      "input": "\u001c ",
+      "input_hex": "1c20",
+      "interpretation": "FILE SEPARATOR followed by space distinguishes Python isspace from the oracle regex class.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "membership_file_separator_trailing",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "\u001c ",
+        "normalized_hex": "1c20",
+        "splits": [
+          {
+            "byte_level_text": "Ĝ",
+            "byte_level_text_hex": "c49c",
+            "normalized_offsets_in_gap": [
+              0,
+              2
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          },
+          {
+            "byte_level_text": "Ġ",
+            "byte_level_text_hex": "c4a0",
+            "normalized_offsets_in_gap": [
+              2,
+              4
+            ],
+            "original_offsets": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ĝ",
+        "Ġ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        27528,
+        31564
+      ],
+      "input": "aaaaaaaaaaaaaaa",
+      "input_hex": "616161616161616161616161616161",
+      "interpretation": "Exact 15-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_15",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          12
+        ],
+        [
+          12,
+          15
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaa",
+        "normalized_hex": "616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              15
+            ],
+            "original_offsets": [
+              0,
+              15
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaa",
+        "aaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089
+      ],
+      "input": "aaaaaaaaaaaaaaaa",
+      "input_hex": "61616161616161616161616161616161",
+      "interpretation": "Exact 16-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_16",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaa",
+        "normalized_hex": "61616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "61616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              16
+            ],
+            "original_offsets": [
+              0,
+              16
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        64
+      ],
+      "input": "aaaaaaaaaaaaaaaaa",
+      "input_hex": "6161616161616161616161616161616161",
+      "interpretation": "Exact 17-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_17",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          17
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaa",
+        "normalized_hex": "6161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "6161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              17
+            ],
+            "original_offsets": [
+              0,
+              17
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "a"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        27528,
+        31564
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "61616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 31-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_31",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          28
+        ],
+        [
+          28,
+          31
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "61616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "61616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              31
+            ],
+            "original_offsets": [
+              0,
+              31
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaa",
+        "aaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6161616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        67089
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "6161616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 32-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_32",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "6161616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "6161616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              32
+            ],
+            "original_offsets": [
+              0,
+              32
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616161616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        67089,
+        64
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "616161616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 33-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_33",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          33
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "616161616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "616161616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              33
+            ],
+            "original_offsets": [
+              0,
+              33
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "a"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        27528,
+        31564
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 63-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_63",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          60
+        ],
+        [
+          60,
+          63
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              63
+            ],
+            "original_offsets": [
+              0,
+              63
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaa",
+        "aaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 64-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_64",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          64
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              64
+            ],
+            "original_offsets": [
+              0,
+              64
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "ids": [
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        67089,
+        64
+      ],
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "input_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "interpretation": "Exact 65-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_a_65",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          64
+        ],
+        [
+          64,
+          65
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "normalized_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "splits": [
+          {
+            "byte_level_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byte_level_text_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "normalized_offsets_in_gap": [
+              0,
+              65
+            ],
+            "original_offsets": [
+              0,
+              65
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "aaaaaaaa",
+        "a"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        16582,
+        11726
+      ],
+      "input": "!!!!!!!!!!!!!!!",
+      "input_hex": "212121212121212121212121212121",
+      "interpretation": "Exact 15-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_15",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          12
+        ],
+        [
+          12,
+          15
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!",
+        "normalized_hex": "212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              15
+            ],
+            "original_offsets": [
+              0,
+              15
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!",
+        "!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "21212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962
+      ],
+      "input": "!!!!!!!!!!!!!!!!",
+      "input_hex": "21212121212121212121212121212121",
+      "interpretation": "Exact 16-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_16",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!",
+        "normalized_hex": "21212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "21212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              16
+            ],
+            "original_offsets": [
+              0,
+              16
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "2121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        16582,
+        67437
+      ],
+      "input": "!!!!!!!!!!!!!!!!!",
+      "input_hex": "2121212121212121212121212121212121",
+      "interpretation": "Exact 17-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_17",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          12
+        ],
+        [
+          12,
+          17
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "2121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "2121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              17
+            ],
+            "original_offsets": [
+              0,
+              17
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!",
+        "!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "21212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        16582,
+        11726
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "21212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 31-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_31",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          28
+        ],
+        [
+          28,
+          31
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "21212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "21212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              31
+            ],
+            "original_offsets": [
+              0,
+              31
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!",
+        "!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "2121212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        48962
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "2121212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 32-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_32",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "2121212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "2121212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              32
+            ],
+            "original_offsets": [
+              0,
+              32
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "212121212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        16582,
+        67437
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "212121212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 33-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_33",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          28
+        ],
+        [
+          28,
+          33
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "212121212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "212121212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              33
+            ],
+            "original_offsets": [
+              0,
+              33
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!",
+        "!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        16582,
+        11726
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 63-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_63",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          60
+        ],
+        [
+          60,
+          63
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              63
+            ],
+            "original_offsets": [
+              0,
+              63
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!",
+        "!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "21212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "21212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 64-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_64",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          64
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "21212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "21212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              64
+            ],
+            "original_offsets": [
+              0,
+              64
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "2121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "ok": true,
+        "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      },
+      "ids": [
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        48962,
+        16582,
+        67437
+      ],
+      "input": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+      "input_hex": "2121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+      "interpretation": "Exact 65-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_!_65",
+      "offsets": [
+        [
+          0,
+          8
+        ],
+        [
+          8,
+          16
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          24,
+          32
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          40,
+          48
+        ],
+        [
+          48,
+          56
+        ],
+        [
+          56,
+          60
+        ],
+        [
+          60,
+          65
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "normalized_hex": "2121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+        "splits": [
+          {
+            "byte_level_text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "byte_level_text_hex": "2121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121",
+            "normalized_offsets_in_gap": [
+              0,
+              65
+            ],
+            "original_offsets": [
+              0,
+              65
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!!!!!",
+        "!!!!",
+        "!!!!!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616261626162616261626162616261",
+        "ok": true,
+        "text": "abababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "abababababababa",
+      "input_hex": "616261626162616261626162616261",
+      "interpretation": "Exact 15-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_15",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          15
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababa",
+        "normalized_hex": "616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "abababababababa",
+            "byte_level_text_hex": "616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              15
+            ],
+            "original_offsets": [
+              0,
+              15
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61626162616261626162616261626162",
+        "ok": true,
+        "text": "abababababababab"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365
+      ],
+      "input": "abababababababab",
+      "input_hex": "61626162616261626162616261626162",
+      "interpretation": "Exact 16-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_16",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababab",
+        "normalized_hex": "61626162616261626162616261626162",
+        "splits": [
+          {
+            "byte_level_text": "abababababababab",
+            "byte_level_text_hex": "61626162616261626162616261626162",
+            "normalized_offsets_in_gap": [
+              0,
+              16
+            ],
+            "original_offsets": [
+              0,
+              16
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6162616261626162616261626162616261",
+        "ok": true,
+        "text": "ababababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "ababababababababa",
+      "input_hex": "6162616261626162616261626162616261",
+      "interpretation": "Exact 17-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_17",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          17
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ababababababababa",
+        "normalized_hex": "6162616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "ababababababababa",
+            "byte_level_text_hex": "6162616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              17
+            ],
+            "original_offsets": [
+              0,
+              17
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61626162616261626162616261626162616261626162616261626162616261",
+        "ok": true,
+        "text": "abababababababababababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "abababababababababababababababa",
+      "input_hex": "61626162616261626162616261626162616261626162616261626162616261",
+      "interpretation": "Exact 31-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_31",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          31
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababababababababababa",
+        "normalized_hex": "61626162616261626162616261626162616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "abababababababababababababababa",
+            "byte_level_text_hex": "61626162616261626162616261626162616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              31
+            ],
+            "original_offsets": [
+              0,
+              31
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6162616261626162616261626162616261626162616261626162616261626162",
+        "ok": true,
+        "text": "abababababababababababababababab"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365
+      ],
+      "input": "abababababababababababababababab",
+      "input_hex": "6162616261626162616261626162616261626162616261626162616261626162",
+      "interpretation": "Exact 32-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_32",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          32
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababababababababababab",
+        "normalized_hex": "6162616261626162616261626162616261626162616261626162616261626162",
+        "splits": [
+          {
+            "byte_level_text": "abababababababababababababababab",
+            "byte_level_text_hex": "6162616261626162616261626162616261626162616261626162616261626162",
+            "normalized_offsets_in_gap": [
+              0,
+              32
+            ],
+            "original_offsets": [
+              0,
+              32
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616261626162616261626162616261626162616261626162616261626162616261",
+        "ok": true,
+        "text": "ababababababababababababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "ababababababababababababababababa",
+      "input_hex": "616261626162616261626162616261626162616261626162616261626162616261",
+      "interpretation": "Exact 33-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_33",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          33
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ababababababababababababababababa",
+        "normalized_hex": "616261626162616261626162616261626162616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "ababababababababababababababababa",
+            "byte_level_text_hex": "616261626162616261626162616261626162616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              33
+            ],
+            "original_offsets": [
+              0,
+              33
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+        "ok": true,
+        "text": "abababababababababababababababababababababababababababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "abababababababababababababababababababababababababababababababa",
+      "input_hex": "616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+      "interpretation": "Exact 63-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_63",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          32
+        ],
+        [
+          32,
+          34
+        ],
+        [
+          34,
+          36
+        ],
+        [
+          36,
+          38
+        ],
+        [
+          38,
+          40
+        ],
+        [
+          40,
+          42
+        ],
+        [
+          42,
+          44
+        ],
+        [
+          44,
+          46
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          48,
+          50
+        ],
+        [
+          50,
+          52
+        ],
+        [
+          52,
+          54
+        ],
+        [
+          54,
+          56
+        ],
+        [
+          56,
+          58
+        ],
+        [
+          58,
+          60
+        ],
+        [
+          60,
+          63
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababababababababababababababababababababababababababa",
+        "normalized_hex": "616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "abababababababababababababababababababababababababababababababa",
+            "byte_level_text_hex": "616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              63
+            ],
+            "original_offsets": [
+              0,
+              63
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "61626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162",
+        "ok": true,
+        "text": "abababababababababababababababababababababababababababababababab"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365
+      ],
+      "input": "abababababababababababababababababababababababababababababababab",
+      "input_hex": "61626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162",
+      "interpretation": "Exact 64-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_64",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          32
+        ],
+        [
+          32,
+          34
+        ],
+        [
+          34,
+          36
+        ],
+        [
+          36,
+          38
+        ],
+        [
+          38,
+          40
+        ],
+        [
+          40,
+          42
+        ],
+        [
+          42,
+          44
+        ],
+        [
+          44,
+          46
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          48,
+          50
+        ],
+        [
+          50,
+          52
+        ],
+        [
+          52,
+          54
+        ],
+        [
+          54,
+          56
+        ],
+        [
+          56,
+          58
+        ],
+        [
+          58,
+          60
+        ],
+        [
+          60,
+          62
+        ],
+        [
+          62,
+          64
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "abababababababababababababababababababababababababababababababab",
+        "normalized_hex": "61626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162",
+        "splits": [
+          {
+            "byte_level_text": "abababababababababababababababababababababababababababababababab",
+            "byte_level_text_hex": "61626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162",
+            "normalized_offsets_in_gap": [
+              0,
+              64
+            ],
+            "original_offsets": [
+              0,
+              64
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "6162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+        "ok": true,
+        "text": "ababababababababababababababababababababababababababababababababa"
+      },
+      "ids": [
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        365,
+        11663
+      ],
+      "input": "ababababababababababababababababababababababababababababababababa",
+      "input_hex": "6162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+      "interpretation": "Exact 65-byte repetitive input tests minimum-rank selection, overlap, and leftmost tie behavior around power-of-two sizes.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "repeat_ab_65",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          32
+        ],
+        [
+          32,
+          34
+        ],
+        [
+          34,
+          36
+        ],
+        [
+          36,
+          38
+        ],
+        [
+          38,
+          40
+        ],
+        [
+          40,
+          42
+        ],
+        [
+          42,
+          44
+        ],
+        [
+          44,
+          46
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          48,
+          50
+        ],
+        [
+          50,
+          52
+        ],
+        [
+          52,
+          54
+        ],
+        [
+          54,
+          56
+        ],
+        [
+          56,
+          58
+        ],
+        [
+          58,
+          60
+        ],
+        [
+          60,
+          62
+        ],
+        [
+          62,
+          65
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ababababababababababababababababababababababababababababababababa",
+        "normalized_hex": "6162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+        "splits": [
+          {
+            "byte_level_text": "ababababababababababababababababababababababababababababababababa",
+            "byte_level_text_hex": "6162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261",
+            "normalized_offsets_in_gap": [
+              0,
+              65
+            ],
+            "original_offsets": [
+              0,
+              65
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "ab",
+        "aba"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "2020",
+        "ok": true,
+        "text": "  "
+      },
+      "ids": [
+        256
+      ],
+      "input": "  ",
+      "input_hex": "2020",
+      "interpretation": "The model's rank-zero merge is Ġ + Ġ; two ASCII spaces become its merged token.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "bpe_rank_zero_two_spaces",
+      "offsets": [
+        [
+          0,
+          2
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "  ",
+        "normalized_hex": "2020",
+        "splits": [
+          {
+            "byte_level_text": "ĠĠ",
+            "byte_level_text_hex": "c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              4
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ĠĠ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "20202020",
+        "ok": true,
+        "text": "    "
+      },
+      "ids": [
+        257
+      ],
+      "input": "    ",
+      "input_hex": "20202020",
+      "interpretation": "Four spaces exercise the next overlapping repeated-space merge.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "bpe_rank_one_four_spaces",
+      "offsets": [
+        [
+          0,
+          4
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "    ",
+        "normalized_hex": "20202020",
+        "splits": [
+          {
+            "byte_level_text": "ĠĠĠĠ",
+            "byte_level_text_hex": "c4a0c4a0c4a0c4a0",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ĠĠĠĠ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "21",
+        "ok": true,
+        "text": "!"
+      },
+      "ids": [
+        0
+      ],
+      "input": "!",
+      "input_hex": "21",
+      "interpretation": "Vocabulary id zero is a valid emitted id and must not be treated as an empty sentinel.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "id_zero_exclamation",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "!",
+        "normalized_hex": "21",
+        "splits": [
+          {
+            "byte_level_text": "!",
+            "byte_level_text_hex": "21",
+            "normalized_offsets_in_gap": [
+              0,
+              1
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "!"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "00",
+        "ok": true,
+        "text": "\u0000"
+      },
+      "ids": [
+        188
+      ],
+      "input": "\u0000",
+      "input_hex": "00",
+      "interpretation": "Raw byte zero is valid UTF-8 input and has a byte-symbol id unrelated to numeric id zero.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "raw_nul",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "\u0000",
+        "normalized_hex": "00",
+        "splits": [
+          {
+            "byte_level_text": "Ā",
+            "byte_level_text_hex": "c480",
+            "normalized_offsets_in_gap": [
+              0,
+              2
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ā"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "0000",
+        "ok": true,
+        "text": "\u0000\u0000"
+      },
+      "ids": [
+        188,
+        188
+      ],
+      "input": "\u0000\u0000",
+      "input_hex": "0000",
+      "interpretation": "Adjacent raw NUL bytes test zero-byte handling through BPE.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "raw_nul_pair",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "\u0000\u0000",
+        "normalized_hex": "0000",
+        "splits": [
+          {
+            "byte_level_text": "ĀĀ",
+            "byte_level_text_hex": "c480c480",
+            "normalized_offsets_in_gap": [
+              0,
+              4
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ā",
+        "Ā"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "bpe_selection",
+      "decode": {
+        "error": null,
+        "hex": "002100",
+        "ok": true,
+        "text": "\u0000!\u0000"
+      },
+      "ids": [
+        188,
+        0,
+        188
+      ],
+      "input": "\u0000!\u0000",
+      "input_hex": "002100",
+      "interpretation": "NUL and id-zero exclamation coexist without sentinel collisions.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "raw_nul_around_id_zero",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "\u0000!\u0000",
+        "normalized_hex": "002100",
+        "splits": [
+          {
+            "byte_level_text": "Ā!Ā",
+            "byte_level_text_hex": "c48021c480",
+            "normalized_offsets_in_gap": [
+              0,
+              5
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ā",
+        "!",
+        "Ā"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "eab080",
+        "ok": true,
+        "text": "가"
+      },
+      "ids": [
+        19360
+      ],
+      "input": "가",
+      "input_hex": "e18480e185a1",
+      "interpretation": "Neither Jamo has a decomposition and both have CCC zero, but NFC must compose them to U+AC00.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_hangul_lv",
+      "offsets": [
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "가",
+        "normalized_hex": "eab080",
+        "splits": [
+          {
+            "byte_level_text": "ê°Ģ",
+            "byte_level_text_hex": "c3aac2b0c4a2",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ê°Ģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "eab081",
+        "ok": true,
+        "text": "각"
+      },
+      "ids": [
+        149252
+      ],
+      "input": "각",
+      "input_hex": "e18480e185a1e186a8",
+      "interpretation": "Algorithmic Hangul L+V+T composition must produce U+AC01.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_hangul_lvt",
+      "offsets": [
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "각",
+        "normalized_hex": "eab081",
+        "splits": [
+          {
+            "byte_level_text": "ê°ģ",
+            "byte_level_text_hex": "c3aac2b0c4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ê°ģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "e0a78b",
+        "ok": true,
+        "text": "ো"
+      },
+      "ids": [
+        148885
+      ],
+      "input": "ো",
+      "input_hex": "e0a787e0a6be",
+      "interpretation": "Bengali U+09C7 U+09BE is a class-zero composition to U+09CB.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_bengali_class_zero",
+      "offsets": [
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "ো",
+        "normalized_hex": "e0a78b",
+        "splits": [
+          {
+            "byte_level_text": "à§ĭ",
+            "byte_level_text_hex": "c3a0c2a7c4ad",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "à§ĭ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "c7ba",
+        "ok": true,
+        "text": "Ǻ"
+      },
+      "ids": [
+        131,
+        118
+      ],
+      "input": "Ǻ",
+      "input_hex": "41cc8acc81",
+      "interpretation": "A + ring + acute must compose all the way to U+01FA; the first success must not block the next.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_successive_composition",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "Ǻ",
+        "normalized_hex": "c7ba",
+        "splits": [
+          {
+            "byte_level_text": "Çº",
+            "byte_level_text_hex": "c387c2ba",
+            "normalized_offsets_in_gap": [
+              0,
+              4
+            ],
+            "original_offsets": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ç",
+        "º"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "41cc85cc81",
+        "ok": true,
+        "text": "A̅́"
+      },
+      "ids": [
+        32,
+        136,
+        227,
+        52033
+      ],
+      "input": "A̅́",
+      "input_hex": "41cc85cc81",
+      "interpretation": "Equal-CCC marks preserve order and the overlay blocks A+acute composition.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_equal_ccc_blocking",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "A̅́",
+        "normalized_hex": "41cc85cc81",
+        "splits": [
+          {
+            "byte_level_text": "AÌħÌģ",
+            "byte_level_text_hex": "41c38cc4a7c38cc4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              9
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "A",
+        "Ì",
+        "ħ",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "e0a495e0a4bc",
+        "ok": true,
+        "text": "क़"
+      },
+      "ids": [
+        62516,
+        150502
+      ],
+      "input": "क़",
+      "input_hex": "e0a598",
+      "interpretation": "U+0958 is a full composition exclusion and normalizes to U+0915 U+093C.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_full_composition_exclusion",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "क़",
+        "normalized_hex": "e0a495e0a4bc",
+        "splits": [
+          {
+            "byte_level_text": "à¤ķà¤¼",
+            "byte_level_text_hex": "c3a0c2a4c4b7c3a0c2a4c2bc",
+            "normalized_offsets_in_gap": [
+              0,
+              12
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "à¤ķ",
+        "à¤¼"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "cc88cc81",
+        "ok": true,
+        "text": "̈́"
+      },
+      "ids": [
+        136,
+        230,
+        52033
+      ],
+      "input": "̈́",
+      "input_hex": "cd84",
+      "interpretation": "U+0344 expands from two UTF-8 bytes to U+0308 U+0301 (four bytes).",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_exclusion_output_expansion",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "̈́",
+        "normalized_hex": "cc88cc81",
+        "splits": [
+          {
+            "byte_level_text": "ÌĪÌģ",
+            "byte_level_text_hex": "c38cc4aac38cc4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              8
+            ],
+            "original_offsets": [
+              0,
+              2
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ì",
+        "Ī",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "cca3cc8178",
+        "ok": true,
+        "text": "̣́x"
+      },
+      "ids": [
+        136,
+        96,
+        52033,
+        87
+      ],
+      "input": "̣́x",
+      "input_hex": "cc81cca378",
+      "interpretation": "Initial nonstarters are canonically ordered to U+0323 U+0301 before x.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_initial_nonstarter_order",
+      "offsets": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "̣́x",
+        "normalized_hex": "cca3cc8178",
+        "splits": [
+          {
+            "byte_level_text": "Ì£Ìģx",
+            "byte_level_text_hex": "c38cc2a3c38cc4a378",
+            "normalized_offsets_in_gap": [
+              0,
+              9
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ì",
+        "£",
+        "Ìģ",
+        "x"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "65cd8fcc81",
+        "ok": true,
+        "text": "e͏́"
+      },
+      "ids": [
+        68,
+        137,
+        237,
+        52033
+      ],
+      "input": "e͏́",
+      "input_hex": "65cd8fcc81",
+      "interpretation": "CGJ has CCC zero and blocks e+acute composition without being removed.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_cgj_blocking",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "e͏́",
+        "normalized_hex": "65cd8fcc81",
+        "splits": [
+          {
+            "byte_level_text": "eÍıÌģ",
+            "byte_level_text_hex": "65c38dc4b1c38cc4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              9
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "e",
+        "Í",
+        "ı",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "eab081",
+        "ok": true,
+        "text": "각"
+      },
+      "ids": [
+        149252
+      ],
+      "input": "각",
+      "input_hex": "eab080e186a8",
+      "interpretation": "Algorithmic Hangul LV+T composition produces U+AC01.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_hangul_lv_plus_t",
+      "offsets": [
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "각",
+        "normalized_hex": "eab081",
+        "splits": [
+          {
+            "byte_level_text": "ê°ģ",
+            "byte_level_text_hex": "c3aac2b0c4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              6
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "ê°ģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "c385",
+        "ok": true,
+        "text": "Å"
+      },
+      "ids": [
+        169111
+      ],
+      "input": "Å",
+      "input_hex": "e284ab",
+      "interpretation": "ANGSTROM SIGN recursively canonically decomposes and recomposes to U+00C5.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_recursive_angstrom",
+      "offsets": [
+        [
+          0,
+          3
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "Å",
+        "normalized_hex": "c385",
+        "splits": [
+          {
+            "byte_level_text": "Ãħ",
+            "byte_level_text_hex": "c383c4a7",
+            "normalized_offsets_in_gap": [
+              0,
+              4
+            ],
+            "original_offsets": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ãħ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "78cc85cc81",
+        "ok": true,
+        "text": "x̅́"
+      },
+      "ids": [
+        87,
+        136,
+        227,
+        52033
+      ],
+      "input": "x̅́",
+      "input_hex": "78cc85cc81",
+      "interpretation": "Equal combining classes must retain source order stably.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_equal_ccc_stability",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "x̅́",
+        "normalized_hex": "78cc85cc81",
+        "splits": [
+          {
+            "byte_level_text": "xÌħÌģ",
+            "byte_level_text_hex": "78c38cc4a7c38cc4a3",
+            "normalized_offsets_in_gap": [
+              0,
+              9
+            ],
+            "original_offsets": [
+              0,
+              5
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "x",
+        "Ì",
+        "ħ",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization",
+      "decode": {
+        "error": null,
+        "hex": "c3a8cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95",
+        "ok": true,
+        "text": "è̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕"
+      },
+      "ids": [
+        4311,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        93213,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243,
+        136,
+        243
+      ],
+      "input": "è̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕",
+      "input_hex": "65cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80",
+      "interpretation": "Thirty-two U+0315/U+0300 pairs exercise stable canonical ordering beyond 30 marks; no CGJ may be inserted.",
+      "kind": "encode_and_pre_tokenize",
+      "name": "nfc_64_marks_no_cap_no_cgj",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          9,
+          11
+        ],
+        [
+          11,
+          13
+        ],
+        [
+          13,
+          15
+        ],
+        [
+          15,
+          17
+        ],
+        [
+          17,
+          19
+        ],
+        [
+          19,
+          21
+        ],
+        [
+          21,
+          23
+        ],
+        [
+          23,
+          25
+        ],
+        [
+          25,
+          27
+        ],
+        [
+          27,
+          29
+        ],
+        [
+          29,
+          31
+        ],
+        [
+          31,
+          33
+        ],
+        [
+          33,
+          35
+        ],
+        [
+          35,
+          37
+        ],
+        [
+          37,
+          39
+        ],
+        [
+          39,
+          41
+        ],
+        [
+          41,
+          43
+        ],
+        [
+          43,
+          45
+        ],
+        [
+          45,
+          47
+        ],
+        [
+          47,
+          49
+        ],
+        [
+          49,
+          51
+        ],
+        [
+          51,
+          53
+        ],
+        [
+          53,
+          55
+        ],
+        [
+          55,
+          57
+        ],
+        [
+          57,
+          59
+        ],
+        [
+          59,
+          61
+        ],
+        [
+          61,
+          63
+        ],
+        [
+          63,
+          65
+        ],
+        [
+          65,
+          67
+        ],
+        [
+          65,
+          67
+        ],
+        [
+          67,
+          69
+        ],
+        [
+          67,
+          69
+        ],
+        [
+          69,
+          71
+        ],
+        [
+          69,
+          71
+        ],
+        [
+          71,
+          73
+        ],
+        [
+          71,
+          73
+        ],
+        [
+          73,
+          75
+        ],
+        [
+          73,
+          75
+        ],
+        [
+          75,
+          77
+        ],
+        [
+          75,
+          77
+        ],
+        [
+          77,
+          79
+        ],
+        [
+          77,
+          79
+        ],
+        [
+          79,
+          81
+        ],
+        [
+          79,
+          81
+        ],
+        [
+          81,
+          83
+        ],
+        [
+          81,
+          83
+        ],
+        [
+          83,
+          85
+        ],
+        [
+          83,
+          85
+        ],
+        [
+          85,
+          87
+        ],
+        [
+          85,
+          87
+        ],
+        [
+          87,
+          89
+        ],
+        [
+          87,
+          89
+        ],
+        [
+          89,
+          91
+        ],
+        [
+          89,
+          91
+        ],
+        [
+          91,
+          93
+        ],
+        [
+          91,
+          93
+        ],
+        [
+          93,
+          95
+        ],
+        [
+          93,
+          95
+        ],
+        [
+          95,
+          97
+        ],
+        [
+          95,
+          97
+        ],
+        [
+          97,
+          99
+        ],
+        [
+          97,
+          99
+        ],
+        [
+          99,
+          101
+        ],
+        [
+          99,
+          101
+        ],
+        [
+          101,
+          103
+        ],
+        [
+          101,
+          103
+        ],
+        [
+          103,
+          105
+        ],
+        [
+          103,
+          105
+        ],
+        [
+          105,
+          107
+        ],
+        [
+          105,
+          107
+        ],
+        [
+          107,
+          109
+        ],
+        [
+          107,
+          109
+        ],
+        [
+          109,
+          111
+        ],
+        [
+          109,
+          111
+        ],
+        [
+          111,
+          113
+        ],
+        [
+          111,
+          113
+        ],
+        [
+          113,
+          115
+        ],
+        [
+          113,
+          115
+        ],
+        [
+          115,
+          117
+        ],
+        [
+          115,
+          117
+        ],
+        [
+          117,
+          119
+        ],
+        [
+          117,
+          119
+        ],
+        [
+          119,
+          121
+        ],
+        [
+          119,
+          121
+        ],
+        [
+          121,
+          123
+        ],
+        [
+          121,
+          123
+        ],
+        [
+          123,
+          125
+        ],
+        [
+          123,
+          125
+        ],
+        [
+          125,
+          127
+        ],
+        [
+          125,
+          127
+        ],
+        [
+          127,
+          129
+        ],
+        [
+          127,
+          129
+        ]
+      ],
+      "pre_tokenization": {
+        "normalized": "è̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̀̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕̕",
+        "normalized_hex": "c3a8cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95",
+        "splits": [
+          {
+            "byte_level_text": "Ã¨ÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌĢÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķÌķ",
+            "byte_level_text_hex": "c383c2a8c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4a2c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7c38cc4b7",
+            "normalized_offsets_in_gap": [
+              0,
+              256
+            ],
+            "original_offsets": [
+              0,
+              129
+            ]
+          }
+        ]
+      },
+      "token_strings": [
+        "Ã¨",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "ÌĢ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ",
+        "Ì",
+        "ķ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "653c7c696d5f656e647c3ecc81",
+        "ok": true,
+        "text": "e<|im_end|>́"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        68,
+        248046,
+        52033
+      ],
+      "input": "e<|im_end|>́",
+      "input_hex": "653c7c696d5f656e647c3ecc81",
+      "interpretation": "The final acute must not compose with e across the added token.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_acute_after_added",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          11
+        ],
+        [
+          11,
+          13
+        ]
+      ],
+      "segments": [
+        {
+          "input": "e",
+          "input_hex": "65",
+          "kind": "ordinary_gap",
+          "normalized": "e",
+          "normalized_hex": "65",
+          "original_offsets": [
+            0,
+            1
+          ],
+          "splits": [
+            {
+              "byte_level_text": "e",
+              "byte_level_text_hex": "65",
+              "normalized_offsets_in_gap": [
+                0,
+                1
+              ],
+              "original_offsets": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            1,
+            11
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "input": "́",
+          "input_hex": "cc81",
+          "kind": "ordinary_gap",
+          "normalized": "́",
+          "normalized_hex": "cc81",
+          "original_offsets": [
+            11,
+            13
+          ],
+          "splits": [
+            {
+              "byte_level_text": "Ìģ",
+              "byte_level_text_hex": "c38cc4a3",
+              "normalized_offsets_in_gap": [
+                0,
+                4
+              ],
+              "original_offsets": [
+                11,
+                13
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "e",
+        "<|im_end|>",
+        "Ìģ"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "c3a93c7c696d5f656e647c3e",
+        "ok": true,
+        "text": "é<|im_end|>"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        933,
+        248046
+      ],
+      "input": "é<|im_end|>",
+      "input_hex": "65cc813c7c696d5f656e647c3e",
+      "interpretation": "The ordinary left gap composes to e-acute before the added token.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_compose_before_added",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          13
+        ]
+      ],
+      "segments": [
+        {
+          "input": "é",
+          "input_hex": "65cc81",
+          "kind": "ordinary_gap",
+          "normalized": "é",
+          "normalized_hex": "c3a9",
+          "original_offsets": [
+            0,
+            3
+          ],
+          "splits": [
+            {
+              "byte_level_text": "Ã©",
+              "byte_level_text_hex": "c383c2a9",
+              "normalized_offsets_in_gap": [
+                0,
+                4
+              ],
+              "original_offsets": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            3,
+            13
+          ],
+          "text": "<|im_end|>"
+        }
+      ],
+      "token_strings": [
+        "Ã©",
+        "<|im_end|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f656e647c3ecca3cc8178",
+        "ok": true,
+        "text": "<|im_end|>̣́x"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        248046,
+        136,
+        96,
+        52033,
+        87
+      ],
+      "input": "<|im_end|>̣́x",
+      "input_hex": "3c7c696d5f656e647c3ecc81cca378",
+      "interpretation": "A fresh right gap orders its initial nonstarters without involving the added token.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_reorder_initial_marks",
+      "offsets": [
+        [
+          0,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          15
+        ]
+      ],
+      "segments": [
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            0,
+            10
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "input": "̣́x",
+          "input_hex": "cc81cca378",
+          "kind": "ordinary_gap",
+          "normalized": "̣́x",
+          "normalized_hex": "cca3cc8178",
+          "original_offsets": [
+            10,
+            15
+          ],
+          "splits": [
+            {
+              "byte_level_text": "Ì£Ìģx",
+              "byte_level_text_hex": "c38cc2a3c38cc4a378",
+              "normalized_offsets_in_gap": [
+                0,
+                9
+              ],
+              "original_offsets": [
+                10,
+                15
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "<|im_end|>",
+        "Ì",
+        "£",
+        "Ìģ",
+        "x"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "e184803c7c696d5f656e647c3ee185a1",
+        "ok": true,
+        "text": "ᄀ<|im_end|>ᅡ"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        157,
+        226,
+        222,
+        248046,
+        157,
+        227,
+        94
+      ],
+      "input": "ᄀ<|im_end|>ᅡ",
+      "input_hex": "e184803c7c696d5f656e647c3ee185a1",
+      "interpretation": "L and V Jamo on opposite sides of an added token must not compose.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_hangul_no_cross",
+      "offsets": [
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          13
+        ],
+        [
+          13,
+          16
+        ],
+        [
+          13,
+          16
+        ],
+        [
+          13,
+          16
+        ]
+      ],
+      "segments": [
+        {
+          "input": "ᄀ",
+          "input_hex": "e18480",
+          "kind": "ordinary_gap",
+          "normalized": "ᄀ",
+          "normalized_hex": "e18480",
+          "original_offsets": [
+            0,
+            3
+          ],
+          "splits": [
+            {
+              "byte_level_text": "áĦĢ",
+              "byte_level_text_hex": "c3a1c4a6c4a2",
+              "normalized_offsets_in_gap": [
+                0,
+                6
+              ],
+              "original_offsets": [
+                0,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            3,
+            13
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "input": "ᅡ",
+          "input_hex": "e185a1",
+          "kind": "ordinary_gap",
+          "normalized": "ᅡ",
+          "normalized_hex": "e185a1",
+          "original_offsets": [
+            13,
+            16
+          ],
+          "splits": [
+            {
+              "byte_level_text": "áħ¡",
+              "byte_level_text_hex": "c3a1c4a7c2a1",
+              "normalized_offsets_in_gap": [
+                0,
+                6
+              ],
+              "original_offsets": [
+                13,
+                16
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "á",
+        "Ħ",
+        "Ģ",
+        "<|im_end|>",
+        "á",
+        "ħ",
+        "¡"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f656e647c3eccb8",
+        "ok": true,
+        "text": "<|im_end|≯"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        248046,
+        136,
+        116
+      ],
+      "input": "<|im_end|≯",
+      "input_hex": "3c7c696d5f656e647c3eccb8",
+      "interpretation": "The literal final > of the added token must not compose with the following overlay.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_overlay_after_added",
+      "offsets": [
+        [
+          0,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          10,
+          12
+        ]
+      ],
+      "segments": [
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            0,
+            10
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "input": "̸",
+          "input_hex": "ccb8",
+          "kind": "ordinary_gap",
+          "normalized": "̸",
+          "normalized_hex": "ccb8",
+          "original_offsets": [
+            10,
+            12
+          ],
+          "splits": [
+            {
+              "byte_level_text": "Ì¸",
+              "byte_level_text_hex": "c38cc2b8",
+              "normalized_offsets_in_gap": [
+                0,
+                4
+              ],
+              "original_offsets": [
+                10,
+                12
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "<|im_end|>",
+        "Ì",
+        "¸"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "3c7c696d5f656e647c3e3c7c696d5f656e647c3e",
+        "ok": true,
+        "text": "<|im_end|><|im_end|>"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        248046,
+        248046
+      ],
+      "input": "<|im_end|><|im_end|>",
+      "input_hex": "3c7c696d5f656e647c3e3c7c696d5f656e647c3e",
+      "interpretation": "Adjacent added tokens have an empty ordinary gap that emits nothing.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_adjacent_added_empty_gap",
+      "offsets": [
+        [
+          0,
+          10
+        ],
+        [
+          10,
+          20
+        ]
+      ],
+      "segments": [
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            0,
+            10
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            10,
+            20
+          ],
+          "text": "<|im_end|>"
+        }
+      ],
+      "token_strings": [
+        "<|im_end|>",
+        "<|im_end|>"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "612020203c7c696d5f656e647c3e62",
+        "ok": true,
+        "text": "a   <|im_end|>b"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        64,
+        262,
+        248046,
+        65
+      ],
+      "input": "a   <|im_end|>b",
+      "input_hex": "612020203c7c696d5f656e647c3e62",
+      "interpretation": "End-of-gap is end-of-input for splitting: all three spaces before the added token are trailing whitespace.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "gap_end_trailing_spaces",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          14
+        ],
+        [
+          14,
+          15
+        ]
+      ],
+      "segments": [
+        {
+          "input": "a   ",
+          "input_hex": "61202020",
+          "kind": "ordinary_gap",
+          "normalized": "a   ",
+          "normalized_hex": "61202020",
+          "original_offsets": [
+            0,
+            4
+          ],
+          "splits": [
+            {
+              "byte_level_text": "a",
+              "byte_level_text_hex": "61",
+              "normalized_offsets_in_gap": [
+                0,
+                1
+              ],
+              "original_offsets": [
+                0,
+                1
+              ]
+            },
+            {
+              "byte_level_text": "ĠĠĠ",
+              "byte_level_text_hex": "c4a0c4a0c4a0",
+              "normalized_offsets_in_gap": [
+                1,
+                7
+              ],
+              "original_offsets": [
+                1,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "id": 248046,
+          "kind": "added",
+          "original_offsets": [
+            4,
+            14
+          ],
+          "text": "<|im_end|>"
+        },
+        {
+          "input": "b",
+          "input_hex": "62",
+          "kind": "ordinary_gap",
+          "normalized": "b",
+          "normalized_hex": "62",
+          "original_offsets": [
+            14,
+            15
+          ],
+          "splits": [
+            {
+              "byte_level_text": "b",
+              "byte_level_text_hex": "62",
+              "normalized_offsets_in_gap": [
+                0,
+                1
+              ],
+              "original_offsets": [
+                14,
+                15
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "a",
+        "ĠĠĠ",
+        "<|im_end|>",
+        "b"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "e289af",
+        "ok": true,
+        "text": "≯"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        169721
+      ],
+      "input": "≯",
+      "input_hex": "3eccb8",
+      "interpretation": "Ordinary > plus overlay composes to NOT-GREATER-THAN U+226F, providing the control for the added-token overlay gap.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "ordinary_overlay_composes",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "segments": [
+        {
+          "input": "≯",
+          "input_hex": "3eccb8",
+          "kind": "ordinary_gap",
+          "normalized": "≯",
+          "normalized_hex": "e289af",
+          "original_offsets": [
+            0,
+            3
+          ],
+          "splits": [
+            {
+              "byte_level_text": "âī¯",
+              "byte_level_text_hex": "c3a2c4abc2af",
+              "normalized_offsets_in_gap": [
+                0,
+                6
+              ],
+              "original_offsets": [
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "âī¯"
+      ]
+    },
+    {
+      "add_special_tokens": false,
+      "category": "normalization_gaps",
+      "decode": {
+        "error": null,
+        "hex": "612020203c62",
+        "ok": true,
+        "text": "a   <b"
+      },
+      "gap_projection_method": "The pinned added-token spellings partition the raw input. Each ordinary gap is independently passed through the oracle Normalizer and Sequence(Split, ByteLevel); the final encoding offsets verify every projected added-token span.",
+      "ids": [
+        64,
+        256,
+        361,
+        65
+      ],
+      "input": "a   <b",
+      "input_hex": "612020203c62",
+      "interpretation": "This ordinary-text control contrasts raw angle-bracket splitting with end-of-added-gap trailing whitespace.",
+      "kind": "encode_and_gap_pre_tokenize",
+      "name": "ordinary_spaces_before_angle",
+      "offsets": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "segments": [
+        {
+          "input": "a   <b",
+          "input_hex": "612020203c62",
+          "kind": "ordinary_gap",
+          "normalized": "a   <b",
+          "normalized_hex": "612020203c62",
+          "original_offsets": [
+            0,
+            6
+          ],
+          "splits": [
+            {
+              "byte_level_text": "a",
+              "byte_level_text_hex": "61",
+              "normalized_offsets_in_gap": [
+                0,
+                1
+              ],
+              "original_offsets": [
+                0,
+                1
+              ]
+            },
+            {
+              "byte_level_text": "ĠĠ",
+              "byte_level_text_hex": "c4a0c4a0",
+              "normalized_offsets_in_gap": [
+                1,
+                5
+              ],
+              "original_offsets": [
+                1,
+                3
+              ]
+            },
+            {
+              "byte_level_text": "Ġ<",
+              "byte_level_text_hex": "c4a03c",
+              "normalized_offsets_in_gap": [
+                5,
+                8
+              ],
+              "original_offsets": [
+                3,
+                5
+              ]
+            },
+            {
+              "byte_level_text": "b",
+              "byte_level_text_hex": "62",
+              "normalized_offsets_in_gap": [
+                8,
+                9
+              ],
+              "original_offsets": [
+                5,
+                6
+              ]
+            }
+          ]
+        }
+      ],
+      "token_strings": [
+        "a",
+        "ĠĠ",
+        "Ġ<",
+        "b"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "e282ac",
+        "ok": true,
+        "text": "€"
+      },
+      "ids": [
+        158,
+        7257
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Raw token bytes E2 then 82 AC concatenate before lossy UTF-8 conversion and decode to EURO SIGN.",
+      "kind": "decode",
+      "name": "decode_euro_across_multibyte_tokens",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "e282ac",
+      "raw_vocab_bytes_hex_per_id": [
+        "e2",
+        "82ac"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "â",
+        "Ĥ¬"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        15428
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "A single token containing truncated E2 82 produces exactly one U+FFFD.",
+      "kind": "decode",
+      "name": "decode_truncated_e2_82_one_token",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "e282",
+      "raw_vocab_bytes_hex_per_id": [
+        "e282"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "âĤ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        158,
+        224
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "The same truncated E2 82 byte stream split into two tokens also produces exactly one U+FFFD.",
+      "kind": "decode",
+      "name": "decode_truncated_e2_82_two_tokens",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "e282",
+      "raw_vocab_bytes_hex_per_id": [
+        "e2",
+        "82"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "â",
+        "Ĥ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd28efbfbd",
+        "ok": true,
+        "text": "�(�"
+      },
+      "ids": [
+        158,
+        7,
+        94
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "E2 28 A1 must produce replacement, left parenthesis, replacement in that order.",
+      "kind": "decode",
+      "name": "decode_malformed_e2_28_a1",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "e228a1",
+      "raw_vocab_bytes_hex_per_id": [
+        "e2",
+        "28",
+        "a1"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "â",
+        "(",
+        "¡"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        222
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "One continuation byte becomes one replacement.",
+      "kind": "decode",
+      "name": "decode_lone_continuation",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "80",
+      "raw_vocab_bytes_hex_per_id": [
+        "80"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "Ģ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        127
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "One unterminated lead byte becomes one replacement.",
+      "kind": "decode",
+      "name": "decode_unterminated_c3",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "c3",
+      "raw_vocab_bytes_hex_per_id": [
+        "c3"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "Ã"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbdefbfbd",
+        "ok": true,
+        "text": "��"
+      },
+      "ids": [
+        124,
+        107
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Overlong C0 AF pins the replacement count for two invalid bytes.",
+      "kind": "decode",
+      "name": "decode_overlong_c0_af",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "c0af",
+      "raw_vocab_bytes_hex_per_id": [
+        "c0",
+        "af"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "À",
+        "¯"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbd",
+        "ok": true,
+        "text": "�"
+      },
+      "ids": [
+        172,
+        253,
+        240
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Three bytes of a four-byte emoji sequence pin truncation replacement behavior.",
+      "kind": "decode",
+      "name": "decode_truncated_emoji",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "f09f92",
+      "raw_vocab_bytes_hex_per_id": [
+        "f0",
+        "9f",
+        "92"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "ð",
+        "Ł",
+        "Ĵ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbdefbfbdefbfbd",
+        "ok": true,
+        "text": "���"
+      },
+      "ids": [
+        169,
+        254,
+        222
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "A UTF-8-encoded surrogate is invalid and pins maximal-subpart replacement behavior.",
+      "kind": "decode",
+      "name": "decode_surrogate_ed_a0_80",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "eda080",
+      "raw_vocab_bytes_hex_per_id": [
+        "ed",
+        "a0",
+        "80"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "í",
+        "ł",
+        "Ģ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "efbfbdefbfbdefbfbdefbfbd",
+        "ok": true,
+        "text": "����"
+      },
+      "ids": [
+        176,
+        238,
+        222,
+        222
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "A scalar above U+10FFFF is invalid and pins replacement behavior.",
+      "kind": "decode",
+      "name": "decode_above_unicode_f4_90_80_80",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "f4908080",
+      "raw_vocab_bytes_hex_per_id": [
+        "f4",
+        "90",
+        "80",
+        "80"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "ô",
+        "Ĳ",
+        "Ģ",
+        "Ģ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "e38182e3828ae381bee38199e3818b",
+        "ok": true,
+        "text": "ありますか"
+      },
+      "ids": [
+        248043
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Last valid base-vocabulary id.",
+      "kind": "decode",
+      "name": "decode_last_base_248043",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "e38182e3828ae381bee38199e3818b",
+      "raw_vocab_bytes_hex_per_id": [
+        "e38182e3828ae381bee38199e3818b"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "ãģĤãĤĬãģ¾ãģĻãģĭ"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e",
+        "ok": true,
+        "text": "<|endoftext|>"
+      },
+      "ids": [
+        248044
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "First added id is valid and decodes literally when specials are retained.",
+      "kind": "decode",
+      "name": "decode_first_added_248044",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "3c7c656e646f66746578747c3e",
+      "raw_vocab_bytes_hex_per_id": [
+        "3c7c656e646f66746578747c3e"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "<|endoftext|>"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "3c2f7468696e6b3e",
+        "ok": true,
+        "text": "</think>"
+      },
+      "ids": [
+        248069
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "Last valid added id.",
+      "kind": "decode",
+      "name": "decode_last_added_248069",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "3c2f7468696e6b3e",
+      "raw_vocab_bytes_hex_per_id": [
+        "3c2f7468696e6b3e"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "</think>"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [
+        248070
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "First invalid id is silently omitted by the oracle.",
+      "kind": "decode",
+      "name": "decode_first_invalid_248070",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": null,
+      "raw_vocab_bytes_hex_per_id": [
+        null
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        null
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "",
+        "ok": true,
+        "text": ""
+      },
+      "ids": [
+        4294967295
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "UINT32_MAX is an invalid id and is silently omitted by the oracle.",
+      "kind": "decode",
+      "name": "decode_uint32_max",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": null,
+      "raw_vocab_bytes_hex_per_id": [
+        null
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        null
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "6161616161616161616161616161616161616161616161616161616161616162",
+        "ok": true,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+      },
+      "ids": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        4294967295,
+        65
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "An invalid id late in an otherwise valid sequence is omitted without discarding neighboring output.",
+      "kind": "decode",
+      "name": "decode_invalid_late_in_long_sequence",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": null,
+      "raw_vocab_bytes_hex_per_id": [
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        "61",
+        null,
+        "62"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        null,
+        "b"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "3c7c656e646f66746578747c3e613c7c696d5f73746172747c3e",
+        "ok": true,
+        "text": "<|endoftext|>a<|im_start|>"
+      },
+      "ids": [
+        248044,
+        64,
+        248045
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "skip_special_tokens=false retains literal special-token contents; this control is independent of encode add_special_tokens.",
+      "kind": "decode",
+      "name": "decode_special_pair_retained",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "3c7c656e646f66746578747c3e613c7c696d5f73746172747c3e",
+      "raw_vocab_bytes_hex_per_id": [
+        "3c7c656e646f66746578747c3e",
+        "61",
+        "3c7c696d5f73746172747c3e"
+      ],
+      "skip_special_tokens": false,
+      "token_strings": [
+        "<|endoftext|>",
+        "a",
+        "<|im_start|>"
+      ]
+    },
+    {
+      "category": "decode_lossy",
+      "decode": {
+        "error": null,
+        "hex": "61",
+        "ok": true,
+        "text": "a"
+      },
+      "ids": [
+        248044,
+        64,
+        248045
+      ],
+      "input": null,
+      "input_hex": null,
+      "interpretation": "skip_special_tokens=true removes special added ids while retaining ordinary text; non-special added tokens are governed separately.",
+      "kind": "decode",
+      "name": "decode_special_pair_skipped",
+      "offset_note": "Tokenizer::decode returns a String and exposes no token offsets; token strings are recovered from the pinned base/added vocabularies.",
+      "offsets": null,
+      "raw_vocab_bytes_hex": "3c7c656e646f66746578747c3e613c7c696d5f73746172747c3e",
+      "raw_vocab_bytes_hex_per_id": [
+        "3c7c656e646f66746578747c3e",
+        "61",
+        "3c7c696d5f73746172747c3e"
+      ],
+      "skip_special_tokens": true,
+      "token_strings": [
+        "<|endoftext|>",
+        "a",
+        "<|im_start|>"
+      ]
+    }
+  ]
+}

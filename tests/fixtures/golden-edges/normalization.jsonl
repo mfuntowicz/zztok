@@ -1,0 +1,13 @@
+{"decoded_hex":"eab080","ids":[19360],"input_hex":"e18480e185a1","note":"probe=nfc_hangul_lv"}
+{"decoded_hex":"eab081","ids":[149252],"input_hex":"e18480e185a1e186a8","note":"probe=nfc_hangul_lvt"}
+{"decoded_hex":"e0a78b","ids":[148885],"input_hex":"e0a787e0a6be","note":"probe=nfc_bengali_class_zero"}
+{"decoded_hex":"c7ba","ids":[131,118],"input_hex":"41cc8acc81","note":"probe=nfc_successive_composition"}
+{"decoded_hex":"41cc85cc81","ids":[32,136,227,52033],"input_hex":"41cc85cc81","note":"probe=nfc_equal_ccc_blocking"}
+{"decoded_hex":"e0a495e0a4bc","ids":[62516,150502],"input_hex":"e0a598","note":"probe=nfc_full_composition_exclusion"}
+{"decoded_hex":"cc88cc81","ids":[136,230,52033],"input_hex":"cd84","note":"probe=nfc_exclusion_output_expansion"}
+{"decoded_hex":"cca3cc8178","ids":[136,96,52033,87],"input_hex":"cc81cca378","note":"probe=nfc_initial_nonstarter_order"}
+{"decoded_hex":"65cd8fcc81","ids":[68,137,237,52033],"input_hex":"65cd8fcc81","note":"probe=nfc_cgj_blocking"}
+{"decoded_hex":"eab081","ids":[149252],"input_hex":"eab080e186a8","note":"probe=nfc_hangul_lv_plus_t"}
+{"decoded_hex":"c385","ids":[169111],"input_hex":"e284ab","note":"probe=nfc_recursive_angstrom"}
+{"decoded_hex":"78cc85cc81","ids":[87,136,227,52033],"input_hex":"78cc85cc81","note":"probe=nfc_equal_ccc_stability"}
+{"decoded_hex":"c3a8cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc80cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95cc95","ids":[4311,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,93213,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243,136,243],"input_hex":"65cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80cc95cc80","note":"probe=nfc_64_marks_no_cap_no_cgj"}

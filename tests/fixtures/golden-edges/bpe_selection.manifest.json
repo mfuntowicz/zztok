@@ -1,0 +1,19 @@
+{
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "counts": {
+    "decoded_bytes": 1021,
+    "empty_inputs": 0,
+    "input_bytes": 1021,
+    "records": 33,
+    "tokens": 270
+  },
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Repetitive inputs have exact byte lengths immediately below, at, and above 16, 32, and 64.",
+    "These are end-to-end vectors; final ids, token strings, and byte offsets are all in edge_probes.json."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

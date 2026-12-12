@@ -1,0 +1,19 @@
+{
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "counts": {
+    "decoded_bytes": 112,
+    "empty_inputs": 0,
+    "input_bytes": 113,
+    "records": 9,
+    "tokens": 31
+  },
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notes": [
+    "Each ordinary gap is independently normalized and pre-tokenized through the oracle API; edge_probes.json records every gap segment and original offset.",
+    "Gap projections are driven by the pinned added-token spellings and checked against final encoding ids and offsets."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

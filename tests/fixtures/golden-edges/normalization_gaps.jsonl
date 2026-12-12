@@ -1,0 +1,9 @@
+{"decoded_hex":"653c7c696d5f656e647c3ecc81","ids":[68,248046,52033],"input_hex":"653c7c696d5f656e647c3ecc81","note":"probe=gap_acute_after_added"}
+{"decoded_hex":"c3a93c7c696d5f656e647c3e","ids":[933,248046],"input_hex":"65cc813c7c696d5f656e647c3e","note":"probe=gap_compose_before_added"}
+{"decoded_hex":"3c7c696d5f656e647c3ecca3cc8178","ids":[248046,136,96,52033,87],"input_hex":"3c7c696d5f656e647c3ecc81cca378","note":"probe=gap_reorder_initial_marks"}
+{"decoded_hex":"e184803c7c696d5f656e647c3ee185a1","ids":[157,226,222,248046,157,227,94],"input_hex":"e184803c7c696d5f656e647c3ee185a1","note":"probe=gap_hangul_no_cross"}
+{"decoded_hex":"3c7c696d5f656e647c3eccb8","ids":[248046,136,116],"input_hex":"3c7c696d5f656e647c3eccb8","note":"probe=gap_overlay_after_added"}
+{"decoded_hex":"3c7c696d5f656e647c3e3c7c696d5f656e647c3e","ids":[248046,248046],"input_hex":"3c7c696d5f656e647c3e3c7c696d5f656e647c3e","note":"probe=gap_adjacent_added_empty_gap"}
+{"decoded_hex":"612020203c7c696d5f656e647c3e62","ids":[64,262,248046,65],"input_hex":"612020203c7c696d5f656e647c3e62","note":"probe=gap_end_trailing_spaces"}
+{"decoded_hex":"e289af","ids":[169721],"input_hex":"3eccb8","note":"probe=ordinary_overlay_composes"}
+{"decoded_hex":"612020203c62","ids":[64,256,361,65],"input_hex":"612020203c62","note":"probe=ordinary_spaces_before_angle"}

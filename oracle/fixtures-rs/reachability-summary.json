@@ -1,0 +1,2051 @@
+{
+  "all_results_file": "oracle/fixtures-rs/reachability.jsonl",
+  "arithmetic_bound": {
+    "base_vocabulary": 248044,
+    "formula": "248044 - 256 - 247587 = 201",
+    "initial_byte_symbols": 256,
+    "maximum_reachable": 247843,
+    "merge_rules": 247587,
+    "minimum_unreachable": 201
+  },
+  "command": "cd oracle/fixtures-rs && cargo run --release --locked -- --edge-probes",
+  "counts": {
+    "base_ids": 248044,
+    "both_unreachable": 201,
+    "direct_bpe_non_singleton": 201,
+    "direct_bpe_only_unreachable": 0,
+    "direct_bpe_singleton_reachable": 247843,
+    "direct_bpe_singleton_wrong_id": 0,
+    "direct_bpe_unreachable": 201,
+    "full_pipeline_non_singleton": 190425,
+    "full_pipeline_only_unreachable": 190348,
+    "full_pipeline_singleton_reachable": 57495,
+    "full_pipeline_singleton_wrong_id": 124,
+    "full_pipeline_unreachable": 190549
+  },
+  "dataset": "Qwen/Qwen3.5-4B",
+  "dataset_revision": "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261",
+  "definitions": {
+    "direct_bpe": "tokenizer.get_model().tokenize(stored_glyph), bypassing NFC, added-token extraction, Split, and ByteLevel pre-processing; this is the reviewer's canonical byte-initialized BPE reachability test.",
+    "full_pipeline": "tokenizer.encode(stored_glyph, false), including NFC, Split, and ByteLevel; non-ASCII glyph text is itself UTF-8 ByteLevel-transformed, so this supplementary count is intentionally different.",
+    "singleton_reachable": "The result is exactly one token and its id equals the source vocabulary id."
+  },
+  "direct_bpe_unreachable_ids": [
+    104328,
+    105115,
+    106972,
+    107151,
+    107517,
+    108918,
+    109160,
+    111843,
+    113776,
+    115364,
+    116769,
+    123771,
+    124398,
+    124601,
+    128702,
+    129358,
+    130162,
+    130381,
+    134096,
+    136382,
+    136706,
+    137091,
+    137800,
+    138563,
+    140301,
+    141782,
+    142767,
+    143243,
+    145263,
+    146698,
+    146914,
+    147904,
+    147906,
+    152554,
+    153440,
+    155791,
+    156130,
+    157513,
+    158151,
+    159782,
+    162453,
+    162454,
+    162854,
+    163499,
+    164067,
+    164284,
+    164333,
+    164876,
+    165283,
+    166024,
+    166186,
+    166587,
+    167460,
+    167525,
+    168096,
+    168665,
+    170088,
+    170315,
+    172420,
+    172760,
+    173559,
+    174087,
+    175399,
+    176078,
+    176180,
+    176336,
+    177046,
+    177528,
+    177548,
+    178519,
+    179115,
+    179968,
+    180319,
+    180844,
+    181173,
+    181237,
+    181311,
+    181536,
+    181811,
+    181907,
+    182054,
+    182449,
+    182730,
+    182875,
+    183000,
+    183972,
+    184649,
+    184693,
+    184773,
+    184961,
+    185452,
+    186864,
+    187073,
+    187438,
+    188013,
+    188986,
+    191714,
+    192299,
+    192584,
+    192732,
+    192740,
+    193028,
+    193162,
+    195538,
+    195549,
+    196502,
+    196741,
+    198057,
+    198962,
+    199111,
+    200380,
+    200407,
+    200775,
+    202857,
+    204204,
+    204256,
+    204621,
+    204656,
+    204861,
+    204864,
+    206765,
+    207238,
+    207396,
+    208513,
+    208859,
+    208897,
+    209344,
+    209891,
+    210018,
+    210362,
+    210731,
+    211819,
+    212945,
+    214542,
+    214728,
+    214963,
+    215484,
+    216066,
+    216289,
+    216341,
+    216820,
+    216972,
+    217251,
+    217903,
+    218141,
+    220518,
+    220735,
+    221461,
+    221674,
+    221935,
+    223387,
+    223681,
+    223718,
+    223934,
+    223988,
+    223989,
+    224224,
+    224225,
+    224226,
+    224227,
+    225088,
+    225899,
+    226330,
+    226801,
+    226977,
+    228239,
+    228776,
+    228842,
+    228977,
+    229074,
+    229310,
+    229362,
+    229503,
+    229601,
+    229883,
+    230068,
+    230366,
+    231549,
+    232048,
+    232181,
+    232629,
+    234921,
+    236042,
+    236386,
+    237549,
+    238468,
+    239121,
+    240140,
+    240293,
+    241331,
+    241885,
+    242310,
+    242919,
+    242992,
+    243982,
+    245036,
+    245465,
+    245955,
+    246281,
+    246394,
+    246487
+  ],
+  "generated_utc": "2026-12-12T15:16:35Z",
+  "model_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "notable_examples": [
+    {
+      "decoded_hex": "21",
+      "direct_bpe_singleton_own_id": true,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "21",
+        "ids": [
+          0
+        ],
+        "offsets": [
+          [
+            0,
+            1
+          ]
+        ],
+        "singleton_own_id": true,
+        "token_strings": [
+          "!"
+        ]
+      },
+      "id": 0,
+      "ids": [
+        0
+      ],
+      "input": "!",
+      "input_hex": "21",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "raw_vocab_hex": "21",
+      "token_strings": [
+        "!"
+      ]
+    },
+    {
+      "decoded_hex": "22",
+      "direct_bpe_singleton_own_id": true,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "22",
+        "ids": [
+          1
+        ],
+        "offsets": [
+          [
+            0,
+            1
+          ]
+        ],
+        "singleton_own_id": true,
+        "token_strings": [
+          "\""
+        ]
+      },
+      "id": 1,
+      "ids": [
+        1
+      ],
+      "input": "\"",
+      "input_hex": "22",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "raw_vocab_hex": "22",
+      "token_strings": [
+        "\""
+      ]
+    },
+    {
+      "decoded_hex": "23",
+      "direct_bpe_singleton_own_id": true,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "23",
+        "ids": [
+          2
+        ],
+        "offsets": [
+          [
+            0,
+            1
+          ]
+        ],
+        "singleton_own_id": true,
+        "token_strings": [
+          "#"
+        ]
+      },
+      "id": 2,
+      "ids": [
+        2
+      ],
+      "input": "#",
+      "input_hex": "23",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "raw_vocab_hex": "23",
+      "token_strings": [
+        "#"
+      ]
+    },
+    {
+      "decoded_hex": "24",
+      "direct_bpe_singleton_own_id": true,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "24",
+        "ids": [
+          3
+        ],
+        "offsets": [
+          [
+            0,
+            1
+          ]
+        ],
+        "singleton_own_id": true,
+        "token_strings": [
+          "$"
+        ]
+      },
+      "id": 3,
+      "ids": [
+        3
+      ],
+      "input": "$",
+      "input_hex": "24",
+      "offsets": [
+        [
+          0,
+          1
+        ]
+      ],
+      "raw_vocab_hex": "24",
+      "token_strings": [
+        "$"
+      ]
+    },
+    {
+      "decoded_hex": "e4bfb1e4b990e983a8",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a4c2bfc2b1c3a4c2b9c4b2c3a9c4a5c2a8",
+        "ids": [
+          2230,
+          29197,
+          35793,
+          2230,
+          57487,
+          128,
+          110,
+          933,
+          128,
+          98,
+          72452
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¤",
+          "Â¿",
+          "Â±",
+          "Ã¤",
+          "Â¹",
+          "Ä",
+          "²",
+          "Ã©",
+          "Ä",
+          "¥",
+          "Â¨"
+        ]
+      },
+      "id": 104328,
+      "ids": [
+        98112,
+        96404,
+        95938
+      ],
+      "input": "ä¿±ä¹Ĳéĥ¨",
+      "input_hex": "c3a4c2bfc2b1c3a4c2b9c4b2c3a9c4a5c2a8",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e4bfb1e4b990e983a8",
+      "token_strings": [
+        "ä¿±",
+        "ä¹Ĳ",
+        "éĥ¨"
+      ]
+    },
+    {
+      "decoded_hex": "e6af9be6b3bde4b89c",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a6c2afc4bdc3a6c2b3c2bdc3a4c2b8c4be",
+        "ids": [
+          8918,
+          32859,
+          128,
+          121,
+          8918,
+          41776,
+          25229,
+          2230,
+          126,
+          116,
+          149767
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¦",
+          "Â¯",
+          "Ä",
+          "½",
+          "Ã¦",
+          "Â³",
+          "Â½",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Ä¾"
+        ]
+      },
+      "id": 105115,
+      "ids": [
+        97008,
+        98340,
+        96265
+      ],
+      "input": "æ¯Ľæ³½ä¸ľ",
+      "input_hex": "c3a6c2afc4bdc3a6c2b3c2bdc3a4c2b8c4be",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e6af9be6b3bde4b89c",
+      "token_strings": [
+        "æ¯Ľ",
+        "æ³½",
+        "ä¸ľ"
+      ]
+    },
+    {
+      "decoded_hex": "e5ada6e4b880e5819a",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a5c583c2a6c3a4c2b8c4a2c3a5c4a3c4bc",
+        "ids": [
+          3657,
+          129,
+          225,
+          62438,
+          2230,
+          126,
+          116,
+          128,
+          95,
+          3657,
+          169212,
+          154890
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¥",
+          "Å",
+          "ĥ",
+          "Â¦",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Ä",
+          "¢",
+          "Ã¥",
+          "Ä£",
+          "Ä¼"
+        ]
+      },
+      "id": 106972,
+      "ids": [
+        95813,
+        95744,
+        96146
+      ],
+      "input": "åŃ¦ä¸Ģåģļ",
+      "input_hex": "c3a5c583c2a6c3a4c2b8c4a2c3a5c4a3c4bc",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e5ada6e4b880e5819a",
+      "token_strings": [
+        "åŃ¦",
+        "ä¸Ģ",
+        "åģļ"
+      ]
+    },
+    {
+      "decoded_hex": "e585a8e5bf83e585a8e6848fe4b8ba",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a5c4a7c2a8c3a5c2bfc4a5c3a5c4a7c2a8c3a6c4a6c4b1c3a4c2b8c2ba",
+        "ids": [
+          3657,
+          169398,
+          72452,
+          3657,
+          29197,
+          128,
+          98,
+          3657,
+          169398,
+          72452,
+          8918,
+          128,
+          99,
+          3649,
+          2230,
+          126,
+          116,
+          27284
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ],
+          [
+            24,
+            26
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            28,
+            30
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¥",
+          "Ä§",
+          "Â¨",
+          "Ã¥",
+          "Â¿",
+          "Ä",
+          "¥",
+          "Ã¥",
+          "Ä§",
+          "Â¨",
+          "Ã¦",
+          "Ä",
+          "¦",
+          "Ä±",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Âº"
+        ]
+      },
+      "id": 107151,
+      "ids": [
+        100204,
+        95901,
+        102656
+      ],
+      "input": "åħ¨å¿ĥåħ¨æĦıä¸º",
+      "input_hex": "c3a5c4a7c2a8c3a5c2bfc4a5c3a5c4a7c2a8c3a6c4a6c4b1c3a4c2b8c2ba",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          18
+        ],
+        [
+          18,
+          30
+        ]
+      ],
+      "raw_vocab_hex": "e585a8e5bf83e585a8e6848fe4b8ba",
+      "token_strings": [
+        "åħ¨å¿ĥ",
+        "åħ¨",
+        "æĦıä¸º"
+      ]
+    },
+    {
+      "decoded_hex": "e689bfe68b85e4b880e58887e59ba0e682a8e79a84e8a18ce4b8bae8808c",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a6c4abc2bfc3a6c4adc4a7c3a4c2b8c4a2c3a5c4aac4a9c3a5c4bdc582c3a6c4a4c2a8c3a7c4bcc4a6c3a8c2a1c4aec3a4c2b8c2bac3a8c4a2c4ae",
+        "ids": [
+          8918,
+          58567,
+          29197,
+          8918,
+          128,
+          255,
+          169398,
+          2230,
+          126,
+          116,
+          128,
+          95,
+          3657,
+          128,
+          103,
+          148882,
+          3657,
+          128,
+          121,
+          4445,
+          8918,
+          128,
+          97,
+          72452,
+          3031,
+          154890,
+          128,
+          99,
+          4311,
+          38511,
+          169770,
+          2230,
+          126,
+          116,
+          27284,
+          4311,
+          128,
+          95,
+          169770
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ],
+          [
+            24,
+            26
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            28,
+            30
+          ],
+          [
+            30,
+            32
+          ],
+          [
+            32,
+            34
+          ],
+          [
+            32,
+            34
+          ],
+          [
+            34,
+            36
+          ],
+          [
+            36,
+            38
+          ],
+          [
+            38,
+            40
+          ],
+          [
+            40,
+            42
+          ],
+          [
+            40,
+            42
+          ],
+          [
+            42,
+            44
+          ],
+          [
+            44,
+            46
+          ],
+          [
+            46,
+            48
+          ],
+          [
+            48,
+            50
+          ],
+          [
+            50,
+            52
+          ],
+          [
+            50,
+            52
+          ],
+          [
+            52,
+            54
+          ],
+          [
+            54,
+            56
+          ],
+          [
+            56,
+            58
+          ],
+          [
+            56,
+            58
+          ],
+          [
+            58,
+            60
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¦",
+          "Ä«",
+          "Â¿",
+          "Ã¦",
+          "Ä",
+          "Ń",
+          "Ä§",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Ä",
+          "¢",
+          "Ã¥",
+          "Ä",
+          "ª",
+          "Ä©",
+          "Ã¥",
+          "Ä",
+          "½",
+          "ÅĤ",
+          "Ã¦",
+          "Ä",
+          "¤",
+          "Â¨",
+          "Ã§",
+          "Ä¼",
+          "Ä",
+          "¦",
+          "Ã¨",
+          "Â¡",
+          "Ä®",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Âº",
+          "Ã¨",
+          "Ä",
+          "¢",
+          "Ä®"
+        ]
+      },
+      "id": 107517,
+      "ids": [
+        102870,
+        97157,
+        96051
+      ],
+      "input": "æī¿æĭħä¸ĢåĪĩåĽłæĤ¨çļĦè¡Įä¸ºèĢĮ",
+      "input_hex": "c3a6c4abc2bfc3a6c4adc4a7c3a4c2b8c4a2c3a5c4aac4a9c3a5c4bdc582c3a6c4a4c2a8c3a7c4bcc4a6c3a8c2a1c4aec3a4c2b8c2bac3a8c4a2c4ae",
+      "offsets": [
+        [
+          0,
+          42
+        ],
+        [
+          42,
+          54
+        ],
+        [
+          54,
+          60
+        ]
+      ],
+      "raw_vocab_hex": "e689bfe68b85e4b880e58887e59ba0e682a8e79a84e8a18ce4b8bae8808c",
+      "token_strings": [
+        "æī¿æĭħä¸ĢåĪĩåĽłæĤ¨çļĦ",
+        "è¡Įä¸º",
+        "èĢĮ"
+      ]
+    },
+    {
+      "decoded_hex": "e58aa0e68bbfe5a4a7",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a5c4acc582c3a6c4adc2bfc3a5c2a4c2a7",
+        "ids": [
+          3657,
+          128,
+          105,
+          4445,
+          8918,
+          128,
+          255,
+          29197,
+          3657,
+          78727,
+          17317
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¥",
+          "Ä",
+          "¬",
+          "ÅĤ",
+          "Ã¦",
+          "Ä",
+          "Ń",
+          "Â¿",
+          "Ã¥",
+          "Â¤",
+          "Â§"
+        ]
+      },
+      "id": 108918,
+      "ids": [
+        95984,
+        97048,
+        95779
+      ],
+      "input": "åĬłæĭ¿å¤§",
+      "input_hex": "c3a5c4acc582c3a6c4adc2bfc3a5c2a4c2a7",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e58aa0e68bbfe5a4a7",
+      "token_strings": [
+        "åĬł",
+        "æĭ¿",
+        "å¤§"
+      ]
+    },
+    {
+      "decoded_hex": "e696b0e58aa0e59da1",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a6c4b8c2b0c3a5c4acc582c3a5c4bfc2a1",
+        "ids": [
+          8918,
+          128,
+          116,
+          11283,
+          3657,
+          128,
+          105,
+          4445,
+          3657,
+          128,
+          123,
+          38511
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¦",
+          "Ä",
+          "¸",
+          "Â°",
+          "Ã¥",
+          "Ä",
+          "¬",
+          "ÅĤ",
+          "Ã¥",
+          "Ä",
+          "¿",
+          "Â¡"
+        ]
+      },
+      "id": 109160,
+      "ids": [
+        95882,
+        95984,
+        98091
+      ],
+      "input": "æĸ°åĬłåĿ¡",
+      "input_hex": "c3a6c4b8c2b0c3a5c4acc582c3a5c4bfc2a1",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e696b0e58aa0e59da1",
+      "token_strings": [
+        "æĸ°",
+        "åĬł",
+        "åĿ¡"
+      ]
+    },
+    {
+      "decoded_hex": "e59084e7a78de59084e6a0b7e79a84",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a5c4b2c4a6c3a7c2a7c4afc3a5c4b2c4a6c3a6c582c2b7c3a7c4bcc4a6",
+        "ids": [
+          3657,
+          128,
+          110,
+          128,
+          99,
+          3031,
+          17317,
+          158741,
+          3657,
+          128,
+          110,
+          128,
+          99,
+          8918,
+          4445,
+          13535,
+          3031,
+          154890,
+          128,
+          99
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ],
+          [
+            24,
+            26
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            28,
+            30
+          ],
+          [
+            28,
+            30
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¥",
+          "Ä",
+          "²",
+          "Ä",
+          "¦",
+          "Ã§",
+          "Â§",
+          "Ä¯",
+          "Ã¥",
+          "Ä",
+          "²",
+          "Ä",
+          "¦",
+          "Ã¦",
+          "ÅĤ",
+          "Â·",
+          "Ã§",
+          "Ä¼",
+          "Ä",
+          "¦"
+        ]
+      },
+      "id": 111843,
+      "ids": [
+        97702,
+        96139,
+        97570
+      ],
+      "input": "åĲĦç§įåĲĦæł·çļĦ",
+      "input_hex": "c3a5c4b2c4a6c3a7c2a7c4afc3a5c4b2c4a6c3a6c582c2b7c3a7c4bcc4a6",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          18
+        ],
+        [
+          18,
+          30
+        ]
+      ],
+      "raw_vocab_hex": "e59084e7a78de59084e6a0b7e79a84",
+      "token_strings": [
+        "åĲĦç§į",
+        "åĲĦ",
+        "æł·çļĦ"
+      ]
+    },
+    {
+      "decoded_hex": "e998bfe68b89e4bcaf",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a9c4bac2bfc3a6c4adc4abc3a4c2bcc2af",
+        "ids": [
+          933,
+          169693,
+          29197,
+          8918,
+          128,
+          255,
+          58567,
+          2230,
+          40492,
+          32859
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã©",
+          "Äº",
+          "Â¿",
+          "Ã¦",
+          "Ä",
+          "Ń",
+          "Ä«",
+          "Ã¤",
+          "Â¼",
+          "Â¯"
+        ]
+      },
+      "id": 113776,
+      "ids": [
+        96970,
+        96406,
+        98213
+      ],
+      "input": "éĺ¿æĭīä¼¯",
+      "input_hex": "c3a9c4bac2bfc3a6c4adc4abc3a4c2bcc2af",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ]
+      ],
+      "raw_vocab_hex": "e998bfe68b89e4bcaf",
+      "token_strings": [
+        "éĺ¿",
+        "æĭī",
+        "ä¼¯"
+      ]
+    },
+    {
+      "decoded_hex": "e4bc97e68980e591a8e79fa5",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a4c2bcc4b9c3a6c4abc4a2c3a5c4b3c2a8c3a7c581c2a5",
+        "ids": [
+          2230,
+          40492,
+          128,
+          117,
+          8918,
+          58567,
+          128,
+          95,
+          3657,
+          128,
+          111,
+          72452,
+          3031,
+          169088,
+          78299
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¤",
+          "Â¼",
+          "Ä",
+          "¹",
+          "Ã¦",
+          "Ä«",
+          "Ä",
+          "¢",
+          "Ã¥",
+          "Ä",
+          "³",
+          "Â¨",
+          "Ã§",
+          "Åģ",
+          "Â¥"
+        ]
+      },
+      "id": 115364,
+      "ids": [
+        96546,
+        102662,
+        96070
+      ],
+      "input": "ä¼ĹæīĢåĳ¨çŁ¥",
+      "input_hex": "c3a4c2bcc4b9c3a6c4abc4a2c3a5c4b3c2a8c3a7c581c2a5",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          18
+        ],
+        [
+          18,
+          24
+        ]
+      ],
+      "raw_vocab_hex": "e4bc97e68980e591a8e79fa5",
+      "token_strings": [
+        "ä¼Ĺ",
+        "æīĢåĳ¨",
+        "çŁ¥"
+      ]
+    },
+    {
+      "decoded_hex": "e4b88de58fafe6809de8aeae",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a4c2b8c4afc3a5c4b1c2afc3a6c4a2c4bfc3a8c2aec2ae",
+        "ids": [
+          2230,
+          126,
+          116,
+          158741,
+          3657,
+          3649,
+          32859,
+          8918,
+          128,
+          95,
+          128,
+          123,
+          4311,
+          11570,
+          11570
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¤",
+          "Â",
+          "¸",
+          "Ä¯",
+          "Ã¥",
+          "Ä±",
+          "Â¯",
+          "Ã¦",
+          "Ä",
+          "¢",
+          "Ä",
+          "¿",
+          "Ã¨",
+          "Â®",
+          "Â®"
+        ]
+      },
+      "id": 116769,
+      "ids": [
+        97196,
+        96346,
+        96279
+      ],
+      "input": "ä¸įåı¯æĢĿè®®",
+      "input_hex": "c3a4c2b8c4afc3a5c4b1c2afc3a6c4a2c4bfc3a8c2aec2ae",
+      "offsets": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          18
+        ],
+        [
+          18,
+          24
+        ]
+      ],
+      "raw_vocab_hex": "e4b88de58fafe6809de8aeae",
+      "token_strings": [
+        "ä¸įåı¯",
+        "æĢĿ",
+        "è®®"
+      ]
+    },
+    {
+      "decoded_hex": "e4b8a4e5ada6e4b880e5819a",
+      "direct_bpe_singleton_own_id": false,
+      "full_encode": {
+        "add_special_tokens": false,
+        "decoded_hex": "c3a4c2b8c2a4c3a5c583c2a6c3a4c2b8c4a2c3a5c4a3c4bc",
+        "ids": [
+          2230,
+          126,
+          116,
+          78727,
+          3657,
+          129,
+          225,
+          62438,
+          2230,
+          126,
+          116,
+          128,
+          95,
+          3657,
+          169212,
+          154890
+        ],
+        "offsets": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ]
+        ],
+        "singleton_own_id": false,
+        "token_strings": [
+          "Ã¤",
+          "Â",
+          "¸",
+          "Â¤",
+          "Ã¥",
+          "Å",
+          "ĥ",
+          "Â¦",
+          "Ã¤",
+          "Â",
+          "¸",
+          "Ä",
+          "¢",
+          "Ã¥",
+          "Ä£",
+          "Ä¼"
+        ]
+      },
+      "id": 123771,
+      "ids": [
+        96177,
+        95813,
+        95744,
+        96146
+      ],
+      "input": "ä¸¤åŃ¦ä¸Ģåģļ",
+      "input_hex": "c3a4c2b8c2a4c3a5c583c2a6c3a4c2b8c4a2c3a5c4a3c4bc",
+      "offsets": [
+        [
+          0,
+          6
+        ],
+        [
+          6,
+          12
+        ],
+        [
+          12,
+          18
+        ],
+        [
+          18,
+          24
+        ]
+      ],
+      "raw_vocab_hex": "e4b8a4e5ada6e4b880e5819a",
+      "token_strings": [
+        "ä¸¤",
+        "åŃ¦",
+        "ä¸Ģ",
+        "åģļ"
+      ]
+    }
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

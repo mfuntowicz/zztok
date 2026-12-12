@@ -1,3 +1,4 @@
+mod edge_probes;
 mod fixtures;
 mod probes;
 
@@ -15,6 +16,8 @@ pub(crate) const MODEL_SHA256: &str =
     "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42";
 pub(crate) const ORACLE_NAME: &str = "hf-tokenizers/tokenizers 0.23.1";
 pub(crate) const VOCAB_LEN: usize = 248_044;
+pub(crate) const ADDED_TOKEN_COUNT: usize = 26;
+pub(crate) const MODEL_SNAPSHOT: &str = "1eef1f4e0bc57dec8f814d1e4c714c8e0065d261";
 
 pub(crate) type AnyResult<T> = Result<T, Box<dyn Error>>;
 
@@ -60,9 +63,9 @@ impl ModelData {
             ))
             .into());
         }
-        if parsed.added_tokens.len() != 26 {
+        if parsed.added_tokens.len() != ADDED_TOKEN_COUNT {
             return Err(data_error(format!(
-                "expected 26 added tokens, found {}",
+                "expected {ADDED_TOKEN_COUNT} added tokens, found {}",
                 parsed.added_tokens.len()
             ))
             .into());
@@ -229,10 +232,25 @@ fn main() -> AnyResult<()> {
     let model = ModelData::load(&json)?;
     let timestamp = generated_utc()?;
 
-    let probe_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("probes.json");
-    probes::generate(&tokenizer, &model, &probe_path)?;
-    fixtures::generate(&root, &tokenizer, &model, &timestamp)?;
-    println!("model_sha256={actual_sha256}");
-    println!("probes={}", probe_path.display());
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.as_slice() {
+        [] => {
+            let probe_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("probes.json");
+            probes::generate(&tokenizer, &model, &probe_path)?;
+            fixtures::generate(&root, &tokenizer, &model, &timestamp)?;
+            println!("model_sha256={actual_sha256}");
+            println!("probes={}", probe_path.display());
+        }
+        [flag] if flag == "--edge-probes" => {
+            edge_probes::generate(&root, &tokenizer, &model, &timestamp)?;
+            println!("model_sha256={actual_sha256}");
+        }
+        _ => {
+            return Err(data_error(
+                "usage: cargo run --release --locked [-- --edge-probes]",
+            )
+            .into());
+        }
+    }
     Ok(())
 }
