@@ -1,0 +1,30 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "counts": {
+    "decoded_bytes": 7629,
+    "empty_inputs": 0,
+    "input_bytes": 8442,
+    "records": 600,
+    "tokens": 2018
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "model": "t5-base",
+  "model_sha256": "d2acde0d8d71dd30a711834b07781b9c89feaac33fd332f60507699282740066",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Exactly 300 vocabulary entries are selected deterministically by id within seven UTF-8-byte-length classes; each is encoded alone and in a sentence (600 records).",
+    "A stored vocabulary string is an input probe, not a promise that encoding it returns its own id: BERT ## continuations and T5 ▁/special strings interact with the full pipeline.",
+    "Shortfalls in a length class are filled from unsampled entries in other classes.",
+    "Selected 44 entries in UTF-8-byte-length class 1.",
+    "Selected 43 entries in UTF-8-byte-length class 2.",
+    "Selected 48 entries in UTF-8-byte-length class 3-4.",
+    "Selected 59 entries in UTF-8-byte-length class 5-8.",
+    "Selected 62 entries in UTF-8-byte-length class 9-16.",
+    "Selected 44 entries in UTF-8-byte-length class 17-64.",
+    "Selected 0 entries in UTF-8-byte-length class 65+."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]"
+}

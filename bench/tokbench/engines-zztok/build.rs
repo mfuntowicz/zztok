@@ -51,7 +51,17 @@ fn main() {
         "cargo:rustc-link-search=native={}",
         root.join("zig-out/lib").display()
     );
-    println!("cargo:rustc-link-lib=static=zztok");
+    // Zig's static archive on aarch64-linux is not position-independent
+    // (~58k R_AARCH64_ABS64 relocations): ld.bfd rejects it in a Rust PIE
+    // with "read-only segment has dynamic relocations" (verified with a
+    // minimal Rust binary). The shared library is PIC by construction, so
+    // link dynamically and embed an rpath; tools/bench additionally exports
+    // LD_LIBRARY_PATH for every driver invocation.
+    println!("cargo:rustc-link-lib=dylib=zztok");
+    println!(
+        "cargo:rustc-link-arg=-Wl,-rpath,{}",
+        root.join("zig-out/lib").display()
+    );
 }
 
 fn locate_zig() -> PathBuf {

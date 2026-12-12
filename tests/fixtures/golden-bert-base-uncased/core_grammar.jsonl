@@ -1,0 +1,1344 @@
+{"decoded_hex":"","ids":[],"input_hex":"","note":"empty input"}
+{"decoded_hex":"","ids":[],"input_hex":"00","note":"code_point=U+0000; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"01","note":"code_point=U+0001; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"02","note":"code_point=U+0002; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"03","note":"code_point=U+0003; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"04","note":"code_point=U+0004; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"05","note":"code_point=U+0005; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"06","note":"code_point=U+0006; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"07","note":"code_point=U+0007; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"08","note":"code_point=U+0008; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"09","note":"code_point=U+0009; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0a","note":"code_point=U+000A; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0b","note":"code_point=U+000B; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0c","note":"code_point=U+000C; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0d","note":"code_point=U+000D; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0e","note":"code_point=U+000E; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0f","note":"code_point=U+000F; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"10","note":"code_point=U+0010; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"11","note":"code_point=U+0011; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"12","note":"code_point=U+0012; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"13","note":"code_point=U+0013; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"14","note":"code_point=U+0014; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"15","note":"code_point=U+0015; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"16","note":"code_point=U+0016; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"17","note":"code_point=U+0017; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"18","note":"code_point=U+0018; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"19","note":"code_point=U+0019; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1a","note":"code_point=U+001A; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1b","note":"code_point=U+001B; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1c","note":"code_point=U+001C; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1d","note":"code_point=U+001D; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1e","note":"code_point=U+001E; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"1f","note":"code_point=U+001F; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"20","note":"code_point=U+0020; single-byte UTF-8"}
+{"decoded_hex":"21","ids":[999],"input_hex":"21","note":"code_point=U+0021; single-byte UTF-8"}
+{"decoded_hex":"22","ids":[1000],"input_hex":"22","note":"code_point=U+0022; single-byte UTF-8"}
+{"decoded_hex":"23","ids":[1001],"input_hex":"23","note":"code_point=U+0023; single-byte UTF-8"}
+{"decoded_hex":"24","ids":[1002],"input_hex":"24","note":"code_point=U+0024; single-byte UTF-8"}
+{"decoded_hex":"25","ids":[1003],"input_hex":"25","note":"code_point=U+0025; single-byte UTF-8"}
+{"decoded_hex":"26","ids":[1004],"input_hex":"26","note":"code_point=U+0026; single-byte UTF-8"}
+{"decoded_hex":"27","ids":[1005],"input_hex":"27","note":"code_point=U+0027; single-byte UTF-8"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28","note":"code_point=U+0028; single-byte UTF-8"}
+{"decoded_hex":"29","ids":[1007],"input_hex":"29","note":"code_point=U+0029; single-byte UTF-8"}
+{"decoded_hex":"2a","ids":[1008],"input_hex":"2a","note":"code_point=U+002A; single-byte UTF-8"}
+{"decoded_hex":"2b","ids":[1009],"input_hex":"2b","note":"code_point=U+002B; single-byte UTF-8"}
+{"decoded_hex":"2c","ids":[1010],"input_hex":"2c","note":"code_point=U+002C; single-byte UTF-8"}
+{"decoded_hex":"2d","ids":[1011],"input_hex":"2d","note":"code_point=U+002D; single-byte UTF-8"}
+{"decoded_hex":"2e","ids":[1012],"input_hex":"2e","note":"code_point=U+002E; single-byte UTF-8"}
+{"decoded_hex":"2f","ids":[1013],"input_hex":"2f","note":"code_point=U+002F; single-byte UTF-8"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30","note":"code_point=U+0030; single-byte UTF-8"}
+{"decoded_hex":"31","ids":[1015],"input_hex":"31","note":"code_point=U+0031; single-byte UTF-8"}
+{"decoded_hex":"32","ids":[1016],"input_hex":"32","note":"code_point=U+0032; single-byte UTF-8"}
+{"decoded_hex":"33","ids":[1017],"input_hex":"33","note":"code_point=U+0033; single-byte UTF-8"}
+{"decoded_hex":"34","ids":[1018],"input_hex":"34","note":"code_point=U+0034; single-byte UTF-8"}
+{"decoded_hex":"35","ids":[1019],"input_hex":"35","note":"code_point=U+0035; single-byte UTF-8"}
+{"decoded_hex":"36","ids":[1020],"input_hex":"36","note":"code_point=U+0036; single-byte UTF-8"}
+{"decoded_hex":"37","ids":[1021],"input_hex":"37","note":"code_point=U+0037; single-byte UTF-8"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38","note":"code_point=U+0038; single-byte UTF-8"}
+{"decoded_hex":"39","ids":[1023],"input_hex":"39","note":"code_point=U+0039; single-byte UTF-8"}
+{"decoded_hex":"3a","ids":[1024],"input_hex":"3a","note":"code_point=U+003A; single-byte UTF-8"}
+{"decoded_hex":"3b","ids":[1025],"input_hex":"3b","note":"code_point=U+003B; single-byte UTF-8"}
+{"decoded_hex":"3c","ids":[1026],"input_hex":"3c","note":"code_point=U+003C; single-byte UTF-8"}
+{"decoded_hex":"3d","ids":[1027],"input_hex":"3d","note":"code_point=U+003D; single-byte UTF-8"}
+{"decoded_hex":"3e","ids":[1028],"input_hex":"3e","note":"code_point=U+003E; single-byte UTF-8"}
+{"decoded_hex":"3f","ids":[1029],"input_hex":"3f","note":"code_point=U+003F; single-byte UTF-8"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40","note":"code_point=U+0040; single-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"41","note":"code_point=U+0041; single-byte UTF-8"}
+{"decoded_hex":"62","ids":[1038],"input_hex":"42","note":"code_point=U+0042; single-byte UTF-8"}
+{"decoded_hex":"63","ids":[1039],"input_hex":"43","note":"code_point=U+0043; single-byte UTF-8"}
+{"decoded_hex":"64","ids":[1040],"input_hex":"44","note":"code_point=U+0044; single-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"45","note":"code_point=U+0045; single-byte UTF-8"}
+{"decoded_hex":"66","ids":[1042],"input_hex":"46","note":"code_point=U+0046; single-byte UTF-8"}
+{"decoded_hex":"67","ids":[1043],"input_hex":"47","note":"code_point=U+0047; single-byte UTF-8"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48","note":"code_point=U+0048; single-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"49","note":"code_point=U+0049; single-byte UTF-8"}
+{"decoded_hex":"6a","ids":[1046],"input_hex":"4a","note":"code_point=U+004A; single-byte UTF-8"}
+{"decoded_hex":"6b","ids":[1047],"input_hex":"4b","note":"code_point=U+004B; single-byte UTF-8"}
+{"decoded_hex":"6c","ids":[1048],"input_hex":"4c","note":"code_point=U+004C; single-byte UTF-8"}
+{"decoded_hex":"6d","ids":[1049],"input_hex":"4d","note":"code_point=U+004D; single-byte UTF-8"}
+{"decoded_hex":"6e","ids":[1050],"input_hex":"4e","note":"code_point=U+004E; single-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"4f","note":"code_point=U+004F; single-byte UTF-8"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50","note":"code_point=U+0050; single-byte UTF-8"}
+{"decoded_hex":"71","ids":[1053],"input_hex":"51","note":"code_point=U+0051; single-byte UTF-8"}
+{"decoded_hex":"72","ids":[1054],"input_hex":"52","note":"code_point=U+0052; single-byte UTF-8"}
+{"decoded_hex":"73","ids":[1055],"input_hex":"53","note":"code_point=U+0053; single-byte UTF-8"}
+{"decoded_hex":"74","ids":[1056],"input_hex":"54","note":"code_point=U+0054; single-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"55","note":"code_point=U+0055; single-byte UTF-8"}
+{"decoded_hex":"76","ids":[1058],"input_hex":"56","note":"code_point=U+0056; single-byte UTF-8"}
+{"decoded_hex":"77","ids":[1059],"input_hex":"57","note":"code_point=U+0057; single-byte UTF-8"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58","note":"code_point=U+0058; single-byte UTF-8"}
+{"decoded_hex":"79","ids":[1061],"input_hex":"59","note":"code_point=U+0059; single-byte UTF-8"}
+{"decoded_hex":"7a","ids":[1062],"input_hex":"5a","note":"code_point=U+005A; single-byte UTF-8"}
+{"decoded_hex":"5b","ids":[1031],"input_hex":"5b","note":"code_point=U+005B; single-byte UTF-8"}
+{"decoded_hex":"5c","ids":[1032],"input_hex":"5c","note":"code_point=U+005C; single-byte UTF-8"}
+{"decoded_hex":"5d","ids":[1033],"input_hex":"5d","note":"code_point=U+005D; single-byte UTF-8"}
+{"decoded_hex":"5e","ids":[1034],"input_hex":"5e","note":"code_point=U+005E; single-byte UTF-8"}
+{"decoded_hex":"5f","ids":[1035],"input_hex":"5f","note":"code_point=U+005F; single-byte UTF-8"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60","note":"code_point=U+0060; single-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"61","note":"code_point=U+0061; single-byte UTF-8"}
+{"decoded_hex":"62","ids":[1038],"input_hex":"62","note":"code_point=U+0062; single-byte UTF-8"}
+{"decoded_hex":"63","ids":[1039],"input_hex":"63","note":"code_point=U+0063; single-byte UTF-8"}
+{"decoded_hex":"64","ids":[1040],"input_hex":"64","note":"code_point=U+0064; single-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"65","note":"code_point=U+0065; single-byte UTF-8"}
+{"decoded_hex":"66","ids":[1042],"input_hex":"66","note":"code_point=U+0066; single-byte UTF-8"}
+{"decoded_hex":"67","ids":[1043],"input_hex":"67","note":"code_point=U+0067; single-byte UTF-8"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68","note":"code_point=U+0068; single-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"69","note":"code_point=U+0069; single-byte UTF-8"}
+{"decoded_hex":"6a","ids":[1046],"input_hex":"6a","note":"code_point=U+006A; single-byte UTF-8"}
+{"decoded_hex":"6b","ids":[1047],"input_hex":"6b","note":"code_point=U+006B; single-byte UTF-8"}
+{"decoded_hex":"6c","ids":[1048],"input_hex":"6c","note":"code_point=U+006C; single-byte UTF-8"}
+{"decoded_hex":"6d","ids":[1049],"input_hex":"6d","note":"code_point=U+006D; single-byte UTF-8"}
+{"decoded_hex":"6e","ids":[1050],"input_hex":"6e","note":"code_point=U+006E; single-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"6f","note":"code_point=U+006F; single-byte UTF-8"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70","note":"code_point=U+0070; single-byte UTF-8"}
+{"decoded_hex":"71","ids":[1053],"input_hex":"71","note":"code_point=U+0071; single-byte UTF-8"}
+{"decoded_hex":"72","ids":[1054],"input_hex":"72","note":"code_point=U+0072; single-byte UTF-8"}
+{"decoded_hex":"73","ids":[1055],"input_hex":"73","note":"code_point=U+0073; single-byte UTF-8"}
+{"decoded_hex":"74","ids":[1056],"input_hex":"74","note":"code_point=U+0074; single-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"75","note":"code_point=U+0075; single-byte UTF-8"}
+{"decoded_hex":"76","ids":[1058],"input_hex":"76","note":"code_point=U+0076; single-byte UTF-8"}
+{"decoded_hex":"77","ids":[1059],"input_hex":"77","note":"code_point=U+0077; single-byte UTF-8"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78","note":"code_point=U+0078; single-byte UTF-8"}
+{"decoded_hex":"79","ids":[1061],"input_hex":"79","note":"code_point=U+0079; single-byte UTF-8"}
+{"decoded_hex":"7a","ids":[1062],"input_hex":"7a","note":"code_point=U+007A; single-byte UTF-8"}
+{"decoded_hex":"7b","ids":[1063],"input_hex":"7b","note":"code_point=U+007B; single-byte UTF-8"}
+{"decoded_hex":"7c","ids":[1064],"input_hex":"7c","note":"code_point=U+007C; single-byte UTF-8"}
+{"decoded_hex":"7d","ids":[1065],"input_hex":"7d","note":"code_point=U+007D; single-byte UTF-8"}
+{"decoded_hex":"7e","ids":[1066],"input_hex":"7e","note":"code_point=U+007E; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"7f","note":"code_point=U+007F; single-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c280","note":"code_point=U+0080; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c281","note":"code_point=U+0081; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c282","note":"code_point=U+0082; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c283","note":"code_point=U+0083; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c284","note":"code_point=U+0084; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c285","note":"code_point=U+0085; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c286","note":"code_point=U+0086; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c287","note":"code_point=U+0087; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c288","note":"code_point=U+0088; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c289","note":"code_point=U+0089; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28a","note":"code_point=U+008A; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28b","note":"code_point=U+008B; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28c","note":"code_point=U+008C; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28d","note":"code_point=U+008D; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28e","note":"code_point=U+008E; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28f","note":"code_point=U+008F; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c290","note":"code_point=U+0090; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c291","note":"code_point=U+0091; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c292","note":"code_point=U+0092; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c293","note":"code_point=U+0093; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c294","note":"code_point=U+0094; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c295","note":"code_point=U+0095; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c296","note":"code_point=U+0096; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c297","note":"code_point=U+0097; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c298","note":"code_point=U+0098; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c299","note":"code_point=U+0099; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29a","note":"code_point=U+009A; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29b","note":"code_point=U+009B; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29c","note":"code_point=U+009C; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29d","note":"code_point=U+009D; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29e","note":"code_point=U+009E; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29f","note":"code_point=U+009F; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0","note":"code_point=U+00A0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a1","ids":[1067],"input_hex":"c2a1","note":"code_point=U+00A1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a2","ids":[1068],"input_hex":"c2a2","note":"code_point=U+00A2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a3","ids":[1069],"input_hex":"c2a3","note":"code_point=U+00A3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a4","ids":[1070],"input_hex":"c2a4","note":"code_point=U+00A4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a5","ids":[1071],"input_hex":"c2a5","note":"code_point=U+00A5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a6","ids":[1072],"input_hex":"c2a6","note":"code_point=U+00A6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a7","ids":[1073],"input_hex":"c2a7","note":"code_point=U+00A7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8","note":"code_point=U+00A8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2a9","ids":[1075],"input_hex":"c2a9","note":"code_point=U+00A9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2aa","ids":[1076],"input_hex":"c2aa","note":"code_point=U+00AA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2ab","ids":[1077],"input_hex":"c2ab","note":"code_point=U+00AB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2ac","ids":[1078],"input_hex":"c2ac","note":"code_point=U+00AC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"c2ad","note":"code_point=U+00AD; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2ae","ids":[1079],"input_hex":"c2ae","note":"code_point=U+00AE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2af","note":"code_point=U+00AF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0","note":"code_point=U+00B0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b1","ids":[1081],"input_hex":"c2b1","note":"code_point=U+00B1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b2","ids":[1082],"input_hex":"c2b2","note":"code_point=U+00B2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b3","ids":[1083],"input_hex":"c2b3","note":"code_point=U+00B3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b4","ids":[1084],"input_hex":"c2b4","note":"code_point=U+00B4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b5","ids":[1085],"input_hex":"c2b5","note":"code_point=U+00B5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b6","ids":[1086],"input_hex":"c2b6","note":"code_point=U+00B6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b7","ids":[1087],"input_hex":"c2b7","note":"code_point=U+00B7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8","note":"code_point=U+00B8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2b9","ids":[1088],"input_hex":"c2b9","note":"code_point=U+00B9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2ba","ids":[1089],"input_hex":"c2ba","note":"code_point=U+00BA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2bb","ids":[1090],"input_hex":"c2bb","note":"code_point=U+00BB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2bc","ids":[1091],"input_hex":"c2bc","note":"code_point=U+00BC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2bd","ids":[1092],"input_hex":"c2bd","note":"code_point=U+00BD; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2be","ids":[1093],"input_hex":"c2be","note":"code_point=U+00BE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c2bf","ids":[1094],"input_hex":"c2bf","note":"code_point=U+00BF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380","note":"code_point=U+00C0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c381","note":"code_point=U+00C1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c382","note":"code_point=U+00C2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c383","note":"code_point=U+00C3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c384","note":"code_point=U+00C4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c385","note":"code_point=U+00C5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3a6","ids":[1097],"input_hex":"c386","note":"code_point=U+00C6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"63","ids":[1039],"input_hex":"c387","note":"code_point=U+00C7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388","note":"code_point=U+00C8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c389","note":"code_point=U+00C9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38a","note":"code_point=U+00CA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38b","note":"code_point=U+00CB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c38c","note":"code_point=U+00CC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c38d","note":"code_point=U+00CD; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c38e","note":"code_point=U+00CE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c38f","note":"code_point=U+00CF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390","note":"code_point=U+00D0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6e","ids":[1050],"input_hex":"c391","note":"code_point=U+00D1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c392","note":"code_point=U+00D2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c393","note":"code_point=U+00D3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c394","note":"code_point=U+00D4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c395","note":"code_point=U+00D5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c396","note":"code_point=U+00D6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c397","ids":[1095],"input_hex":"c397","note":"code_point=U+00D7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398","note":"code_point=U+00D8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c399","note":"code_point=U+00D9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c39a","note":"code_point=U+00DA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c39b","note":"code_point=U+00DB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c39c","note":"code_point=U+00DC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"79","ids":[1061],"input_hex":"c39d","note":"code_point=U+00DD; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3be","ids":[1101],"input_hex":"c39e","note":"code_point=U+00DE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c39f","ids":[1096],"input_hex":"c39f","note":"code_point=U+00DF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0","note":"code_point=U+00E0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a1","note":"code_point=U+00E1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a2","note":"code_point=U+00E2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a3","note":"code_point=U+00E3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a4","note":"code_point=U+00E4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a5","note":"code_point=U+00E5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3a6","ids":[1097],"input_hex":"c3a6","note":"code_point=U+00E6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"63","ids":[1039],"input_hex":"c3a7","note":"code_point=U+00E7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8","note":"code_point=U+00E8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a9","note":"code_point=U+00E9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3aa","note":"code_point=U+00EA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3ab","note":"code_point=U+00EB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c3ac","note":"code_point=U+00EC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c3ad","note":"code_point=U+00ED; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c3ae","note":"code_point=U+00EE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"69","ids":[1045],"input_hex":"c3af","note":"code_point=U+00EF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0","note":"code_point=U+00F0; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6e","ids":[1050],"input_hex":"c3b1","note":"code_point=U+00F1; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c3b2","note":"code_point=U+00F2; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c3b3","note":"code_point=U+00F3; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c3b4","note":"code_point=U+00F4; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c3b5","note":"code_point=U+00F5; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"6f","ids":[1051],"input_hex":"c3b6","note":"code_point=U+00F6; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3b7","ids":[1099],"input_hex":"c3b7","note":"code_point=U+00F7; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8","note":"code_point=U+00F8; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c3b9","note":"code_point=U+00F9; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c3ba","note":"code_point=U+00FA; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c3bb","note":"code_point=U+00FB; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"75","ids":[1057],"input_hex":"c3bc","note":"code_point=U+00FC; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"79","ids":[1061],"input_hex":"c3bd","note":"code_point=U+00FD; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"c3be","ids":[1101],"input_hex":"c3be","note":"code_point=U+00FE; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"79","ids":[1061],"input_hex":"c3bf","note":"code_point=U+00FF; Latin-1 code point substitute; actual input is multi-byte UTF-8"}
+{"decoded_hex":"","ids":[],"input_hex":"0000","note":"code-point pair first=U+0000 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"0008","note":"code-point pair first=U+0000 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"0010","note":"code-point pair first=U+0000 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"0018","note":"code-point pair first=U+0000 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"0020","note":"code-point pair first=U+0000 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"0028","note":"code-point pair first=U+0000 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"0030","note":"code-point pair first=U+0000 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"0038","note":"code-point pair first=U+0000 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"0040","note":"code-point pair first=U+0000 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"0048","note":"code-point pair first=U+0000 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"0050","note":"code-point pair first=U+0000 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"0058","note":"code-point pair first=U+0000 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"0060","note":"code-point pair first=U+0000 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"0068","note":"code-point pair first=U+0000 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"0070","note":"code-point pair first=U+0000 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"0078","note":"code-point pair first=U+0000 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"00c280","note":"code-point pair first=U+0000 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"00c288","note":"code-point pair first=U+0000 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"00c290","note":"code-point pair first=U+0000 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"00c298","note":"code-point pair first=U+0000 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"00c2a0","note":"code-point pair first=U+0000 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"00c2a8","note":"code-point pair first=U+0000 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"00c2b0","note":"code-point pair first=U+0000 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"00c2b8","note":"code-point pair first=U+0000 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"00c380","note":"code-point pair first=U+0000 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"00c388","note":"code-point pair first=U+0000 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"00c390","note":"code-point pair first=U+0000 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"00c398","note":"code-point pair first=U+0000 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"00c3a0","note":"code-point pair first=U+0000 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"00c3a8","note":"code-point pair first=U+0000 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"00c3b0","note":"code-point pair first=U+0000 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"00c3b8","note":"code-point pair first=U+0000 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"0800","note":"code-point pair first=U+0008 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"0808","note":"code-point pair first=U+0008 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"0810","note":"code-point pair first=U+0008 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"0818","note":"code-point pair first=U+0008 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"0820","note":"code-point pair first=U+0008 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"0828","note":"code-point pair first=U+0008 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"0830","note":"code-point pair first=U+0008 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"0838","note":"code-point pair first=U+0008 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"0840","note":"code-point pair first=U+0008 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"0848","note":"code-point pair first=U+0008 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"0850","note":"code-point pair first=U+0008 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"0858","note":"code-point pair first=U+0008 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"0860","note":"code-point pair first=U+0008 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"0868","note":"code-point pair first=U+0008 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"0870","note":"code-point pair first=U+0008 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"0878","note":"code-point pair first=U+0008 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"08c280","note":"code-point pair first=U+0008 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"08c288","note":"code-point pair first=U+0008 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"08c290","note":"code-point pair first=U+0008 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"08c298","note":"code-point pair first=U+0008 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"08c2a0","note":"code-point pair first=U+0008 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"08c2a8","note":"code-point pair first=U+0008 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"08c2b0","note":"code-point pair first=U+0008 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"08c2b8","note":"code-point pair first=U+0008 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"08c380","note":"code-point pair first=U+0008 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"08c388","note":"code-point pair first=U+0008 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"08c390","note":"code-point pair first=U+0008 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"08c398","note":"code-point pair first=U+0008 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"08c3a0","note":"code-point pair first=U+0008 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"08c3a8","note":"code-point pair first=U+0008 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"08c3b0","note":"code-point pair first=U+0008 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"08c3b8","note":"code-point pair first=U+0008 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"1000","note":"code-point pair first=U+0010 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"1008","note":"code-point pair first=U+0010 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"1010","note":"code-point pair first=U+0010 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"1018","note":"code-point pair first=U+0010 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"1020","note":"code-point pair first=U+0010 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"1028","note":"code-point pair first=U+0010 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"1030","note":"code-point pair first=U+0010 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"1038","note":"code-point pair first=U+0010 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"1040","note":"code-point pair first=U+0010 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"1048","note":"code-point pair first=U+0010 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"1050","note":"code-point pair first=U+0010 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"1058","note":"code-point pair first=U+0010 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"1060","note":"code-point pair first=U+0010 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"1068","note":"code-point pair first=U+0010 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"1070","note":"code-point pair first=U+0010 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"1078","note":"code-point pair first=U+0010 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"10c280","note":"code-point pair first=U+0010 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"10c288","note":"code-point pair first=U+0010 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"10c290","note":"code-point pair first=U+0010 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"10c298","note":"code-point pair first=U+0010 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"10c2a0","note":"code-point pair first=U+0010 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"10c2a8","note":"code-point pair first=U+0010 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"10c2b0","note":"code-point pair first=U+0010 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"10c2b8","note":"code-point pair first=U+0010 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"10c380","note":"code-point pair first=U+0010 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"10c388","note":"code-point pair first=U+0010 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"10c390","note":"code-point pair first=U+0010 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"10c398","note":"code-point pair first=U+0010 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"10c3a0","note":"code-point pair first=U+0010 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"10c3a8","note":"code-point pair first=U+0010 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"10c3b0","note":"code-point pair first=U+0010 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"10c3b8","note":"code-point pair first=U+0010 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"1800","note":"code-point pair first=U+0018 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"1808","note":"code-point pair first=U+0018 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"1810","note":"code-point pair first=U+0018 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"1818","note":"code-point pair first=U+0018 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"1820","note":"code-point pair first=U+0018 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"1828","note":"code-point pair first=U+0018 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"1830","note":"code-point pair first=U+0018 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"1838","note":"code-point pair first=U+0018 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"1840","note":"code-point pair first=U+0018 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"1848","note":"code-point pair first=U+0018 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"1850","note":"code-point pair first=U+0018 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"1858","note":"code-point pair first=U+0018 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"1860","note":"code-point pair first=U+0018 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"1868","note":"code-point pair first=U+0018 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"1870","note":"code-point pair first=U+0018 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"1878","note":"code-point pair first=U+0018 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"18c280","note":"code-point pair first=U+0018 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"18c288","note":"code-point pair first=U+0018 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"18c290","note":"code-point pair first=U+0018 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"18c298","note":"code-point pair first=U+0018 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"18c2a0","note":"code-point pair first=U+0018 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"18c2a8","note":"code-point pair first=U+0018 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"18c2b0","note":"code-point pair first=U+0018 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"18c2b8","note":"code-point pair first=U+0018 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"18c380","note":"code-point pair first=U+0018 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"18c388","note":"code-point pair first=U+0018 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"18c390","note":"code-point pair first=U+0018 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"18c398","note":"code-point pair first=U+0018 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"18c3a0","note":"code-point pair first=U+0018 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"18c3a8","note":"code-point pair first=U+0018 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"18c3b0","note":"code-point pair first=U+0018 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"18c3b8","note":"code-point pair first=U+0018 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"2000","note":"code-point pair first=U+0020 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"2008","note":"code-point pair first=U+0020 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"2010","note":"code-point pair first=U+0020 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"2018","note":"code-point pair first=U+0020 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"2020","note":"code-point pair first=U+0020 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2028","note":"code-point pair first=U+0020 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"2030","note":"code-point pair first=U+0020 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"2038","note":"code-point pair first=U+0020 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"2040","note":"code-point pair first=U+0020 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"2048","note":"code-point pair first=U+0020 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"2050","note":"code-point pair first=U+0020 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"2058","note":"code-point pair first=U+0020 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"2060","note":"code-point pair first=U+0020 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"2068","note":"code-point pair first=U+0020 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"2070","note":"code-point pair first=U+0020 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"2078","note":"code-point pair first=U+0020 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"20c280","note":"code-point pair first=U+0020 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"20c288","note":"code-point pair first=U+0020 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"20c290","note":"code-point pair first=U+0020 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"20c298","note":"code-point pair first=U+0020 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"20c2a0","note":"code-point pair first=U+0020 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"20c2a8","note":"code-point pair first=U+0020 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"20c2b0","note":"code-point pair first=U+0020 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"20c2b8","note":"code-point pair first=U+0020 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"20c380","note":"code-point pair first=U+0020 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"20c388","note":"code-point pair first=U+0020 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"20c390","note":"code-point pair first=U+0020 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"20c398","note":"code-point pair first=U+0020 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"20c3a0","note":"code-point pair first=U+0020 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"20c3a8","note":"code-point pair first=U+0020 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"20c3b0","note":"code-point pair first=U+0020 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"20c3b8","note":"code-point pair first=U+0020 second=U+00F8"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2800","note":"code-point pair first=U+0028 second=U+0000"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2808","note":"code-point pair first=U+0028 second=U+0008"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2810","note":"code-point pair first=U+0028 second=U+0010"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2818","note":"code-point pair first=U+0028 second=U+0018"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"2820","note":"code-point pair first=U+0028 second=U+0020"}
+{"decoded_hex":"282028","ids":[1006,1006],"input_hex":"2828","note":"code-point pair first=U+0028 second=U+0028"}
+{"decoded_hex":"282030","ids":[1006,1014],"input_hex":"2830","note":"code-point pair first=U+0028 second=U+0030"}
+{"decoded_hex":"282038","ids":[1006,1022],"input_hex":"2838","note":"code-point pair first=U+0028 second=U+0038"}
+{"decoded_hex":"282040","ids":[1006,1030],"input_hex":"2840","note":"code-point pair first=U+0028 second=U+0040"}
+{"decoded_hex":"282068","ids":[1006,1044],"input_hex":"2848","note":"code-point pair first=U+0028 second=U+0048"}
+{"decoded_hex":"282070","ids":[1006,1052],"input_hex":"2850","note":"code-point pair first=U+0028 second=U+0050"}
+{"decoded_hex":"282078","ids":[1006,1060],"input_hex":"2858","note":"code-point pair first=U+0028 second=U+0058"}
+{"decoded_hex":"282060","ids":[1006,1036],"input_hex":"2860","note":"code-point pair first=U+0028 second=U+0060"}
+{"decoded_hex":"282068","ids":[1006,1044],"input_hex":"2868","note":"code-point pair first=U+0028 second=U+0068"}
+{"decoded_hex":"282070","ids":[1006,1052],"input_hex":"2870","note":"code-point pair first=U+0028 second=U+0070"}
+{"decoded_hex":"282078","ids":[1006,1060],"input_hex":"2878","note":"code-point pair first=U+0028 second=U+0078"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28c280","note":"code-point pair first=U+0028 second=U+0080"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28c288","note":"code-point pair first=U+0028 second=U+0088"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28c290","note":"code-point pair first=U+0028 second=U+0090"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28c298","note":"code-point pair first=U+0028 second=U+0098"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"28c2a0","note":"code-point pair first=U+0028 second=U+00A0"}
+{"decoded_hex":"2820c2a8","ids":[1006,1074],"input_hex":"28c2a8","note":"code-point pair first=U+0028 second=U+00A8"}
+{"decoded_hex":"2820c2b0","ids":[1006,1080],"input_hex":"28c2b0","note":"code-point pair first=U+0028 second=U+00B0"}
+{"decoded_hex":"28205b554e4b5d","ids":[1006,100],"input_hex":"28c2b8","note":"code-point pair first=U+0028 second=U+00B8"}
+{"decoded_hex":"282061","ids":[1006,1037],"input_hex":"28c380","note":"code-point pair first=U+0028 second=U+00C0"}
+{"decoded_hex":"282065","ids":[1006,1041],"input_hex":"28c388","note":"code-point pair first=U+0028 second=U+00C8"}
+{"decoded_hex":"2820c3b0","ids":[1006,1098],"input_hex":"28c390","note":"code-point pair first=U+0028 second=U+00D0"}
+{"decoded_hex":"2820c3b8","ids":[1006,1100],"input_hex":"28c398","note":"code-point pair first=U+0028 second=U+00D8"}
+{"decoded_hex":"282061","ids":[1006,1037],"input_hex":"28c3a0","note":"code-point pair first=U+0028 second=U+00E0"}
+{"decoded_hex":"282065","ids":[1006,1041],"input_hex":"28c3a8","note":"code-point pair first=U+0028 second=U+00E8"}
+{"decoded_hex":"2820c3b0","ids":[1006,1098],"input_hex":"28c3b0","note":"code-point pair first=U+0028 second=U+00F0"}
+{"decoded_hex":"2820c3b8","ids":[1006,1100],"input_hex":"28c3b8","note":"code-point pair first=U+0028 second=U+00F8"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"3000","note":"code-point pair first=U+0030 second=U+0000"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"3008","note":"code-point pair first=U+0030 second=U+0008"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"3010","note":"code-point pair first=U+0030 second=U+0010"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"3018","note":"code-point pair first=U+0030 second=U+0018"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"3020","note":"code-point pair first=U+0030 second=U+0020"}
+{"decoded_hex":"302028","ids":[1014,1006],"input_hex":"3028","note":"code-point pair first=U+0030 second=U+0028"}
+{"decoded_hex":"3030","ids":[4002],"input_hex":"3030","note":"code-point pair first=U+0030 second=U+0030"}
+{"decoded_hex":"3038","ids":[5511],"input_hex":"3038","note":"code-point pair first=U+0030 second=U+0038"}
+{"decoded_hex":"302040","ids":[1014,1030],"input_hex":"3040","note":"code-point pair first=U+0030 second=U+0040"}
+{"decoded_hex":"3068","ids":[1014,2232],"input_hex":"3048","note":"code-point pair first=U+0030 second=U+0048"}
+{"decoded_hex":"3070","ids":[1014,2361],"input_hex":"3050","note":"code-point pair first=U+0030 second=U+0050"}
+{"decoded_hex":"3078","ids":[1014,2595],"input_hex":"3058","note":"code-point pair first=U+0030 second=U+0058"}
+{"decoded_hex":"302060","ids":[1014,1036],"input_hex":"3060","note":"code-point pair first=U+0030 second=U+0060"}
+{"decoded_hex":"3068","ids":[1014,2232],"input_hex":"3068","note":"code-point pair first=U+0030 second=U+0068"}
+{"decoded_hex":"3070","ids":[1014,2361],"input_hex":"3070","note":"code-point pair first=U+0030 second=U+0070"}
+{"decoded_hex":"3078","ids":[1014,2595],"input_hex":"3078","note":"code-point pair first=U+0030 second=U+0078"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30c280","note":"code-point pair first=U+0030 second=U+0080"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30c288","note":"code-point pair first=U+0030 second=U+0088"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30c290","note":"code-point pair first=U+0030 second=U+0090"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30c298","note":"code-point pair first=U+0030 second=U+0098"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"30c2a0","note":"code-point pair first=U+0030 second=U+00A0"}
+{"decoded_hex":"30c2a8","ids":[1014,29651],"input_hex":"30c2a8","note":"code-point pair first=U+0030 second=U+00A8"}
+{"decoded_hex":"30c2b0","ids":[1014,7737],"input_hex":"30c2b0","note":"code-point pair first=U+0030 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"30c2b8","note":"code-point pair first=U+0030 second=U+00B8"}
+{"decoded_hex":"3061","ids":[1014,2050],"input_hex":"30c380","note":"code-point pair first=U+0030 second=U+00C0"}
+{"decoded_hex":"3065","ids":[1014,2063],"input_hex":"30c388","note":"code-point pair first=U+0030 second=U+00C8"}
+{"decoded_hex":"30c3b0","ids":[1014,29668],"input_hex":"30c390","note":"code-point pair first=U+0030 second=U+00D0"}
+{"decoded_hex":"30c3b8","ids":[1014,16415],"input_hex":"30c398","note":"code-point pair first=U+0030 second=U+00D8"}
+{"decoded_hex":"3061","ids":[1014,2050],"input_hex":"30c3a0","note":"code-point pair first=U+0030 second=U+00E0"}
+{"decoded_hex":"3065","ids":[1014,2063],"input_hex":"30c3a8","note":"code-point pair first=U+0030 second=U+00E8"}
+{"decoded_hex":"30c3b0","ids":[1014,29668],"input_hex":"30c3b0","note":"code-point pair first=U+0030 second=U+00F0"}
+{"decoded_hex":"30c3b8","ids":[1014,16415],"input_hex":"30c3b8","note":"code-point pair first=U+0030 second=U+00F8"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"3800","note":"code-point pair first=U+0038 second=U+0000"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"3808","note":"code-point pair first=U+0038 second=U+0008"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"3810","note":"code-point pair first=U+0038 second=U+0010"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"3818","note":"code-point pair first=U+0038 second=U+0018"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"3820","note":"code-point pair first=U+0038 second=U+0020"}
+{"decoded_hex":"382028","ids":[1022,1006],"input_hex":"3828","note":"code-point pair first=U+0038 second=U+0028"}
+{"decoded_hex":"3830","ids":[3770],"input_hex":"3830","note":"code-point pair first=U+0038 second=U+0030"}
+{"decoded_hex":"3838","ids":[6070],"input_hex":"3838","note":"code-point pair first=U+0038 second=U+0038"}
+{"decoded_hex":"382040","ids":[1022,1030],"input_hex":"3840","note":"code-point pair first=U+0038 second=U+0040"}
+{"decoded_hex":"3868","ids":[1022,2232],"input_hex":"3848","note":"code-point pair first=U+0038 second=U+0048"}
+{"decoded_hex":"3870","ids":[1022,2361],"input_hex":"3850","note":"code-point pair first=U+0038 second=U+0050"}
+{"decoded_hex":"3878","ids":[1022,2595],"input_hex":"3858","note":"code-point pair first=U+0038 second=U+0058"}
+{"decoded_hex":"382060","ids":[1022,1036],"input_hex":"3860","note":"code-point pair first=U+0038 second=U+0060"}
+{"decoded_hex":"3868","ids":[1022,2232],"input_hex":"3868","note":"code-point pair first=U+0038 second=U+0068"}
+{"decoded_hex":"3870","ids":[1022,2361],"input_hex":"3870","note":"code-point pair first=U+0038 second=U+0070"}
+{"decoded_hex":"3878","ids":[1022,2595],"input_hex":"3878","note":"code-point pair first=U+0038 second=U+0078"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38c280","note":"code-point pair first=U+0038 second=U+0080"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38c288","note":"code-point pair first=U+0038 second=U+0088"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38c290","note":"code-point pair first=U+0038 second=U+0090"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38c298","note":"code-point pair first=U+0038 second=U+0098"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"38c2a0","note":"code-point pair first=U+0038 second=U+00A0"}
+{"decoded_hex":"38c2a8","ids":[1022,29651],"input_hex":"38c2a8","note":"code-point pair first=U+0038 second=U+00A8"}
+{"decoded_hex":"38c2b0","ids":[1022,7737],"input_hex":"38c2b0","note":"code-point pair first=U+0038 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"38c2b8","note":"code-point pair first=U+0038 second=U+00B8"}
+{"decoded_hex":"3861","ids":[1022,2050],"input_hex":"38c380","note":"code-point pair first=U+0038 second=U+00C0"}
+{"decoded_hex":"3865","ids":[1022,2063],"input_hex":"38c388","note":"code-point pair first=U+0038 second=U+00C8"}
+{"decoded_hex":"38c3b0","ids":[1022,29668],"input_hex":"38c390","note":"code-point pair first=U+0038 second=U+00D0"}
+{"decoded_hex":"38c3b8","ids":[1022,16415],"input_hex":"38c398","note":"code-point pair first=U+0038 second=U+00D8"}
+{"decoded_hex":"3861","ids":[1022,2050],"input_hex":"38c3a0","note":"code-point pair first=U+0038 second=U+00E0"}
+{"decoded_hex":"3865","ids":[1022,2063],"input_hex":"38c3a8","note":"code-point pair first=U+0038 second=U+00E8"}
+{"decoded_hex":"38c3b0","ids":[1022,29668],"input_hex":"38c3b0","note":"code-point pair first=U+0038 second=U+00F0"}
+{"decoded_hex":"38c3b8","ids":[1022,16415],"input_hex":"38c3b8","note":"code-point pair first=U+0038 second=U+00F8"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"4000","note":"code-point pair first=U+0040 second=U+0000"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"4008","note":"code-point pair first=U+0040 second=U+0008"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"4010","note":"code-point pair first=U+0040 second=U+0010"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"4018","note":"code-point pair first=U+0040 second=U+0018"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"4020","note":"code-point pair first=U+0040 second=U+0020"}
+{"decoded_hex":"402028","ids":[1030,1006],"input_hex":"4028","note":"code-point pair first=U+0040 second=U+0028"}
+{"decoded_hex":"402030","ids":[1030,1014],"input_hex":"4030","note":"code-point pair first=U+0040 second=U+0030"}
+{"decoded_hex":"402038","ids":[1030,1022],"input_hex":"4038","note":"code-point pair first=U+0040 second=U+0038"}
+{"decoded_hex":"402040","ids":[1030,1030],"input_hex":"4040","note":"code-point pair first=U+0040 second=U+0040"}
+{"decoded_hex":"402068","ids":[1030,1044],"input_hex":"4048","note":"code-point pair first=U+0040 second=U+0048"}
+{"decoded_hex":"402070","ids":[1030,1052],"input_hex":"4050","note":"code-point pair first=U+0040 second=U+0050"}
+{"decoded_hex":"402078","ids":[1030,1060],"input_hex":"4058","note":"code-point pair first=U+0040 second=U+0058"}
+{"decoded_hex":"402060","ids":[1030,1036],"input_hex":"4060","note":"code-point pair first=U+0040 second=U+0060"}
+{"decoded_hex":"402068","ids":[1030,1044],"input_hex":"4068","note":"code-point pair first=U+0040 second=U+0068"}
+{"decoded_hex":"402070","ids":[1030,1052],"input_hex":"4070","note":"code-point pair first=U+0040 second=U+0070"}
+{"decoded_hex":"402078","ids":[1030,1060],"input_hex":"4078","note":"code-point pair first=U+0040 second=U+0078"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40c280","note":"code-point pair first=U+0040 second=U+0080"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40c288","note":"code-point pair first=U+0040 second=U+0088"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40c290","note":"code-point pair first=U+0040 second=U+0090"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40c298","note":"code-point pair first=U+0040 second=U+0098"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"40c2a0","note":"code-point pair first=U+0040 second=U+00A0"}
+{"decoded_hex":"4020c2a8","ids":[1030,1074],"input_hex":"40c2a8","note":"code-point pair first=U+0040 second=U+00A8"}
+{"decoded_hex":"4020c2b0","ids":[1030,1080],"input_hex":"40c2b0","note":"code-point pair first=U+0040 second=U+00B0"}
+{"decoded_hex":"40205b554e4b5d","ids":[1030,100],"input_hex":"40c2b8","note":"code-point pair first=U+0040 second=U+00B8"}
+{"decoded_hex":"402061","ids":[1030,1037],"input_hex":"40c380","note":"code-point pair first=U+0040 second=U+00C0"}
+{"decoded_hex":"402065","ids":[1030,1041],"input_hex":"40c388","note":"code-point pair first=U+0040 second=U+00C8"}
+{"decoded_hex":"4020c3b0","ids":[1030,1098],"input_hex":"40c390","note":"code-point pair first=U+0040 second=U+00D0"}
+{"decoded_hex":"4020c3b8","ids":[1030,1100],"input_hex":"40c398","note":"code-point pair first=U+0040 second=U+00D8"}
+{"decoded_hex":"402061","ids":[1030,1037],"input_hex":"40c3a0","note":"code-point pair first=U+0040 second=U+00E0"}
+{"decoded_hex":"402065","ids":[1030,1041],"input_hex":"40c3a8","note":"code-point pair first=U+0040 second=U+00E8"}
+{"decoded_hex":"4020c3b0","ids":[1030,1098],"input_hex":"40c3b0","note":"code-point pair first=U+0040 second=U+00F0"}
+{"decoded_hex":"4020c3b8","ids":[1030,1100],"input_hex":"40c3b8","note":"code-point pair first=U+0040 second=U+00F8"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"4800","note":"code-point pair first=U+0048 second=U+0000"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"4808","note":"code-point pair first=U+0048 second=U+0008"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"4810","note":"code-point pair first=U+0048 second=U+0010"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"4818","note":"code-point pair first=U+0048 second=U+0018"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"4820","note":"code-point pair first=U+0048 second=U+0020"}
+{"decoded_hex":"682028","ids":[1044,1006],"input_hex":"4828","note":"code-point pair first=U+0048 second=U+0028"}
+{"decoded_hex":"6830","ids":[1044,2692],"input_hex":"4830","note":"code-point pair first=U+0048 second=U+0030"}
+{"decoded_hex":"6838","ids":[1044,2620],"input_hex":"4838","note":"code-point pair first=U+0048 second=U+0038"}
+{"decoded_hex":"682040","ids":[1044,1030],"input_hex":"4840","note":"code-point pair first=U+0048 second=U+0040"}
+{"decoded_hex":"6868","ids":[1044,2232],"input_hex":"4848","note":"code-point pair first=U+0048 second=U+0048"}
+{"decoded_hex":"6870","ids":[6522],"input_hex":"4850","note":"code-point pair first=U+0048 second=U+0050"}
+{"decoded_hex":"6878","ids":[1044,2595],"input_hex":"4858","note":"code-point pair first=U+0048 second=U+0058"}
+{"decoded_hex":"682060","ids":[1044,1036],"input_hex":"4860","note":"code-point pair first=U+0048 second=U+0060"}
+{"decoded_hex":"6868","ids":[1044,2232],"input_hex":"4868","note":"code-point pair first=U+0048 second=U+0068"}
+{"decoded_hex":"6870","ids":[6522],"input_hex":"4870","note":"code-point pair first=U+0048 second=U+0070"}
+{"decoded_hex":"6878","ids":[1044,2595],"input_hex":"4878","note":"code-point pair first=U+0048 second=U+0078"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48c280","note":"code-point pair first=U+0048 second=U+0080"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48c288","note":"code-point pair first=U+0048 second=U+0088"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48c290","note":"code-point pair first=U+0048 second=U+0090"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48c298","note":"code-point pair first=U+0048 second=U+0098"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"48c2a0","note":"code-point pair first=U+0048 second=U+00A0"}
+{"decoded_hex":"68c2a8","ids":[1044,29651],"input_hex":"48c2a8","note":"code-point pair first=U+0048 second=U+00A8"}
+{"decoded_hex":"68c2b0","ids":[1044,7737],"input_hex":"48c2b0","note":"code-point pair first=U+0048 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"48c2b8","note":"code-point pair first=U+0048 second=U+00B8"}
+{"decoded_hex":"6861","ids":[5292],"input_hex":"48c380","note":"code-point pair first=U+0048 second=U+00C0"}
+{"decoded_hex":"6865","ids":[2002],"input_hex":"48c388","note":"code-point pair first=U+0048 second=U+00C8"}
+{"decoded_hex":"68c3b0","ids":[1044,29668],"input_hex":"48c390","note":"code-point pair first=U+0048 second=U+00D0"}
+{"decoded_hex":"68c3b8","ids":[1044,16415],"input_hex":"48c398","note":"code-point pair first=U+0048 second=U+00D8"}
+{"decoded_hex":"6861","ids":[5292],"input_hex":"48c3a0","note":"code-point pair first=U+0048 second=U+00E0"}
+{"decoded_hex":"6865","ids":[2002],"input_hex":"48c3a8","note":"code-point pair first=U+0048 second=U+00E8"}
+{"decoded_hex":"68c3b0","ids":[1044,29668],"input_hex":"48c3b0","note":"code-point pair first=U+0048 second=U+00F0"}
+{"decoded_hex":"68c3b8","ids":[1044,16415],"input_hex":"48c3b8","note":"code-point pair first=U+0048 second=U+00F8"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"5000","note":"code-point pair first=U+0050 second=U+0000"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"5008","note":"code-point pair first=U+0050 second=U+0008"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"5010","note":"code-point pair first=U+0050 second=U+0010"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"5018","note":"code-point pair first=U+0050 second=U+0018"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"5020","note":"code-point pair first=U+0050 second=U+0020"}
+{"decoded_hex":"702028","ids":[1052,1006],"input_hex":"5028","note":"code-point pair first=U+0050 second=U+0028"}
+{"decoded_hex":"7030","ids":[1052,2692],"input_hex":"5030","note":"code-point pair first=U+0050 second=U+0030"}
+{"decoded_hex":"7038","ids":[1052,2620],"input_hex":"5038","note":"code-point pair first=U+0050 second=U+0038"}
+{"decoded_hex":"702040","ids":[1052,1030],"input_hex":"5040","note":"code-point pair first=U+0050 second=U+0040"}
+{"decoded_hex":"7068","ids":[6887],"input_hex":"5048","note":"code-point pair first=U+0050 second=U+0048"}
+{"decoded_hex":"7070","ids":[4903],"input_hex":"5050","note":"code-point pair first=U+0050 second=U+0050"}
+{"decoded_hex":"7078","ids":[1052,2595],"input_hex":"5058","note":"code-point pair first=U+0050 second=U+0058"}
+{"decoded_hex":"702060","ids":[1052,1036],"input_hex":"5060","note":"code-point pair first=U+0050 second=U+0060"}
+{"decoded_hex":"7068","ids":[6887],"input_hex":"5068","note":"code-point pair first=U+0050 second=U+0068"}
+{"decoded_hex":"7070","ids":[4903],"input_hex":"5070","note":"code-point pair first=U+0050 second=U+0070"}
+{"decoded_hex":"7078","ids":[1052,2595],"input_hex":"5078","note":"code-point pair first=U+0050 second=U+0078"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50c280","note":"code-point pair first=U+0050 second=U+0080"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50c288","note":"code-point pair first=U+0050 second=U+0088"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50c290","note":"code-point pair first=U+0050 second=U+0090"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50c298","note":"code-point pair first=U+0050 second=U+0098"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"50c2a0","note":"code-point pair first=U+0050 second=U+00A0"}
+{"decoded_hex":"70c2a8","ids":[1052,29651],"input_hex":"50c2a8","note":"code-point pair first=U+0050 second=U+00A8"}
+{"decoded_hex":"70c2b0","ids":[1052,7737],"input_hex":"50c2b0","note":"code-point pair first=U+0050 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"50c2b8","note":"code-point pair first=U+0050 second=U+00B8"}
+{"decoded_hex":"7061","ids":[6643],"input_hex":"50c380","note":"code-point pair first=U+0050 second=U+00C0"}
+{"decoded_hex":"7065","ids":[21877],"input_hex":"50c388","note":"code-point pair first=U+0050 second=U+00C8"}
+{"decoded_hex":"70c3b0","ids":[1052,29668],"input_hex":"50c390","note":"code-point pair first=U+0050 second=U+00D0"}
+{"decoded_hex":"70c3b8","ids":[1052,16415],"input_hex":"50c398","note":"code-point pair first=U+0050 second=U+00D8"}
+{"decoded_hex":"7061","ids":[6643],"input_hex":"50c3a0","note":"code-point pair first=U+0050 second=U+00E0"}
+{"decoded_hex":"7065","ids":[21877],"input_hex":"50c3a8","note":"code-point pair first=U+0050 second=U+00E8"}
+{"decoded_hex":"70c3b0","ids":[1052,29668],"input_hex":"50c3b0","note":"code-point pair first=U+0050 second=U+00F0"}
+{"decoded_hex":"70c3b8","ids":[1052,16415],"input_hex":"50c3b8","note":"code-point pair first=U+0050 second=U+00F8"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"5800","note":"code-point pair first=U+0058 second=U+0000"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"5808","note":"code-point pair first=U+0058 second=U+0008"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"5810","note":"code-point pair first=U+0058 second=U+0010"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"5818","note":"code-point pair first=U+0058 second=U+0018"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"5820","note":"code-point pair first=U+0058 second=U+0020"}
+{"decoded_hex":"782028","ids":[1060,1006],"input_hex":"5828","note":"code-point pair first=U+0058 second=U+0028"}
+{"decoded_hex":"7830","ids":[1060,2692],"input_hex":"5830","note":"code-point pair first=U+0058 second=U+0030"}
+{"decoded_hex":"7838","ids":[1060,2620],"input_hex":"5838","note":"code-point pair first=U+0058 second=U+0038"}
+{"decoded_hex":"782040","ids":[1060,1030],"input_hex":"5840","note":"code-point pair first=U+0058 second=U+0040"}
+{"decoded_hex":"7868","ids":[1060,2232],"input_hex":"5848","note":"code-point pair first=U+0058 second=U+0048"}
+{"decoded_hex":"7870","ids":[26726],"input_hex":"5850","note":"code-point pair first=U+0058 second=U+0050"}
+{"decoded_hex":"7878","ids":[22038],"input_hex":"5858","note":"code-point pair first=U+0058 second=U+0058"}
+{"decoded_hex":"782060","ids":[1060,1036],"input_hex":"5860","note":"code-point pair first=U+0058 second=U+0060"}
+{"decoded_hex":"7868","ids":[1060,2232],"input_hex":"5868","note":"code-point pair first=U+0058 second=U+0068"}
+{"decoded_hex":"7870","ids":[26726],"input_hex":"5870","note":"code-point pair first=U+0058 second=U+0070"}
+{"decoded_hex":"7878","ids":[22038],"input_hex":"5878","note":"code-point pair first=U+0058 second=U+0078"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58c280","note":"code-point pair first=U+0058 second=U+0080"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58c288","note":"code-point pair first=U+0058 second=U+0088"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58c290","note":"code-point pair first=U+0058 second=U+0090"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58c298","note":"code-point pair first=U+0058 second=U+0098"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"58c2a0","note":"code-point pair first=U+0058 second=U+00A0"}
+{"decoded_hex":"78c2a8","ids":[1060,29651],"input_hex":"58c2a8","note":"code-point pair first=U+0058 second=U+00A8"}
+{"decoded_hex":"78c2b0","ids":[1060,7737],"input_hex":"58c2b0","note":"code-point pair first=U+0058 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"58c2b8","note":"code-point pair first=U+0058 second=U+00B8"}
+{"decoded_hex":"7861","ids":[1060,2050],"input_hex":"58c380","note":"code-point pair first=U+0058 second=U+00C0"}
+{"decoded_hex":"7865","ids":[1060,2063],"input_hex":"58c388","note":"code-point pair first=U+0058 second=U+00C8"}
+{"decoded_hex":"78c3b0","ids":[1060,29668],"input_hex":"58c390","note":"code-point pair first=U+0058 second=U+00D0"}
+{"decoded_hex":"78c3b8","ids":[1060,16415],"input_hex":"58c398","note":"code-point pair first=U+0058 second=U+00D8"}
+{"decoded_hex":"7861","ids":[1060,2050],"input_hex":"58c3a0","note":"code-point pair first=U+0058 second=U+00E0"}
+{"decoded_hex":"7865","ids":[1060,2063],"input_hex":"58c3a8","note":"code-point pair first=U+0058 second=U+00E8"}
+{"decoded_hex":"78c3b0","ids":[1060,29668],"input_hex":"58c3b0","note":"code-point pair first=U+0058 second=U+00F0"}
+{"decoded_hex":"78c3b8","ids":[1060,16415],"input_hex":"58c3b8","note":"code-point pair first=U+0058 second=U+00F8"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"6000","note":"code-point pair first=U+0060 second=U+0000"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"6008","note":"code-point pair first=U+0060 second=U+0008"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"6010","note":"code-point pair first=U+0060 second=U+0010"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"6018","note":"code-point pair first=U+0060 second=U+0018"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"6020","note":"code-point pair first=U+0060 second=U+0020"}
+{"decoded_hex":"602028","ids":[1036,1006],"input_hex":"6028","note":"code-point pair first=U+0060 second=U+0028"}
+{"decoded_hex":"602030","ids":[1036,1014],"input_hex":"6030","note":"code-point pair first=U+0060 second=U+0030"}
+{"decoded_hex":"602038","ids":[1036,1022],"input_hex":"6038","note":"code-point pair first=U+0060 second=U+0038"}
+{"decoded_hex":"602040","ids":[1036,1030],"input_hex":"6040","note":"code-point pair first=U+0060 second=U+0040"}
+{"decoded_hex":"602068","ids":[1036,1044],"input_hex":"6048","note":"code-point pair first=U+0060 second=U+0048"}
+{"decoded_hex":"602070","ids":[1036,1052],"input_hex":"6050","note":"code-point pair first=U+0060 second=U+0050"}
+{"decoded_hex":"602078","ids":[1036,1060],"input_hex":"6058","note":"code-point pair first=U+0060 second=U+0058"}
+{"decoded_hex":"602060","ids":[1036,1036],"input_hex":"6060","note":"code-point pair first=U+0060 second=U+0060"}
+{"decoded_hex":"602068","ids":[1036,1044],"input_hex":"6068","note":"code-point pair first=U+0060 second=U+0068"}
+{"decoded_hex":"602070","ids":[1036,1052],"input_hex":"6070","note":"code-point pair first=U+0060 second=U+0070"}
+{"decoded_hex":"602078","ids":[1036,1060],"input_hex":"6078","note":"code-point pair first=U+0060 second=U+0078"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60c280","note":"code-point pair first=U+0060 second=U+0080"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60c288","note":"code-point pair first=U+0060 second=U+0088"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60c290","note":"code-point pair first=U+0060 second=U+0090"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60c298","note":"code-point pair first=U+0060 second=U+0098"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"60c2a0","note":"code-point pair first=U+0060 second=U+00A0"}
+{"decoded_hex":"6020c2a8","ids":[1036,1074],"input_hex":"60c2a8","note":"code-point pair first=U+0060 second=U+00A8"}
+{"decoded_hex":"6020c2b0","ids":[1036,1080],"input_hex":"60c2b0","note":"code-point pair first=U+0060 second=U+00B0"}
+{"decoded_hex":"60205b554e4b5d","ids":[1036,100],"input_hex":"60c2b8","note":"code-point pair first=U+0060 second=U+00B8"}
+{"decoded_hex":"602061","ids":[1036,1037],"input_hex":"60c380","note":"code-point pair first=U+0060 second=U+00C0"}
+{"decoded_hex":"602065","ids":[1036,1041],"input_hex":"60c388","note":"code-point pair first=U+0060 second=U+00C8"}
+{"decoded_hex":"6020c3b0","ids":[1036,1098],"input_hex":"60c390","note":"code-point pair first=U+0060 second=U+00D0"}
+{"decoded_hex":"6020c3b8","ids":[1036,1100],"input_hex":"60c398","note":"code-point pair first=U+0060 second=U+00D8"}
+{"decoded_hex":"602061","ids":[1036,1037],"input_hex":"60c3a0","note":"code-point pair first=U+0060 second=U+00E0"}
+{"decoded_hex":"602065","ids":[1036,1041],"input_hex":"60c3a8","note":"code-point pair first=U+0060 second=U+00E8"}
+{"decoded_hex":"6020c3b0","ids":[1036,1098],"input_hex":"60c3b0","note":"code-point pair first=U+0060 second=U+00F0"}
+{"decoded_hex":"6020c3b8","ids":[1036,1100],"input_hex":"60c3b8","note":"code-point pair first=U+0060 second=U+00F8"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"6800","note":"code-point pair first=U+0068 second=U+0000"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"6808","note":"code-point pair first=U+0068 second=U+0008"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"6810","note":"code-point pair first=U+0068 second=U+0010"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"6818","note":"code-point pair first=U+0068 second=U+0018"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"6820","note":"code-point pair first=U+0068 second=U+0020"}
+{"decoded_hex":"682028","ids":[1044,1006],"input_hex":"6828","note":"code-point pair first=U+0068 second=U+0028"}
+{"decoded_hex":"6830","ids":[1044,2692],"input_hex":"6830","note":"code-point pair first=U+0068 second=U+0030"}
+{"decoded_hex":"6838","ids":[1044,2620],"input_hex":"6838","note":"code-point pair first=U+0068 second=U+0038"}
+{"decoded_hex":"682040","ids":[1044,1030],"input_hex":"6840","note":"code-point pair first=U+0068 second=U+0040"}
+{"decoded_hex":"6868","ids":[1044,2232],"input_hex":"6848","note":"code-point pair first=U+0068 second=U+0048"}
+{"decoded_hex":"6870","ids":[6522],"input_hex":"6850","note":"code-point pair first=U+0068 second=U+0050"}
+{"decoded_hex":"6878","ids":[1044,2595],"input_hex":"6858","note":"code-point pair first=U+0068 second=U+0058"}
+{"decoded_hex":"682060","ids":[1044,1036],"input_hex":"6860","note":"code-point pair first=U+0068 second=U+0060"}
+{"decoded_hex":"6868","ids":[1044,2232],"input_hex":"6868","note":"code-point pair first=U+0068 second=U+0068"}
+{"decoded_hex":"6870","ids":[6522],"input_hex":"6870","note":"code-point pair first=U+0068 second=U+0070"}
+{"decoded_hex":"6878","ids":[1044,2595],"input_hex":"6878","note":"code-point pair first=U+0068 second=U+0078"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68c280","note":"code-point pair first=U+0068 second=U+0080"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68c288","note":"code-point pair first=U+0068 second=U+0088"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68c290","note":"code-point pair first=U+0068 second=U+0090"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68c298","note":"code-point pair first=U+0068 second=U+0098"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"68c2a0","note":"code-point pair first=U+0068 second=U+00A0"}
+{"decoded_hex":"68c2a8","ids":[1044,29651],"input_hex":"68c2a8","note":"code-point pair first=U+0068 second=U+00A8"}
+{"decoded_hex":"68c2b0","ids":[1044,7737],"input_hex":"68c2b0","note":"code-point pair first=U+0068 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"68c2b8","note":"code-point pair first=U+0068 second=U+00B8"}
+{"decoded_hex":"6861","ids":[5292],"input_hex":"68c380","note":"code-point pair first=U+0068 second=U+00C0"}
+{"decoded_hex":"6865","ids":[2002],"input_hex":"68c388","note":"code-point pair first=U+0068 second=U+00C8"}
+{"decoded_hex":"68c3b0","ids":[1044,29668],"input_hex":"68c390","note":"code-point pair first=U+0068 second=U+00D0"}
+{"decoded_hex":"68c3b8","ids":[1044,16415],"input_hex":"68c398","note":"code-point pair first=U+0068 second=U+00D8"}
+{"decoded_hex":"6861","ids":[5292],"input_hex":"68c3a0","note":"code-point pair first=U+0068 second=U+00E0"}
+{"decoded_hex":"6865","ids":[2002],"input_hex":"68c3a8","note":"code-point pair first=U+0068 second=U+00E8"}
+{"decoded_hex":"68c3b0","ids":[1044,29668],"input_hex":"68c3b0","note":"code-point pair first=U+0068 second=U+00F0"}
+{"decoded_hex":"68c3b8","ids":[1044,16415],"input_hex":"68c3b8","note":"code-point pair first=U+0068 second=U+00F8"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"7000","note":"code-point pair first=U+0070 second=U+0000"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"7008","note":"code-point pair first=U+0070 second=U+0008"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"7010","note":"code-point pair first=U+0070 second=U+0010"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"7018","note":"code-point pair first=U+0070 second=U+0018"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"7020","note":"code-point pair first=U+0070 second=U+0020"}
+{"decoded_hex":"702028","ids":[1052,1006],"input_hex":"7028","note":"code-point pair first=U+0070 second=U+0028"}
+{"decoded_hex":"7030","ids":[1052,2692],"input_hex":"7030","note":"code-point pair first=U+0070 second=U+0030"}
+{"decoded_hex":"7038","ids":[1052,2620],"input_hex":"7038","note":"code-point pair first=U+0070 second=U+0038"}
+{"decoded_hex":"702040","ids":[1052,1030],"input_hex":"7040","note":"code-point pair first=U+0070 second=U+0040"}
+{"decoded_hex":"7068","ids":[6887],"input_hex":"7048","note":"code-point pair first=U+0070 second=U+0048"}
+{"decoded_hex":"7070","ids":[4903],"input_hex":"7050","note":"code-point pair first=U+0070 second=U+0050"}
+{"decoded_hex":"7078","ids":[1052,2595],"input_hex":"7058","note":"code-point pair first=U+0070 second=U+0058"}
+{"decoded_hex":"702060","ids":[1052,1036],"input_hex":"7060","note":"code-point pair first=U+0070 second=U+0060"}
+{"decoded_hex":"7068","ids":[6887],"input_hex":"7068","note":"code-point pair first=U+0070 second=U+0068"}
+{"decoded_hex":"7070","ids":[4903],"input_hex":"7070","note":"code-point pair first=U+0070 second=U+0070"}
+{"decoded_hex":"7078","ids":[1052,2595],"input_hex":"7078","note":"code-point pair first=U+0070 second=U+0078"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70c280","note":"code-point pair first=U+0070 second=U+0080"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70c288","note":"code-point pair first=U+0070 second=U+0088"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70c290","note":"code-point pair first=U+0070 second=U+0090"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70c298","note":"code-point pair first=U+0070 second=U+0098"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"70c2a0","note":"code-point pair first=U+0070 second=U+00A0"}
+{"decoded_hex":"70c2a8","ids":[1052,29651],"input_hex":"70c2a8","note":"code-point pair first=U+0070 second=U+00A8"}
+{"decoded_hex":"70c2b0","ids":[1052,7737],"input_hex":"70c2b0","note":"code-point pair first=U+0070 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"70c2b8","note":"code-point pair first=U+0070 second=U+00B8"}
+{"decoded_hex":"7061","ids":[6643],"input_hex":"70c380","note":"code-point pair first=U+0070 second=U+00C0"}
+{"decoded_hex":"7065","ids":[21877],"input_hex":"70c388","note":"code-point pair first=U+0070 second=U+00C8"}
+{"decoded_hex":"70c3b0","ids":[1052,29668],"input_hex":"70c390","note":"code-point pair first=U+0070 second=U+00D0"}
+{"decoded_hex":"70c3b8","ids":[1052,16415],"input_hex":"70c398","note":"code-point pair first=U+0070 second=U+00D8"}
+{"decoded_hex":"7061","ids":[6643],"input_hex":"70c3a0","note":"code-point pair first=U+0070 second=U+00E0"}
+{"decoded_hex":"7065","ids":[21877],"input_hex":"70c3a8","note":"code-point pair first=U+0070 second=U+00E8"}
+{"decoded_hex":"70c3b0","ids":[1052,29668],"input_hex":"70c3b0","note":"code-point pair first=U+0070 second=U+00F0"}
+{"decoded_hex":"70c3b8","ids":[1052,16415],"input_hex":"70c3b8","note":"code-point pair first=U+0070 second=U+00F8"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"7800","note":"code-point pair first=U+0078 second=U+0000"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"7808","note":"code-point pair first=U+0078 second=U+0008"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"7810","note":"code-point pair first=U+0078 second=U+0010"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"7818","note":"code-point pair first=U+0078 second=U+0018"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"7820","note":"code-point pair first=U+0078 second=U+0020"}
+{"decoded_hex":"782028","ids":[1060,1006],"input_hex":"7828","note":"code-point pair first=U+0078 second=U+0028"}
+{"decoded_hex":"7830","ids":[1060,2692],"input_hex":"7830","note":"code-point pair first=U+0078 second=U+0030"}
+{"decoded_hex":"7838","ids":[1060,2620],"input_hex":"7838","note":"code-point pair first=U+0078 second=U+0038"}
+{"decoded_hex":"782040","ids":[1060,1030],"input_hex":"7840","note":"code-point pair first=U+0078 second=U+0040"}
+{"decoded_hex":"7868","ids":[1060,2232],"input_hex":"7848","note":"code-point pair first=U+0078 second=U+0048"}
+{"decoded_hex":"7870","ids":[26726],"input_hex":"7850","note":"code-point pair first=U+0078 second=U+0050"}
+{"decoded_hex":"7878","ids":[22038],"input_hex":"7858","note":"code-point pair first=U+0078 second=U+0058"}
+{"decoded_hex":"782060","ids":[1060,1036],"input_hex":"7860","note":"code-point pair first=U+0078 second=U+0060"}
+{"decoded_hex":"7868","ids":[1060,2232],"input_hex":"7868","note":"code-point pair first=U+0078 second=U+0068"}
+{"decoded_hex":"7870","ids":[26726],"input_hex":"7870","note":"code-point pair first=U+0078 second=U+0070"}
+{"decoded_hex":"7878","ids":[22038],"input_hex":"7878","note":"code-point pair first=U+0078 second=U+0078"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78c280","note":"code-point pair first=U+0078 second=U+0080"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78c288","note":"code-point pair first=U+0078 second=U+0088"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78c290","note":"code-point pair first=U+0078 second=U+0090"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78c298","note":"code-point pair first=U+0078 second=U+0098"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"78c2a0","note":"code-point pair first=U+0078 second=U+00A0"}
+{"decoded_hex":"78c2a8","ids":[1060,29651],"input_hex":"78c2a8","note":"code-point pair first=U+0078 second=U+00A8"}
+{"decoded_hex":"78c2b0","ids":[1060,7737],"input_hex":"78c2b0","note":"code-point pair first=U+0078 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"78c2b8","note":"code-point pair first=U+0078 second=U+00B8"}
+{"decoded_hex":"7861","ids":[1060,2050],"input_hex":"78c380","note":"code-point pair first=U+0078 second=U+00C0"}
+{"decoded_hex":"7865","ids":[1060,2063],"input_hex":"78c388","note":"code-point pair first=U+0078 second=U+00C8"}
+{"decoded_hex":"78c3b0","ids":[1060,29668],"input_hex":"78c390","note":"code-point pair first=U+0078 second=U+00D0"}
+{"decoded_hex":"78c3b8","ids":[1060,16415],"input_hex":"78c398","note":"code-point pair first=U+0078 second=U+00D8"}
+{"decoded_hex":"7861","ids":[1060,2050],"input_hex":"78c3a0","note":"code-point pair first=U+0078 second=U+00E0"}
+{"decoded_hex":"7865","ids":[1060,2063],"input_hex":"78c3a8","note":"code-point pair first=U+0078 second=U+00E8"}
+{"decoded_hex":"78c3b0","ids":[1060,29668],"input_hex":"78c3b0","note":"code-point pair first=U+0078 second=U+00F0"}
+{"decoded_hex":"78c3b8","ids":[1060,16415],"input_hex":"78c3b8","note":"code-point pair first=U+0078 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28000","note":"code-point pair first=U+0080 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"c28008","note":"code-point pair first=U+0080 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"c28010","note":"code-point pair first=U+0080 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"c28018","note":"code-point pair first=U+0080 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"c28020","note":"code-point pair first=U+0080 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"c28028","note":"code-point pair first=U+0080 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"c28030","note":"code-point pair first=U+0080 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"c28038","note":"code-point pair first=U+0080 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"c28040","note":"code-point pair first=U+0080 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c28048","note":"code-point pair first=U+0080 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c28050","note":"code-point pair first=U+0080 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c28058","note":"code-point pair first=U+0080 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"c28060","note":"code-point pair first=U+0080 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c28068","note":"code-point pair first=U+0080 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c28070","note":"code-point pair first=U+0080 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c28078","note":"code-point pair first=U+0080 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"c280c280","note":"code-point pair first=U+0080 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"c280c288","note":"code-point pair first=U+0080 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"c280c290","note":"code-point pair first=U+0080 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"c280c298","note":"code-point pair first=U+0080 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"c280c2a0","note":"code-point pair first=U+0080 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c280c2a8","note":"code-point pair first=U+0080 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c280c2b0","note":"code-point pair first=U+0080 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c280c2b8","note":"code-point pair first=U+0080 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c280c380","note":"code-point pair first=U+0080 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c280c388","note":"code-point pair first=U+0080 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c280c390","note":"code-point pair first=U+0080 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c280c398","note":"code-point pair first=U+0080 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c280c3a0","note":"code-point pair first=U+0080 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c280c3a8","note":"code-point pair first=U+0080 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c280c3b0","note":"code-point pair first=U+0080 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c280c3b8","note":"code-point pair first=U+0080 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"c28800","note":"code-point pair first=U+0088 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"c28808","note":"code-point pair first=U+0088 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"c28810","note":"code-point pair first=U+0088 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"c28818","note":"code-point pair first=U+0088 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"c28820","note":"code-point pair first=U+0088 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"c28828","note":"code-point pair first=U+0088 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"c28830","note":"code-point pair first=U+0088 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"c28838","note":"code-point pair first=U+0088 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"c28840","note":"code-point pair first=U+0088 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c28848","note":"code-point pair first=U+0088 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c28850","note":"code-point pair first=U+0088 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c28858","note":"code-point pair first=U+0088 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"c28860","note":"code-point pair first=U+0088 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c28868","note":"code-point pair first=U+0088 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c28870","note":"code-point pair first=U+0088 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c28878","note":"code-point pair first=U+0088 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"c288c280","note":"code-point pair first=U+0088 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"c288c288","note":"code-point pair first=U+0088 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"c288c290","note":"code-point pair first=U+0088 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"c288c298","note":"code-point pair first=U+0088 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"c288c2a0","note":"code-point pair first=U+0088 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c288c2a8","note":"code-point pair first=U+0088 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c288c2b0","note":"code-point pair first=U+0088 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c288c2b8","note":"code-point pair first=U+0088 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c288c380","note":"code-point pair first=U+0088 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c288c388","note":"code-point pair first=U+0088 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c288c390","note":"code-point pair first=U+0088 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c288c398","note":"code-point pair first=U+0088 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c288c3a0","note":"code-point pair first=U+0088 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c288c3a8","note":"code-point pair first=U+0088 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c288c3b0","note":"code-point pair first=U+0088 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c288c3b8","note":"code-point pair first=U+0088 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29000","note":"code-point pair first=U+0090 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"c29008","note":"code-point pair first=U+0090 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"c29010","note":"code-point pair first=U+0090 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"c29018","note":"code-point pair first=U+0090 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"c29020","note":"code-point pair first=U+0090 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"c29028","note":"code-point pair first=U+0090 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"c29030","note":"code-point pair first=U+0090 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"c29038","note":"code-point pair first=U+0090 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"c29040","note":"code-point pair first=U+0090 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c29048","note":"code-point pair first=U+0090 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c29050","note":"code-point pair first=U+0090 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c29058","note":"code-point pair first=U+0090 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"c29060","note":"code-point pair first=U+0090 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c29068","note":"code-point pair first=U+0090 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c29070","note":"code-point pair first=U+0090 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c29078","note":"code-point pair first=U+0090 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"c290c280","note":"code-point pair first=U+0090 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"c290c288","note":"code-point pair first=U+0090 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"c290c290","note":"code-point pair first=U+0090 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"c290c298","note":"code-point pair first=U+0090 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"c290c2a0","note":"code-point pair first=U+0090 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c290c2a8","note":"code-point pair first=U+0090 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c290c2b0","note":"code-point pair first=U+0090 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c290c2b8","note":"code-point pair first=U+0090 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c290c380","note":"code-point pair first=U+0090 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c290c388","note":"code-point pair first=U+0090 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c290c390","note":"code-point pair first=U+0090 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c290c398","note":"code-point pair first=U+0090 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c290c3a0","note":"code-point pair first=U+0090 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c290c3a8","note":"code-point pair first=U+0090 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c290c3b0","note":"code-point pair first=U+0090 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c290c3b8","note":"code-point pair first=U+0090 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"c29800","note":"code-point pair first=U+0098 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"c29808","note":"code-point pair first=U+0098 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"c29810","note":"code-point pair first=U+0098 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"c29818","note":"code-point pair first=U+0098 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"c29820","note":"code-point pair first=U+0098 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"c29828","note":"code-point pair first=U+0098 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"c29830","note":"code-point pair first=U+0098 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"c29838","note":"code-point pair first=U+0098 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"c29840","note":"code-point pair first=U+0098 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c29848","note":"code-point pair first=U+0098 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c29850","note":"code-point pair first=U+0098 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c29858","note":"code-point pair first=U+0098 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"c29860","note":"code-point pair first=U+0098 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c29868","note":"code-point pair first=U+0098 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c29870","note":"code-point pair first=U+0098 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c29878","note":"code-point pair first=U+0098 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"c298c280","note":"code-point pair first=U+0098 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"c298c288","note":"code-point pair first=U+0098 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"c298c290","note":"code-point pair first=U+0098 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"c298c298","note":"code-point pair first=U+0098 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"c298c2a0","note":"code-point pair first=U+0098 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c298c2a8","note":"code-point pair first=U+0098 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c298c2b0","note":"code-point pair first=U+0098 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c298c2b8","note":"code-point pair first=U+0098 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c298c380","note":"code-point pair first=U+0098 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c298c388","note":"code-point pair first=U+0098 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c298c390","note":"code-point pair first=U+0098 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c298c398","note":"code-point pair first=U+0098 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c298c3a0","note":"code-point pair first=U+0098 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c298c3a8","note":"code-point pair first=U+0098 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c298c3b0","note":"code-point pair first=U+0098 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c298c3b8","note":"code-point pair first=U+0098 second=U+00F8"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a000","note":"code-point pair first=U+00A0 second=U+0000"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a008","note":"code-point pair first=U+00A0 second=U+0008"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a010","note":"code-point pair first=U+00A0 second=U+0010"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a018","note":"code-point pair first=U+00A0 second=U+0018"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a020","note":"code-point pair first=U+00A0 second=U+0020"}
+{"decoded_hex":"28","ids":[1006],"input_hex":"c2a028","note":"code-point pair first=U+00A0 second=U+0028"}
+{"decoded_hex":"30","ids":[1014],"input_hex":"c2a030","note":"code-point pair first=U+00A0 second=U+0030"}
+{"decoded_hex":"38","ids":[1022],"input_hex":"c2a038","note":"code-point pair first=U+00A0 second=U+0038"}
+{"decoded_hex":"40","ids":[1030],"input_hex":"c2a040","note":"code-point pair first=U+00A0 second=U+0040"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c2a048","note":"code-point pair first=U+00A0 second=U+0048"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c2a050","note":"code-point pair first=U+00A0 second=U+0050"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c2a058","note":"code-point pair first=U+00A0 second=U+0058"}
+{"decoded_hex":"60","ids":[1036],"input_hex":"c2a060","note":"code-point pair first=U+00A0 second=U+0060"}
+{"decoded_hex":"68","ids":[1044],"input_hex":"c2a068","note":"code-point pair first=U+00A0 second=U+0068"}
+{"decoded_hex":"70","ids":[1052],"input_hex":"c2a070","note":"code-point pair first=U+00A0 second=U+0070"}
+{"decoded_hex":"78","ids":[1060],"input_hex":"c2a078","note":"code-point pair first=U+00A0 second=U+0078"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0c280","note":"code-point pair first=U+00A0 second=U+0080"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0c288","note":"code-point pair first=U+00A0 second=U+0088"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0c290","note":"code-point pair first=U+00A0 second=U+0090"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0c298","note":"code-point pair first=U+00A0 second=U+0098"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0c2a0","note":"code-point pair first=U+00A0 second=U+00A0"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a0c2a8","note":"code-point pair first=U+00A0 second=U+00A8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2a0c2b0","note":"code-point pair first=U+00A0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2a0c2b8","note":"code-point pair first=U+00A0 second=U+00B8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c2a0c380","note":"code-point pair first=U+00A0 second=U+00C0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c2a0c388","note":"code-point pair first=U+00A0 second=U+00C8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c2a0c390","note":"code-point pair first=U+00A0 second=U+00D0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c2a0c398","note":"code-point pair first=U+00A0 second=U+00D8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c2a0c3a0","note":"code-point pair first=U+00A0 second=U+00E0"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c2a0c3a8","note":"code-point pair first=U+00A0 second=U+00E8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c2a0c3b0","note":"code-point pair first=U+00A0 second=U+00F0"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c2a0c3b8","note":"code-point pair first=U+00A0 second=U+00F8"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a800","note":"code-point pair first=U+00A8 second=U+0000"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a808","note":"code-point pair first=U+00A8 second=U+0008"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a810","note":"code-point pair first=U+00A8 second=U+0010"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a818","note":"code-point pair first=U+00A8 second=U+0018"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a820","note":"code-point pair first=U+00A8 second=U+0020"}
+{"decoded_hex":"c2a82028","ids":[1074,1006],"input_hex":"c2a828","note":"code-point pair first=U+00A8 second=U+0028"}
+{"decoded_hex":"c2a830","ids":[1074,2692],"input_hex":"c2a830","note":"code-point pair first=U+00A8 second=U+0030"}
+{"decoded_hex":"c2a838","ids":[1074,2620],"input_hex":"c2a838","note":"code-point pair first=U+00A8 second=U+0038"}
+{"decoded_hex":"c2a82040","ids":[1074,1030],"input_hex":"c2a840","note":"code-point pair first=U+00A8 second=U+0040"}
+{"decoded_hex":"c2a868","ids":[1074,2232],"input_hex":"c2a848","note":"code-point pair first=U+00A8 second=U+0048"}
+{"decoded_hex":"c2a870","ids":[1074,2361],"input_hex":"c2a850","note":"code-point pair first=U+00A8 second=U+0050"}
+{"decoded_hex":"c2a878","ids":[1074,2595],"input_hex":"c2a858","note":"code-point pair first=U+00A8 second=U+0058"}
+{"decoded_hex":"c2a82060","ids":[1074,1036],"input_hex":"c2a860","note":"code-point pair first=U+00A8 second=U+0060"}
+{"decoded_hex":"c2a868","ids":[1074,2232],"input_hex":"c2a868","note":"code-point pair first=U+00A8 second=U+0068"}
+{"decoded_hex":"c2a870","ids":[1074,2361],"input_hex":"c2a870","note":"code-point pair first=U+00A8 second=U+0070"}
+{"decoded_hex":"c2a878","ids":[1074,2595],"input_hex":"c2a878","note":"code-point pair first=U+00A8 second=U+0078"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8c280","note":"code-point pair first=U+00A8 second=U+0080"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8c288","note":"code-point pair first=U+00A8 second=U+0088"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8c290","note":"code-point pair first=U+00A8 second=U+0090"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8c298","note":"code-point pair first=U+00A8 second=U+0098"}
+{"decoded_hex":"c2a8","ids":[1074],"input_hex":"c2a8c2a0","note":"code-point pair first=U+00A8 second=U+00A0"}
+{"decoded_hex":"c2a8c2a8","ids":[1074,29651],"input_hex":"c2a8c2a8","note":"code-point pair first=U+00A8 second=U+00A8"}
+{"decoded_hex":"c2a8c2b0","ids":[1074,7737],"input_hex":"c2a8c2b0","note":"code-point pair first=U+00A8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2a8c2b8","note":"code-point pair first=U+00A8 second=U+00B8"}
+{"decoded_hex":"c2a861","ids":[1074,2050],"input_hex":"c2a8c380","note":"code-point pair first=U+00A8 second=U+00C0"}
+{"decoded_hex":"c2a865","ids":[1074,2063],"input_hex":"c2a8c388","note":"code-point pair first=U+00A8 second=U+00C8"}
+{"decoded_hex":"c2a8c3b0","ids":[1074,29668],"input_hex":"c2a8c390","note":"code-point pair first=U+00A8 second=U+00D0"}
+{"decoded_hex":"c2a8c3b8","ids":[1074,16415],"input_hex":"c2a8c398","note":"code-point pair first=U+00A8 second=U+00D8"}
+{"decoded_hex":"c2a861","ids":[1074,2050],"input_hex":"c2a8c3a0","note":"code-point pair first=U+00A8 second=U+00E0"}
+{"decoded_hex":"c2a865","ids":[1074,2063],"input_hex":"c2a8c3a8","note":"code-point pair first=U+00A8 second=U+00E8"}
+{"decoded_hex":"c2a8c3b0","ids":[1074,29668],"input_hex":"c2a8c3b0","note":"code-point pair first=U+00A8 second=U+00F0"}
+{"decoded_hex":"c2a8c3b8","ids":[1074,16415],"input_hex":"c2a8c3b8","note":"code-point pair first=U+00A8 second=U+00F8"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b000","note":"code-point pair first=U+00B0 second=U+0000"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b008","note":"code-point pair first=U+00B0 second=U+0008"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b010","note":"code-point pair first=U+00B0 second=U+0010"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b018","note":"code-point pair first=U+00B0 second=U+0018"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b020","note":"code-point pair first=U+00B0 second=U+0020"}
+{"decoded_hex":"c2b02028","ids":[1080,1006],"input_hex":"c2b028","note":"code-point pair first=U+00B0 second=U+0028"}
+{"decoded_hex":"c2b030","ids":[1080,2692],"input_hex":"c2b030","note":"code-point pair first=U+00B0 second=U+0030"}
+{"decoded_hex":"c2b038","ids":[1080,2620],"input_hex":"c2b038","note":"code-point pair first=U+00B0 second=U+0038"}
+{"decoded_hex":"c2b02040","ids":[1080,1030],"input_hex":"c2b040","note":"code-point pair first=U+00B0 second=U+0040"}
+{"decoded_hex":"c2b068","ids":[1080,2232],"input_hex":"c2b048","note":"code-point pair first=U+00B0 second=U+0048"}
+{"decoded_hex":"c2b070","ids":[1080,2361],"input_hex":"c2b050","note":"code-point pair first=U+00B0 second=U+0050"}
+{"decoded_hex":"c2b078","ids":[1080,2595],"input_hex":"c2b058","note":"code-point pair first=U+00B0 second=U+0058"}
+{"decoded_hex":"c2b02060","ids":[1080,1036],"input_hex":"c2b060","note":"code-point pair first=U+00B0 second=U+0060"}
+{"decoded_hex":"c2b068","ids":[1080,2232],"input_hex":"c2b068","note":"code-point pair first=U+00B0 second=U+0068"}
+{"decoded_hex":"c2b070","ids":[1080,2361],"input_hex":"c2b070","note":"code-point pair first=U+00B0 second=U+0070"}
+{"decoded_hex":"c2b078","ids":[1080,2595],"input_hex":"c2b078","note":"code-point pair first=U+00B0 second=U+0078"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0c280","note":"code-point pair first=U+00B0 second=U+0080"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0c288","note":"code-point pair first=U+00B0 second=U+0088"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0c290","note":"code-point pair first=U+00B0 second=U+0090"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0c298","note":"code-point pair first=U+00B0 second=U+0098"}
+{"decoded_hex":"c2b0","ids":[1080],"input_hex":"c2b0c2a0","note":"code-point pair first=U+00B0 second=U+00A0"}
+{"decoded_hex":"c2b0c2a8","ids":[1080,29651],"input_hex":"c2b0c2a8","note":"code-point pair first=U+00B0 second=U+00A8"}
+{"decoded_hex":"c2b0c2b0","ids":[1080,7737],"input_hex":"c2b0c2b0","note":"code-point pair first=U+00B0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b0c2b8","note":"code-point pair first=U+00B0 second=U+00B8"}
+{"decoded_hex":"c2b061","ids":[1080,2050],"input_hex":"c2b0c380","note":"code-point pair first=U+00B0 second=U+00C0"}
+{"decoded_hex":"c2b065","ids":[1080,2063],"input_hex":"c2b0c388","note":"code-point pair first=U+00B0 second=U+00C8"}
+{"decoded_hex":"c2b0c3b0","ids":[1080,29668],"input_hex":"c2b0c390","note":"code-point pair first=U+00B0 second=U+00D0"}
+{"decoded_hex":"c2b0c3b8","ids":[1080,16415],"input_hex":"c2b0c398","note":"code-point pair first=U+00B0 second=U+00D8"}
+{"decoded_hex":"c2b061","ids":[1080,2050],"input_hex":"c2b0c3a0","note":"code-point pair first=U+00B0 second=U+00E0"}
+{"decoded_hex":"c2b065","ids":[1080,2063],"input_hex":"c2b0c3a8","note":"code-point pair first=U+00B0 second=U+00E8"}
+{"decoded_hex":"c2b0c3b0","ids":[1080,29668],"input_hex":"c2b0c3b0","note":"code-point pair first=U+00B0 second=U+00F0"}
+{"decoded_hex":"c2b0c3b8","ids":[1080,16415],"input_hex":"c2b0c3b8","note":"code-point pair first=U+00B0 second=U+00F8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b800","note":"code-point pair first=U+00B8 second=U+0000"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b808","note":"code-point pair first=U+00B8 second=U+0008"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b810","note":"code-point pair first=U+00B8 second=U+0010"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b818","note":"code-point pair first=U+00B8 second=U+0018"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b820","note":"code-point pair first=U+00B8 second=U+0020"}
+{"decoded_hex":"5b554e4b5d2028","ids":[100,1006],"input_hex":"c2b828","note":"code-point pair first=U+00B8 second=U+0028"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b830","note":"code-point pair first=U+00B8 second=U+0030"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b838","note":"code-point pair first=U+00B8 second=U+0038"}
+{"decoded_hex":"5b554e4b5d2040","ids":[100,1030],"input_hex":"c2b840","note":"code-point pair first=U+00B8 second=U+0040"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b848","note":"code-point pair first=U+00B8 second=U+0048"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b850","note":"code-point pair first=U+00B8 second=U+0050"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b858","note":"code-point pair first=U+00B8 second=U+0058"}
+{"decoded_hex":"5b554e4b5d2060","ids":[100,1036],"input_hex":"c2b860","note":"code-point pair first=U+00B8 second=U+0060"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b868","note":"code-point pair first=U+00B8 second=U+0068"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b870","note":"code-point pair first=U+00B8 second=U+0070"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b878","note":"code-point pair first=U+00B8 second=U+0078"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c280","note":"code-point pair first=U+00B8 second=U+0080"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c288","note":"code-point pair first=U+00B8 second=U+0088"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c290","note":"code-point pair first=U+00B8 second=U+0090"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c298","note":"code-point pair first=U+00B8 second=U+0098"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c2a0","note":"code-point pair first=U+00B8 second=U+00A0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c2a8","note":"code-point pair first=U+00B8 second=U+00A8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c2b0","note":"code-point pair first=U+00B8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c2b8","note":"code-point pair first=U+00B8 second=U+00B8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c380","note":"code-point pair first=U+00B8 second=U+00C0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c388","note":"code-point pair first=U+00B8 second=U+00C8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c390","note":"code-point pair first=U+00B8 second=U+00D0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c398","note":"code-point pair first=U+00B8 second=U+00D8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c3a0","note":"code-point pair first=U+00B8 second=U+00E0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c3a8","note":"code-point pair first=U+00B8 second=U+00E8"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c3b0","note":"code-point pair first=U+00B8 second=U+00F0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c2b8c3b8","note":"code-point pair first=U+00B8 second=U+00F8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c38000","note":"code-point pair first=U+00C0 second=U+0000"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c38008","note":"code-point pair first=U+00C0 second=U+0008"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c38010","note":"code-point pair first=U+00C0 second=U+0010"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c38018","note":"code-point pair first=U+00C0 second=U+0018"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c38020","note":"code-point pair first=U+00C0 second=U+0020"}
+{"decoded_hex":"612028","ids":[1037,1006],"input_hex":"c38028","note":"code-point pair first=U+00C0 second=U+0028"}
+{"decoded_hex":"6130","ids":[1037,2692],"input_hex":"c38030","note":"code-point pair first=U+00C0 second=U+0030"}
+{"decoded_hex":"6138","ids":[1037,2620],"input_hex":"c38038","note":"code-point pair first=U+00C0 second=U+0038"}
+{"decoded_hex":"612040","ids":[1037,1030],"input_hex":"c38040","note":"code-point pair first=U+00C0 second=U+0040"}
+{"decoded_hex":"6168","ids":[6289],"input_hex":"c38048","note":"code-point pair first=U+00C0 second=U+0048"}
+{"decoded_hex":"6170","ids":[9706],"input_hex":"c38050","note":"code-point pair first=U+00C0 second=U+0050"}
+{"decoded_hex":"6178","ids":[22260],"input_hex":"c38058","note":"code-point pair first=U+00C0 second=U+0058"}
+{"decoded_hex":"612060","ids":[1037,1036],"input_hex":"c38060","note":"code-point pair first=U+00C0 second=U+0060"}
+{"decoded_hex":"6168","ids":[6289],"input_hex":"c38068","note":"code-point pair first=U+00C0 second=U+0068"}
+{"decoded_hex":"6170","ids":[9706],"input_hex":"c38070","note":"code-point pair first=U+00C0 second=U+0070"}
+{"decoded_hex":"6178","ids":[22260],"input_hex":"c38078","note":"code-point pair first=U+00C0 second=U+0078"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380c280","note":"code-point pair first=U+00C0 second=U+0080"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380c288","note":"code-point pair first=U+00C0 second=U+0088"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380c290","note":"code-point pair first=U+00C0 second=U+0090"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380c298","note":"code-point pair first=U+00C0 second=U+0098"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c380c2a0","note":"code-point pair first=U+00C0 second=U+00A0"}
+{"decoded_hex":"61c2a8","ids":[1037,29651],"input_hex":"c380c2a8","note":"code-point pair first=U+00C0 second=U+00A8"}
+{"decoded_hex":"61c2b0","ids":[1037,7737],"input_hex":"c380c2b0","note":"code-point pair first=U+00C0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c380c2b8","note":"code-point pair first=U+00C0 second=U+00B8"}
+{"decoded_hex":"6161","ids":[9779],"input_hex":"c380c380","note":"code-point pair first=U+00C0 second=U+00C0"}
+{"decoded_hex":"6165","ids":[29347],"input_hex":"c380c388","note":"code-point pair first=U+00C0 second=U+00C8"}
+{"decoded_hex":"61c3b0","ids":[1037,29668],"input_hex":"c380c390","note":"code-point pair first=U+00C0 second=U+00D0"}
+{"decoded_hex":"61c3b8","ids":[1037,16415],"input_hex":"c380c398","note":"code-point pair first=U+00C0 second=U+00D8"}
+{"decoded_hex":"6161","ids":[9779],"input_hex":"c380c3a0","note":"code-point pair first=U+00C0 second=U+00E0"}
+{"decoded_hex":"6165","ids":[29347],"input_hex":"c380c3a8","note":"code-point pair first=U+00C0 second=U+00E8"}
+{"decoded_hex":"61c3b0","ids":[1037,29668],"input_hex":"c380c3b0","note":"code-point pair first=U+00C0 second=U+00F0"}
+{"decoded_hex":"61c3b8","ids":[1037,16415],"input_hex":"c380c3b8","note":"code-point pair first=U+00C0 second=U+00F8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38800","note":"code-point pair first=U+00C8 second=U+0000"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38808","note":"code-point pair first=U+00C8 second=U+0008"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38810","note":"code-point pair first=U+00C8 second=U+0010"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38818","note":"code-point pair first=U+00C8 second=U+0018"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c38820","note":"code-point pair first=U+00C8 second=U+0020"}
+{"decoded_hex":"652028","ids":[1041,1006],"input_hex":"c38828","note":"code-point pair first=U+00C8 second=U+0028"}
+{"decoded_hex":"6530","ids":[1041,2692],"input_hex":"c38830","note":"code-point pair first=U+00C8 second=U+0030"}
+{"decoded_hex":"6538","ids":[1041,2620],"input_hex":"c38838","note":"code-point pair first=U+00C8 second=U+0038"}
+{"decoded_hex":"652040","ids":[1041,1030],"input_hex":"c38840","note":"code-point pair first=U+00C8 second=U+0040"}
+{"decoded_hex":"6568","ids":[15501],"input_hex":"c38848","note":"code-point pair first=U+00C8 second=U+0048"}
+{"decoded_hex":"6570","ids":[4958],"input_hex":"c38850","note":"code-point pair first=U+00C8 second=U+0050"}
+{"decoded_hex":"6578","ids":[4654],"input_hex":"c38858","note":"code-point pair first=U+00C8 second=U+0058"}
+{"decoded_hex":"652060","ids":[1041,1036],"input_hex":"c38860","note":"code-point pair first=U+00C8 second=U+0060"}
+{"decoded_hex":"6568","ids":[15501],"input_hex":"c38868","note":"code-point pair first=U+00C8 second=U+0068"}
+{"decoded_hex":"6570","ids":[4958],"input_hex":"c38870","note":"code-point pair first=U+00C8 second=U+0070"}
+{"decoded_hex":"6578","ids":[4654],"input_hex":"c38878","note":"code-point pair first=U+00C8 second=U+0078"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388c280","note":"code-point pair first=U+00C8 second=U+0080"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388c288","note":"code-point pair first=U+00C8 second=U+0088"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388c290","note":"code-point pair first=U+00C8 second=U+0090"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388c298","note":"code-point pair first=U+00C8 second=U+0098"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c388c2a0","note":"code-point pair first=U+00C8 second=U+00A0"}
+{"decoded_hex":"65c2a8","ids":[1041,29651],"input_hex":"c388c2a8","note":"code-point pair first=U+00C8 second=U+00A8"}
+{"decoded_hex":"65c2b0","ids":[1041,7737],"input_hex":"c388c2b0","note":"code-point pair first=U+00C8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c388c2b8","note":"code-point pair first=U+00C8 second=U+00B8"}
+{"decoded_hex":"6561","ids":[19413],"input_hex":"c388c380","note":"code-point pair first=U+00C8 second=U+00C0"}
+{"decoded_hex":"6565","ids":[25212],"input_hex":"c388c388","note":"code-point pair first=U+00C8 second=U+00C8"}
+{"decoded_hex":"65c3b0","ids":[1041,29668],"input_hex":"c388c390","note":"code-point pair first=U+00C8 second=U+00D0"}
+{"decoded_hex":"65c3b8","ids":[1041,16415],"input_hex":"c388c398","note":"code-point pair first=U+00C8 second=U+00D8"}
+{"decoded_hex":"6561","ids":[19413],"input_hex":"c388c3a0","note":"code-point pair first=U+00C8 second=U+00E0"}
+{"decoded_hex":"6565","ids":[25212],"input_hex":"c388c3a8","note":"code-point pair first=U+00C8 second=U+00E8"}
+{"decoded_hex":"65c3b0","ids":[1041,29668],"input_hex":"c388c3b0","note":"code-point pair first=U+00C8 second=U+00F0"}
+{"decoded_hex":"65c3b8","ids":[1041,16415],"input_hex":"c388c3b8","note":"code-point pair first=U+00C8 second=U+00F8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c39000","note":"code-point pair first=U+00D0 second=U+0000"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c39008","note":"code-point pair first=U+00D0 second=U+0008"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c39010","note":"code-point pair first=U+00D0 second=U+0010"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c39018","note":"code-point pair first=U+00D0 second=U+0018"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c39020","note":"code-point pair first=U+00D0 second=U+0020"}
+{"decoded_hex":"c3b02028","ids":[1098,1006],"input_hex":"c39028","note":"code-point pair first=U+00D0 second=U+0028"}
+{"decoded_hex":"c3b030","ids":[1098,2692],"input_hex":"c39030","note":"code-point pair first=U+00D0 second=U+0030"}
+{"decoded_hex":"c3b038","ids":[1098,2620],"input_hex":"c39038","note":"code-point pair first=U+00D0 second=U+0038"}
+{"decoded_hex":"c3b02040","ids":[1098,1030],"input_hex":"c39040","note":"code-point pair first=U+00D0 second=U+0040"}
+{"decoded_hex":"c3b068","ids":[1098,2232],"input_hex":"c39048","note":"code-point pair first=U+00D0 second=U+0048"}
+{"decoded_hex":"c3b070","ids":[1098,2361],"input_hex":"c39050","note":"code-point pair first=U+00D0 second=U+0050"}
+{"decoded_hex":"c3b078","ids":[1098,2595],"input_hex":"c39058","note":"code-point pair first=U+00D0 second=U+0058"}
+{"decoded_hex":"c3b02060","ids":[1098,1036],"input_hex":"c39060","note":"code-point pair first=U+00D0 second=U+0060"}
+{"decoded_hex":"c3b068","ids":[1098,2232],"input_hex":"c39068","note":"code-point pair first=U+00D0 second=U+0068"}
+{"decoded_hex":"c3b070","ids":[1098,2361],"input_hex":"c39070","note":"code-point pair first=U+00D0 second=U+0070"}
+{"decoded_hex":"c3b078","ids":[1098,2595],"input_hex":"c39078","note":"code-point pair first=U+00D0 second=U+0078"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390c280","note":"code-point pair first=U+00D0 second=U+0080"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390c288","note":"code-point pair first=U+00D0 second=U+0088"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390c290","note":"code-point pair first=U+00D0 second=U+0090"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390c298","note":"code-point pair first=U+00D0 second=U+0098"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c390c2a0","note":"code-point pair first=U+00D0 second=U+00A0"}
+{"decoded_hex":"c3b0c2a8","ids":[1098,29651],"input_hex":"c390c2a8","note":"code-point pair first=U+00D0 second=U+00A8"}
+{"decoded_hex":"c3b0c2b0","ids":[1098,7737],"input_hex":"c390c2b0","note":"code-point pair first=U+00D0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c390c2b8","note":"code-point pair first=U+00D0 second=U+00B8"}
+{"decoded_hex":"c3b061","ids":[1098,2050],"input_hex":"c390c380","note":"code-point pair first=U+00D0 second=U+00C0"}
+{"decoded_hex":"c3b065","ids":[1098,2063],"input_hex":"c390c388","note":"code-point pair first=U+00D0 second=U+00C8"}
+{"decoded_hex":"c3b0c3b0","ids":[1098,29668],"input_hex":"c390c390","note":"code-point pair first=U+00D0 second=U+00D0"}
+{"decoded_hex":"c3b0c3b8","ids":[1098,16415],"input_hex":"c390c398","note":"code-point pair first=U+00D0 second=U+00D8"}
+{"decoded_hex":"c3b061","ids":[1098,2050],"input_hex":"c390c3a0","note":"code-point pair first=U+00D0 second=U+00E0"}
+{"decoded_hex":"c3b065","ids":[1098,2063],"input_hex":"c390c3a8","note":"code-point pair first=U+00D0 second=U+00E8"}
+{"decoded_hex":"c3b0c3b0","ids":[1098,29668],"input_hex":"c390c3b0","note":"code-point pair first=U+00D0 second=U+00F0"}
+{"decoded_hex":"c3b0c3b8","ids":[1098,16415],"input_hex":"c390c3b8","note":"code-point pair first=U+00D0 second=U+00F8"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c39800","note":"code-point pair first=U+00D8 second=U+0000"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c39808","note":"code-point pair first=U+00D8 second=U+0008"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c39810","note":"code-point pair first=U+00D8 second=U+0010"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c39818","note":"code-point pair first=U+00D8 second=U+0018"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c39820","note":"code-point pair first=U+00D8 second=U+0020"}
+{"decoded_hex":"c3b82028","ids":[1100,1006],"input_hex":"c39828","note":"code-point pair first=U+00D8 second=U+0028"}
+{"decoded_hex":"c3b830","ids":[1100,2692],"input_hex":"c39830","note":"code-point pair first=U+00D8 second=U+0030"}
+{"decoded_hex":"c3b838","ids":[1100,2620],"input_hex":"c39838","note":"code-point pair first=U+00D8 second=U+0038"}
+{"decoded_hex":"c3b82040","ids":[1100,1030],"input_hex":"c39840","note":"code-point pair first=U+00D8 second=U+0040"}
+{"decoded_hex":"c3b868","ids":[1100,2232],"input_hex":"c39848","note":"code-point pair first=U+00D8 second=U+0048"}
+{"decoded_hex":"c3b870","ids":[1100,2361],"input_hex":"c39850","note":"code-point pair first=U+00D8 second=U+0050"}
+{"decoded_hex":"c3b878","ids":[1100,2595],"input_hex":"c39858","note":"code-point pair first=U+00D8 second=U+0058"}
+{"decoded_hex":"c3b82060","ids":[1100,1036],"input_hex":"c39860","note":"code-point pair first=U+00D8 second=U+0060"}
+{"decoded_hex":"c3b868","ids":[1100,2232],"input_hex":"c39868","note":"code-point pair first=U+00D8 second=U+0068"}
+{"decoded_hex":"c3b870","ids":[1100,2361],"input_hex":"c39870","note":"code-point pair first=U+00D8 second=U+0070"}
+{"decoded_hex":"c3b878","ids":[1100,2595],"input_hex":"c39878","note":"code-point pair first=U+00D8 second=U+0078"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398c280","note":"code-point pair first=U+00D8 second=U+0080"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398c288","note":"code-point pair first=U+00D8 second=U+0088"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398c290","note":"code-point pair first=U+00D8 second=U+0090"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398c298","note":"code-point pair first=U+00D8 second=U+0098"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c398c2a0","note":"code-point pair first=U+00D8 second=U+00A0"}
+{"decoded_hex":"c3b8c2a8","ids":[1100,29651],"input_hex":"c398c2a8","note":"code-point pair first=U+00D8 second=U+00A8"}
+{"decoded_hex":"c3b8c2b0","ids":[1100,7737],"input_hex":"c398c2b0","note":"code-point pair first=U+00D8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c398c2b8","note":"code-point pair first=U+00D8 second=U+00B8"}
+{"decoded_hex":"c3b861","ids":[1100,2050],"input_hex":"c398c380","note":"code-point pair first=U+00D8 second=U+00C0"}
+{"decoded_hex":"c3b865","ids":[1100,2063],"input_hex":"c398c388","note":"code-point pair first=U+00D8 second=U+00C8"}
+{"decoded_hex":"c3b8c3b0","ids":[1100,29668],"input_hex":"c398c390","note":"code-point pair first=U+00D8 second=U+00D0"}
+{"decoded_hex":"c3b8c3b8","ids":[1100,16415],"input_hex":"c398c398","note":"code-point pair first=U+00D8 second=U+00D8"}
+{"decoded_hex":"c3b861","ids":[1100,2050],"input_hex":"c398c3a0","note":"code-point pair first=U+00D8 second=U+00E0"}
+{"decoded_hex":"c3b865","ids":[1100,2063],"input_hex":"c398c3a8","note":"code-point pair first=U+00D8 second=U+00E8"}
+{"decoded_hex":"c3b8c3b0","ids":[1100,29668],"input_hex":"c398c3b0","note":"code-point pair first=U+00D8 second=U+00F0"}
+{"decoded_hex":"c3b8c3b8","ids":[1100,16415],"input_hex":"c398c3b8","note":"code-point pair first=U+00D8 second=U+00F8"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a000","note":"code-point pair first=U+00E0 second=U+0000"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a008","note":"code-point pair first=U+00E0 second=U+0008"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a010","note":"code-point pair first=U+00E0 second=U+0010"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a018","note":"code-point pair first=U+00E0 second=U+0018"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a020","note":"code-point pair first=U+00E0 second=U+0020"}
+{"decoded_hex":"612028","ids":[1037,1006],"input_hex":"c3a028","note":"code-point pair first=U+00E0 second=U+0028"}
+{"decoded_hex":"6130","ids":[1037,2692],"input_hex":"c3a030","note":"code-point pair first=U+00E0 second=U+0030"}
+{"decoded_hex":"6138","ids":[1037,2620],"input_hex":"c3a038","note":"code-point pair first=U+00E0 second=U+0038"}
+{"decoded_hex":"612040","ids":[1037,1030],"input_hex":"c3a040","note":"code-point pair first=U+00E0 second=U+0040"}
+{"decoded_hex":"6168","ids":[6289],"input_hex":"c3a048","note":"code-point pair first=U+00E0 second=U+0048"}
+{"decoded_hex":"6170","ids":[9706],"input_hex":"c3a050","note":"code-point pair first=U+00E0 second=U+0050"}
+{"decoded_hex":"6178","ids":[22260],"input_hex":"c3a058","note":"code-point pair first=U+00E0 second=U+0058"}
+{"decoded_hex":"612060","ids":[1037,1036],"input_hex":"c3a060","note":"code-point pair first=U+00E0 second=U+0060"}
+{"decoded_hex":"6168","ids":[6289],"input_hex":"c3a068","note":"code-point pair first=U+00E0 second=U+0068"}
+{"decoded_hex":"6170","ids":[9706],"input_hex":"c3a070","note":"code-point pair first=U+00E0 second=U+0070"}
+{"decoded_hex":"6178","ids":[22260],"input_hex":"c3a078","note":"code-point pair first=U+00E0 second=U+0078"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0c280","note":"code-point pair first=U+00E0 second=U+0080"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0c288","note":"code-point pair first=U+00E0 second=U+0088"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0c290","note":"code-point pair first=U+00E0 second=U+0090"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0c298","note":"code-point pair first=U+00E0 second=U+0098"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"c3a0c2a0","note":"code-point pair first=U+00E0 second=U+00A0"}
+{"decoded_hex":"61c2a8","ids":[1037,29651],"input_hex":"c3a0c2a8","note":"code-point pair first=U+00E0 second=U+00A8"}
+{"decoded_hex":"61c2b0","ids":[1037,7737],"input_hex":"c3a0c2b0","note":"code-point pair first=U+00E0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c3a0c2b8","note":"code-point pair first=U+00E0 second=U+00B8"}
+{"decoded_hex":"6161","ids":[9779],"input_hex":"c3a0c380","note":"code-point pair first=U+00E0 second=U+00C0"}
+{"decoded_hex":"6165","ids":[29347],"input_hex":"c3a0c388","note":"code-point pair first=U+00E0 second=U+00C8"}
+{"decoded_hex":"61c3b0","ids":[1037,29668],"input_hex":"c3a0c390","note":"code-point pair first=U+00E0 second=U+00D0"}
+{"decoded_hex":"61c3b8","ids":[1037,16415],"input_hex":"c3a0c398","note":"code-point pair first=U+00E0 second=U+00D8"}
+{"decoded_hex":"6161","ids":[9779],"input_hex":"c3a0c3a0","note":"code-point pair first=U+00E0 second=U+00E0"}
+{"decoded_hex":"6165","ids":[29347],"input_hex":"c3a0c3a8","note":"code-point pair first=U+00E0 second=U+00E8"}
+{"decoded_hex":"61c3b0","ids":[1037,29668],"input_hex":"c3a0c3b0","note":"code-point pair first=U+00E0 second=U+00F0"}
+{"decoded_hex":"61c3b8","ids":[1037,16415],"input_hex":"c3a0c3b8","note":"code-point pair first=U+00E0 second=U+00F8"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a800","note":"code-point pair first=U+00E8 second=U+0000"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a808","note":"code-point pair first=U+00E8 second=U+0008"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a810","note":"code-point pair first=U+00E8 second=U+0010"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a818","note":"code-point pair first=U+00E8 second=U+0018"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a820","note":"code-point pair first=U+00E8 second=U+0020"}
+{"decoded_hex":"652028","ids":[1041,1006],"input_hex":"c3a828","note":"code-point pair first=U+00E8 second=U+0028"}
+{"decoded_hex":"6530","ids":[1041,2692],"input_hex":"c3a830","note":"code-point pair first=U+00E8 second=U+0030"}
+{"decoded_hex":"6538","ids":[1041,2620],"input_hex":"c3a838","note":"code-point pair first=U+00E8 second=U+0038"}
+{"decoded_hex":"652040","ids":[1041,1030],"input_hex":"c3a840","note":"code-point pair first=U+00E8 second=U+0040"}
+{"decoded_hex":"6568","ids":[15501],"input_hex":"c3a848","note":"code-point pair first=U+00E8 second=U+0048"}
+{"decoded_hex":"6570","ids":[4958],"input_hex":"c3a850","note":"code-point pair first=U+00E8 second=U+0050"}
+{"decoded_hex":"6578","ids":[4654],"input_hex":"c3a858","note":"code-point pair first=U+00E8 second=U+0058"}
+{"decoded_hex":"652060","ids":[1041,1036],"input_hex":"c3a860","note":"code-point pair first=U+00E8 second=U+0060"}
+{"decoded_hex":"6568","ids":[15501],"input_hex":"c3a868","note":"code-point pair first=U+00E8 second=U+0068"}
+{"decoded_hex":"6570","ids":[4958],"input_hex":"c3a870","note":"code-point pair first=U+00E8 second=U+0070"}
+{"decoded_hex":"6578","ids":[4654],"input_hex":"c3a878","note":"code-point pair first=U+00E8 second=U+0078"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8c280","note":"code-point pair first=U+00E8 second=U+0080"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8c288","note":"code-point pair first=U+00E8 second=U+0088"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8c290","note":"code-point pair first=U+00E8 second=U+0090"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8c298","note":"code-point pair first=U+00E8 second=U+0098"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a8c2a0","note":"code-point pair first=U+00E8 second=U+00A0"}
+{"decoded_hex":"65c2a8","ids":[1041,29651],"input_hex":"c3a8c2a8","note":"code-point pair first=U+00E8 second=U+00A8"}
+{"decoded_hex":"65c2b0","ids":[1041,7737],"input_hex":"c3a8c2b0","note":"code-point pair first=U+00E8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c3a8c2b8","note":"code-point pair first=U+00E8 second=U+00B8"}
+{"decoded_hex":"6561","ids":[19413],"input_hex":"c3a8c380","note":"code-point pair first=U+00E8 second=U+00C0"}
+{"decoded_hex":"6565","ids":[25212],"input_hex":"c3a8c388","note":"code-point pair first=U+00E8 second=U+00C8"}
+{"decoded_hex":"65c3b0","ids":[1041,29668],"input_hex":"c3a8c390","note":"code-point pair first=U+00E8 second=U+00D0"}
+{"decoded_hex":"65c3b8","ids":[1041,16415],"input_hex":"c3a8c398","note":"code-point pair first=U+00E8 second=U+00D8"}
+{"decoded_hex":"6561","ids":[19413],"input_hex":"c3a8c3a0","note":"code-point pair first=U+00E8 second=U+00E0"}
+{"decoded_hex":"6565","ids":[25212],"input_hex":"c3a8c3a8","note":"code-point pair first=U+00E8 second=U+00E8"}
+{"decoded_hex":"65c3b0","ids":[1041,29668],"input_hex":"c3a8c3b0","note":"code-point pair first=U+00E8 second=U+00F0"}
+{"decoded_hex":"65c3b8","ids":[1041,16415],"input_hex":"c3a8c3b8","note":"code-point pair first=U+00E8 second=U+00F8"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b000","note":"code-point pair first=U+00F0 second=U+0000"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b008","note":"code-point pair first=U+00F0 second=U+0008"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b010","note":"code-point pair first=U+00F0 second=U+0010"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b018","note":"code-point pair first=U+00F0 second=U+0018"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b020","note":"code-point pair first=U+00F0 second=U+0020"}
+{"decoded_hex":"c3b02028","ids":[1098,1006],"input_hex":"c3b028","note":"code-point pair first=U+00F0 second=U+0028"}
+{"decoded_hex":"c3b030","ids":[1098,2692],"input_hex":"c3b030","note":"code-point pair first=U+00F0 second=U+0030"}
+{"decoded_hex":"c3b038","ids":[1098,2620],"input_hex":"c3b038","note":"code-point pair first=U+00F0 second=U+0038"}
+{"decoded_hex":"c3b02040","ids":[1098,1030],"input_hex":"c3b040","note":"code-point pair first=U+00F0 second=U+0040"}
+{"decoded_hex":"c3b068","ids":[1098,2232],"input_hex":"c3b048","note":"code-point pair first=U+00F0 second=U+0048"}
+{"decoded_hex":"c3b070","ids":[1098,2361],"input_hex":"c3b050","note":"code-point pair first=U+00F0 second=U+0050"}
+{"decoded_hex":"c3b078","ids":[1098,2595],"input_hex":"c3b058","note":"code-point pair first=U+00F0 second=U+0058"}
+{"decoded_hex":"c3b02060","ids":[1098,1036],"input_hex":"c3b060","note":"code-point pair first=U+00F0 second=U+0060"}
+{"decoded_hex":"c3b068","ids":[1098,2232],"input_hex":"c3b068","note":"code-point pair first=U+00F0 second=U+0068"}
+{"decoded_hex":"c3b070","ids":[1098,2361],"input_hex":"c3b070","note":"code-point pair first=U+00F0 second=U+0070"}
+{"decoded_hex":"c3b078","ids":[1098,2595],"input_hex":"c3b078","note":"code-point pair first=U+00F0 second=U+0078"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0c280","note":"code-point pair first=U+00F0 second=U+0080"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0c288","note":"code-point pair first=U+00F0 second=U+0088"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0c290","note":"code-point pair first=U+00F0 second=U+0090"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0c298","note":"code-point pair first=U+00F0 second=U+0098"}
+{"decoded_hex":"c3b0","ids":[1098],"input_hex":"c3b0c2a0","note":"code-point pair first=U+00F0 second=U+00A0"}
+{"decoded_hex":"c3b0c2a8","ids":[1098,29651],"input_hex":"c3b0c2a8","note":"code-point pair first=U+00F0 second=U+00A8"}
+{"decoded_hex":"c3b0c2b0","ids":[1098,7737],"input_hex":"c3b0c2b0","note":"code-point pair first=U+00F0 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c3b0c2b8","note":"code-point pair first=U+00F0 second=U+00B8"}
+{"decoded_hex":"c3b061","ids":[1098,2050],"input_hex":"c3b0c380","note":"code-point pair first=U+00F0 second=U+00C0"}
+{"decoded_hex":"c3b065","ids":[1098,2063],"input_hex":"c3b0c388","note":"code-point pair first=U+00F0 second=U+00C8"}
+{"decoded_hex":"c3b0c3b0","ids":[1098,29668],"input_hex":"c3b0c390","note":"code-point pair first=U+00F0 second=U+00D0"}
+{"decoded_hex":"c3b0c3b8","ids":[1098,16415],"input_hex":"c3b0c398","note":"code-point pair first=U+00F0 second=U+00D8"}
+{"decoded_hex":"c3b061","ids":[1098,2050],"input_hex":"c3b0c3a0","note":"code-point pair first=U+00F0 second=U+00E0"}
+{"decoded_hex":"c3b065","ids":[1098,2063],"input_hex":"c3b0c3a8","note":"code-point pair first=U+00F0 second=U+00E8"}
+{"decoded_hex":"c3b0c3b0","ids":[1098,29668],"input_hex":"c3b0c3b0","note":"code-point pair first=U+00F0 second=U+00F0"}
+{"decoded_hex":"c3b0c3b8","ids":[1098,16415],"input_hex":"c3b0c3b8","note":"code-point pair first=U+00F0 second=U+00F8"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b800","note":"code-point pair first=U+00F8 second=U+0000"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b808","note":"code-point pair first=U+00F8 second=U+0008"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b810","note":"code-point pair first=U+00F8 second=U+0010"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b818","note":"code-point pair first=U+00F8 second=U+0018"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b820","note":"code-point pair first=U+00F8 second=U+0020"}
+{"decoded_hex":"c3b82028","ids":[1100,1006],"input_hex":"c3b828","note":"code-point pair first=U+00F8 second=U+0028"}
+{"decoded_hex":"c3b830","ids":[1100,2692],"input_hex":"c3b830","note":"code-point pair first=U+00F8 second=U+0030"}
+{"decoded_hex":"c3b838","ids":[1100,2620],"input_hex":"c3b838","note":"code-point pair first=U+00F8 second=U+0038"}
+{"decoded_hex":"c3b82040","ids":[1100,1030],"input_hex":"c3b840","note":"code-point pair first=U+00F8 second=U+0040"}
+{"decoded_hex":"c3b868","ids":[1100,2232],"input_hex":"c3b848","note":"code-point pair first=U+00F8 second=U+0048"}
+{"decoded_hex":"c3b870","ids":[1100,2361],"input_hex":"c3b850","note":"code-point pair first=U+00F8 second=U+0050"}
+{"decoded_hex":"c3b878","ids":[1100,2595],"input_hex":"c3b858","note":"code-point pair first=U+00F8 second=U+0058"}
+{"decoded_hex":"c3b82060","ids":[1100,1036],"input_hex":"c3b860","note":"code-point pair first=U+00F8 second=U+0060"}
+{"decoded_hex":"c3b868","ids":[1100,2232],"input_hex":"c3b868","note":"code-point pair first=U+00F8 second=U+0068"}
+{"decoded_hex":"c3b870","ids":[1100,2361],"input_hex":"c3b870","note":"code-point pair first=U+00F8 second=U+0070"}
+{"decoded_hex":"c3b878","ids":[1100,2595],"input_hex":"c3b878","note":"code-point pair first=U+00F8 second=U+0078"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8c280","note":"code-point pair first=U+00F8 second=U+0080"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8c288","note":"code-point pair first=U+00F8 second=U+0088"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8c290","note":"code-point pair first=U+00F8 second=U+0090"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8c298","note":"code-point pair first=U+00F8 second=U+0098"}
+{"decoded_hex":"c3b8","ids":[1100],"input_hex":"c3b8c2a0","note":"code-point pair first=U+00F8 second=U+00A0"}
+{"decoded_hex":"c3b8c2a8","ids":[1100,29651],"input_hex":"c3b8c2a8","note":"code-point pair first=U+00F8 second=U+00A8"}
+{"decoded_hex":"c3b8c2b0","ids":[1100,7737],"input_hex":"c3b8c2b0","note":"code-point pair first=U+00F8 second=U+00B0"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"c3b8c2b8","note":"code-point pair first=U+00F8 second=U+00B8"}
+{"decoded_hex":"c3b861","ids":[1100,2050],"input_hex":"c3b8c380","note":"code-point pair first=U+00F8 second=U+00C0"}
+{"decoded_hex":"c3b865","ids":[1100,2063],"input_hex":"c3b8c388","note":"code-point pair first=U+00F8 second=U+00C8"}
+{"decoded_hex":"c3b8c3b0","ids":[1100,29668],"input_hex":"c3b8c390","note":"code-point pair first=U+00F8 second=U+00D0"}
+{"decoded_hex":"c3b8c3b8","ids":[1100,16415],"input_hex":"c3b8c398","note":"code-point pair first=U+00F8 second=U+00D8"}
+{"decoded_hex":"c3b861","ids":[1100,2050],"input_hex":"c3b8c3a0","note":"code-point pair first=U+00F8 second=U+00E0"}
+{"decoded_hex":"c3b865","ids":[1100,2063],"input_hex":"c3b8c3a8","note":"code-point pair first=U+00F8 second=U+00E8"}
+{"decoded_hex":"c3b8c3b0","ids":[1100,29668],"input_hex":"c3b8c3b0","note":"code-point pair first=U+00F8 second=U+00F0"}
+{"decoded_hex":"c3b8c3b8","ids":[1100,16415],"input_hex":"c3b8c3b8","note":"code-point pair first=U+00F8 second=U+00F8"}
+{"decoded_hex":"646f6e20272074","ids":[2123,1005,1056],"input_hex":"646f6e2774","note":"ASCII apostrophe inside a word"}
+{"decoded_hex":"646f6e20272074","ids":[2123,1005,1056],"input_hex":"444f4e2754","note":"uppercase ASCII apostrophe inside a word"}
+{"decoded_hex":"312c203233342e203536","ids":[1015,1010,22018,1012,5179],"input_hex":"312c3233342e3536","note":"punctuation adjacent to digits"}
+{"decoded_hex":"332e20313431353920322c20373138203721","ids":[1017,1012,15471,28154,1016,1010,6390,2620,1021,999],"input_hex":"332e313431353920322c373138203721","note":"decimal comma and terminal punctuation"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610d62","note":"embedded carriage return"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610a62","note":"embedded line feed"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610d0a62","note":"embedded CRLF"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610962","note":"embedded tab"}
+{"decoded_hex":"6c656164696e67","ids":[2877],"input_hex":"206c656164696e67","note":"one leading space"}
+{"decoded_hex":"6c656164696e67","ids":[2877],"input_hex":"20206c656164696e67","note":"two leading spaces"}
+{"decoded_hex":"747261696c696e67","ids":[12542],"input_hex":"747261696c696e6720","note":"one trailing space"}
+{"decoded_hex":"747261696c696e67","ids":[12542],"input_hex":"747261696c696e672020","note":"two trailing spaces"}
+{"decoded_hex":"776f7264","ids":[2773],"input_hex":"20776f7264","note":"space before a word"}
+{"decoded_hex":"21","ids":[999],"input_hex":"2021","note":"space before punctuation"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"6120202062","note":"three spaces between words"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"61202020","note":"three trailing spaces"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610a0a62","note":"blank line"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"610d0a0d0a62","note":"CRLF blank line"}
+{"decoded_hex":"","ids":[],"input_hex":"c2a0","note":"U+00A0 no-break space alone"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"61c2a062","note":"U+00A0 between letters"}
+{"decoded_hex":"","ids":[],"input_hex":"e280a8","note":"U+2028 line separator alone"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"61e280a862","note":"U+2028 between letters"}
+{"decoded_hex":"","ids":[],"input_hex":"e280a9","note":"U+2029 paragraph separator alone"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"61e280a962","note":"U+2029 between letters"}
+{"decoded_hex":"","ids":[],"input_hex":"e38080","note":"U+3000 ideographic space alone"}
+{"decoded_hex":"612062","ids":[1037,1038],"input_hex":"61e3808062","note":"U+3000 between letters"}
+{"decoded_hex":"6162","ids":[11113],"input_hex":"610062","note":"NUL between letters"}
+{"decoded_hex":"","ids":[],"input_hex":"01070b0c1b7f","note":"control-character run"}
+{"decoded_hex":"616263","ids":[5925],"input_hex":"6101627f63","note":"embedded control characters"}
+{"decoded_hex":"","ids":[],"input_hex":"0d0a0920","note":"whitespace-only mixture"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"c3a9","note":"precomposed e-acute"}
+{"decoded_hex":"65","ids":[1041],"input_hex":"65cc81","note":"decomposed e-acute"}
+{"decoded_hex":"63616665","ids":[7668],"input_hex":"636166c3a9","note":"precomposed cafe"}
+{"decoded_hex":"63616665","ids":[7668],"input_hex":"63616665cc81","note":"decomposed cafe"}
+{"decoded_hex":"726573756d65","ids":[13746],"input_hex":"72c3a973756dc3a9","note":"precomposed resume"}
+{"decoded_hex":"726573756d65","ids":[13746],"input_hex":"7265cc8173756d65cc81","note":"decomposed resume"}
+{"decoded_hex":"616e677374726f6d","ids":[17076,15687],"input_hex":"c3856e67737472c3b66d","note":"precomposed Angstrom word"}
+{"decoded_hex":"616e677374726f6d","ids":[17076,15687],"input_hex":"41cc8a6e677374726fcc886d","note":"decomposed Angstrom word"}
+{"decoded_hex":"e4b8ad20e6968720746f6b656e697a6572205b554e4b5d205b554e4b5d","ids":[1746,1861,19204,17629,100,100],"input_hex":"e4b8ade6968720746f6b656e697a657220e5ad97e88a82","note":"Chinese mixed with ASCII"}
+{"decoded_hex":"e697a520e69cac20e8aa9e20e381aee38386e382ade382b9e3838820e3808120e381b2e38289e3818be381aae381a8e382abe382bfe382abe3838a20e38082","ids":[1864,1876,1950,1671,30239,30227,30233,30240,1635,1673,30211,30177,30193,30192,30226,30235,30226,30241,1636],"input_hex":"e697a5e69cace8aa9ee381aee38386e382ade382b9e38388e38081e381b2e38289e3818ce381aae381a8e382abe382bfe382abe3838ae38082","note":"Japanese scripts and punctuation"}
+{"decoded_hex":"e18492e185a1e186abe18480e185aee186a8e1848be185a520e18490e185a6e186a8e18489e185b3e18490e185b3e1848be185aa20e18490e185a9e1848fe185b3e18482e185a1e1848be185b5e1848ce185a5","ids":[1469,30006,30021,29991,30014,30020,29999,30008,1467,30009,30020,29997,30017,30003,30017,29999,30012,1467,30011,30002,30017,29992,30006,29999,30019,30000,30008],"input_hex":"ed959ceab5adec96b420ed858dec8aa4ed8ab8ec998020ed86a0ed81aceb8298ec9db4eca080","note":"Korean sentence"}
+{"decoded_hex":"d0bfd180d0b8d0b2d0b5d1822c20d0bcd0b8d18021","ids":[1194,16856,10325,25529,15290,22919,1010,1191,10325,16856,999],"input_hex":"d09fd180d0b8d0b2d0b5d1822c20d0bcd0b8d18021","note":"Cyrillic sentence"}
+{"decoded_hex":"656e676c69736820e4b8ad20e6968720d8a7d984d8b9d8b1d8a8d98ad8a920e0a4b9e0a4bfe0a4a8e0a4a6e0a58020e18492e185a1e186abe18480e185aee186a8e1848be185a5","ids":[2394,1746,1861,1270,23673,29830,17149,29816,14498,19433,1339,29877,29863,29861,29878,1469,30006,30021,29991,30014,30020,29999,30008],"input_hex":"456e676c69736820e4b8ade6968720d8a7d984d8b9d8b1d8a8d98ad8a920e0a4b9e0a4bfe0a4a8e0a58de0a4a6e0a58020ed959ceab5adec96b4","note":"mixed scripts"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"f09f91a9e2808df09f92bb","note":"emoji ZWJ woman technologist"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"f09f91a8e2808df09f91a9e2808df09f91a7e2808df09f91a6","note":"emoji ZWJ family"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"f09f87abf09f87b7f09f87aff09f87b5f09f87a7f09f87b7","note":"regional-indicator flags"}
+{"decoded_hex":"5b554e4b5d205b554e4b5d","ids":[100,100],"input_hex":"31efb88fe283a32032efb88fe283a3","note":"keycap sequences"}
+{"decoded_hex":"61","ids":[1037],"input_hex":"61","note":"WordPiece word length=1; max_input_chars_per_word=100"}
+{"decoded_hex":"6161","ids":[9779],"input_hex":"6161","note":"WordPiece word length=2; max_input_chars_per_word=100"}
+{"decoded_hex":"61616161616161616161","ids":[13360,11057,11057,11057,2050],"input_hex":"61616161616161616161","note":"WordPiece word length=10; max_input_chars_per_word=100"}
+{"decoded_hex":"616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","ids":[13360,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057],"input_hex":"616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","note":"WordPiece word length=99; max_input_chars_per_word=100"}
+{"decoded_hex":"61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","ids":[13360,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,11057,2050],"input_hex":"61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","note":"WordPiece word length=100; max_input_chars_per_word=100"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","note":"WordPiece word length=101; max_input_chars_per_word=100"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","note":"WordPiece word length=128; max_input_chars_per_word=100"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161","note":"WordPiece word length=256; max_input_chars_per_word=100"}
+{"decoded_hex":"68656c6c6f20776f726c64","ids":[7592,2088],"input_hex":"48656c6c6f20574f524c44","note":"case-fold comparison mixed case"}
+{"decoded_hex":"68656c6c6f20776f726c64","ids":[7592,2088],"input_hex":"68656c6c6f20776f726c64","note":"case-fold comparison lowercase"}
+{"decoded_hex":"5b434c535d2068656c6c6f205b5345505d","ids":[101,7592,102],"input_hex":"5b434c535d68656c6c6f5b5345505d","note":"literal template tokens without automatic template"}
+{"decoded_hex":"5b20636c73205d","ids":[1031,18856,2015,1033],"input_hex":"5b636c735d","note":"case-mismatched special spelling"}
+{"decoded_hex":"5b20756e","ids":[1031,4895],"input_hex":"5b554e","note":"partial special spelling"}
+{"decoded_hex":"61626320e4b8ad20e696872078797a","ids":[5925,1746,1861,1060,2100,2480],"input_hex":"616263e4b8ade6968778797a","note":"Chinese characters inside ASCII word"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"68656c6c6ff09fa496776f726c64","note":"unknown emoji inside word"}
+{"decoded_hex":"5b554e4b5d","ids":[100],"input_hex":"39393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939393939","note":"256-digit run"}

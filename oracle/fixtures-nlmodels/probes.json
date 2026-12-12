@@ -1,0 +1,7239 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "models": {
+    "bert-base-uncased": {
+      "added_len": 5,
+      "family": "WordPiece",
+      "model_path": "vendor/tokbench/data/models/bert-base-uncased/tokenizer.json",
+      "model_sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+      "probe_count": 76,
+      "probes": [
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "Hello WORLD",
+          "input_hex": "48656c6c6f20574f524c44",
+          "interpretation": "BertNormalizer lowercase=true folds ASCII case.",
+          "kind": "normalize",
+          "name": "normalize_ascii_case",
+          "normalized": "hello world",
+          "normalized_hex": "68656c6c6f20776f726c64",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "CAFÉ ÉCOLE",
+          "input_hex": "434146c38920c389434f4c45",
+          "interpretation": "strip_accents=null inherits lowercase=true, so accents are removed after NFD.",
+          "kind": "normalize",
+          "name": "normalize_precomposed_accent",
+          "normalized": "cafe ecole",
+          "normalized_hex": "636166652065636f6c65",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "café résumé",
+          "input_hex": "63616665cc81207265cc8173756d65cc81",
+          "interpretation": "Combining marks are removed by accent stripping.",
+          "kind": "normalize",
+          "name": "normalize_decomposed_accent",
+          "normalized": "cafe resume",
+          "normalized_hex": "6361666520726573756d65",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "abc中文xyz",
+          "input_hex": "616263e4b8ade6968778797a",
+          "interpretation": "handle_chinese_chars=true inserts spaces around each CJK-range ideograph.",
+          "kind": "normalize",
+          "name": "normalize_chinese",
+          "normalized": "abc 中  文 xyz",
+          "normalized_hex": "61626320e4b8ad2020e696872078797a",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "a\u0000b\u0001\u000bc�d",
+          "input_hex": "610062010b63efbfbd64",
+          "interpretation": "clean_text removes NUL, non-TAB/LF/CR controls, and U+FFFD before whitespace canonicalization.",
+          "kind": "normalize",
+          "name": "normalize_controls",
+          "normalized": "abcd",
+          "normalized_hex": "61626364",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "a b　c",
+          "input_hex": "61c2a062e3808063",
+          "interpretation": "Unicode whitespace becomes ASCII space under clean_text.",
+          "kind": "normalize",
+          "name": "normalize_unicode_whitespace",
+          "normalized": "a b c",
+          "normalized_hex": "6120622063",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "Baseline empty input without template insertion.",
+          "kind": "encode",
+          "name": "empty",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            7592
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "Single lowercase ASCII word.",
+          "kind": "encode",
+          "name": "ascii_hello",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "Hello WORLD",
+          "input_hex": "48656c6c6f20574f524c44",
+          "interpretation": "Uppercase input exercises BertNormalizer case folding.",
+          "kind": "encode",
+          "name": "ascii_Hello_WORLD",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "hello world",
+          "input_hex": "68656c6c6f20776f726c64",
+          "interpretation": "Lowercase comparison for the preceding mixed-case input.",
+          "kind": "encode",
+          "name": "ascii_hello_world",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "74686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+            "ok": true,
+            "text": "the quick brown fox jumps over the lazy dog."
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "74686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+            "ok": true,
+            "text": "the quick brown fox jumps over the lazy dog."
+          },
+          "ids": [
+            1996,
+            4248,
+            2829,
+            4419,
+            14523,
+            2058,
+            1996,
+            13971,
+            3899,
+            1012
+          ],
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "input_hex": "54686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+          "interpretation": "Ordinary sentence with terminal punctuation.",
+          "kind": "encode",
+          "name": "standard_sentence",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              10,
+              15
+            ],
+            [
+              16,
+              19
+            ],
+            [
+              20,
+              25
+            ],
+            [
+              26,
+              30
+            ],
+            [
+              31,
+              34
+            ],
+            [
+              35,
+              39
+            ],
+            [
+              40,
+              43
+            ],
+            [
+              43,
+              44
+            ]
+          ],
+          "token_strings": [
+            "the",
+            "quick",
+            "brown",
+            "fox",
+            "jumps",
+            "over",
+            "the",
+            "lazy",
+            "dog",
+            "."
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "2121213f2e2c203b203a",
+            "ok": true,
+            "text": "!!!?., ; :"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "2121213f2e2c203b203a",
+            "ok": true,
+            "text": "!!!?., ; :"
+          },
+          "ids": [
+            999,
+            999,
+            999,
+            1029,
+            1012,
+            1010,
+            1025,
+            1024
+          ],
+          "input": "!!!?.,;:",
+          "input_hex": "2121213f2e2c3b3a",
+          "interpretation": "BertPreTokenizer isolates punctuation runs into individual units.",
+          "kind": "encode",
+          "name": "punctuation_only",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "token_strings": [
+            "!",
+            "!",
+            "!",
+            "?",
+            ".",
+            ",",
+            ";",
+            ":"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f2c20776f726c64212063616e20272074",
+            "ok": true,
+            "text": "hello, world! can ' t"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f2c20776f726c64212063616e20272074",
+            "ok": true,
+            "text": "hello, world! can ' t"
+          },
+          "ids": [
+            7592,
+            1010,
+            2088,
+            999,
+            2064,
+            1005,
+            1056
+          ],
+          "input": "hello,world!can't",
+          "input_hex": "68656c6c6f2c776f726c642163616e2774",
+          "interpretation": "Punctuation and apostrophe boundaries inside ASCII text.",
+          "kind": "encode",
+          "name": "punctuation_adjacent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              11
+            ],
+            [
+              11,
+              12
+            ],
+            [
+              12,
+              15
+            ],
+            [
+              15,
+              16
+            ],
+            [
+              16,
+              17
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            ",",
+            "world",
+            "!",
+            "can",
+            "'",
+            "t"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3031323334353637383920312c203233342e203536202d203432",
+            "ok": true,
+            "text": "0123456789 1, 234. 56 - 42"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "3031323334353637383920312c203233342e203536202d203432",
+            "ok": true,
+            "text": "0123456789 1, 234. 56 - 42"
+          },
+          "ids": [
+            5890,
+            21926,
+            19961,
+            2575,
+            2581,
+            2620,
+            2683,
+            1015,
+            1010,
+            22018,
+            1012,
+            5179,
+            1011,
+            4413
+          ],
+          "input": "0123456789 1,234.56 -42",
+          "input_hex": "3031323334353637383920312c3233342e3536202d3432",
+          "interpretation": "Digit runs and numeric punctuation.",
+          "kind": "encode",
+          "name": "digits",
+          "offsets": [
+            [
+              0,
+              2
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              8,
+              9
+            ],
+            [
+              9,
+              10
+            ],
+            [
+              11,
+              12
+            ],
+            [
+              12,
+              13
+            ],
+            [
+              13,
+              16
+            ],
+            [
+              16,
+              17
+            ],
+            [
+              17,
+              19
+            ],
+            [
+              20,
+              21
+            ],
+            [
+              21,
+              23
+            ]
+          ],
+          "token_strings": [
+            "01",
+            "##23",
+            "##45",
+            "##6",
+            "##7",
+            "##8",
+            "##9",
+            "1",
+            ",",
+            "234",
+            ".",
+            "56",
+            "-",
+            "42"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": " \t\r\n  ",
+          "input_hex": "20090d0a2020",
+          "interpretation": "ASCII whitespace handling through clean_text and BertPreTokenizer.",
+          "kind": "encode",
+          "name": "whitespace_only",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "  hello world  ",
+          "input_hex": "202068656c6c6f20776f726c642020",
+          "interpretation": "Leading, separating, and trailing spaces.",
+          "kind": "encode",
+          "name": "leading_trailing_space",
+          "offsets": [
+            [
+              2,
+              7
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6361666520726573756d65",
+            "ok": true,
+            "text": "cafe resume"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6361666520726573756d65",
+            "ok": true,
+            "text": "cafe resume"
+          },
+          "ids": [
+            7668,
+            13746
+          ],
+          "input": "café résumé",
+          "input_hex": "636166c3a92072c3a973756dc3a9",
+          "interpretation": "Precomposed Latin accents with lowercase=true and strip_accents=null.",
+          "kind": "encode",
+          "name": "precomposed_accent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              14
+            ]
+          ],
+          "token_strings": [
+            "cafe",
+            "resume"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6361666520726573756d65",
+            "ok": true,
+            "text": "cafe resume"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6361666520726573756d65",
+            "ok": true,
+            "text": "cafe resume"
+          },
+          "ids": [
+            7668,
+            13746
+          ],
+          "input": "café résumé",
+          "input_hex": "63616665cc81207265cc8173756d65cc81",
+          "interpretation": "Combining-acute comparison for accent stripping.",
+          "kind": "encode",
+          "name": "decomposed_accent",
+          "offsets": [
+            [
+              0,
+              4
+            ],
+            [
+              7,
+              15
+            ]
+          ],
+          "token_strings": [
+            "cafe",
+            "resume"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "636166652065636f6c65",
+            "ok": true,
+            "text": "cafe ecole"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "636166652065636f6c65",
+            "ok": true,
+            "text": "cafe ecole"
+          },
+          "ids": [
+            7668,
+            12431
+          ],
+          "input": "CAFÉ ÉCOLE",
+          "input_hex": "434146c38920c389434f4c45",
+          "interpretation": "Case folding precedes accent removal.",
+          "kind": "encode",
+          "name": "uppercase_accent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              12
+            ]
+          ],
+          "token_strings": [
+            "cafe",
+            "ecole"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "ids": [
+            1041
+          ],
+          "input": "é",
+          "input_hex": "c3a9",
+          "interpretation": "Single precomposed e-acute.",
+          "kind": "encode",
+          "name": "accent_minimal_e",
+          "offsets": [
+            [
+              0,
+              2
+            ]
+          ],
+          "token_strings": [
+            "e"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "ids": [
+            1041
+          ],
+          "input": "é",
+          "input_hex": "65cc81",
+          "interpretation": "Single decomposed e-acute.",
+          "kind": "encode",
+          "name": "accent_minimal_decomposed",
+          "offsets": [
+            [
+              0,
+              1
+            ]
+          ],
+          "token_strings": [
+            "e"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6fc593756620c39f2073747261c39f65",
+            "ok": true,
+            "text": "oœuf ß straße"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6fc593756620c39f2073747261c39f65",
+            "ok": true,
+            "text": "oœuf ß straße"
+          },
+          "ids": [
+            1051,
+            29674,
+            16093,
+            1096,
+            2358,
+            27807
+          ],
+          "input": "oœuf ß Straße",
+          "input_hex": "6fc593756620c39f2053747261c39f65",
+          "interpretation": "Non-combining Latin letters are not assumed to be accent-stripped.",
+          "kind": "encode",
+          "name": "latin_ligature",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              9,
+              11
+            ],
+            [
+              11,
+              16
+            ]
+          ],
+          "token_strings": [
+            "o",
+            "##œ",
+            "##uf",
+            "ß",
+            "st",
+            "##raße"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "d0bfd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+            "ok": true,
+            "text": "привет мир"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "d0bfd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+            "ok": true,
+            "text": "привет мир"
+          },
+          "ids": [
+            1194,
+            16856,
+            10325,
+            25529,
+            15290,
+            22919,
+            1191,
+            10325,
+            16856
+          ],
+          "input": "Привет мир",
+          "input_hex": "d09fd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+          "interpretation": "Cyrillic case folding and OOV behavior.",
+          "kind": "encode",
+          "name": "cyrillic",
+          "offsets": [
+            [
+              0,
+              2
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              8,
+              10
+            ],
+            [
+              10,
+              12
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              15,
+              17
+            ],
+            [
+              17,
+              19
+            ]
+          ],
+          "token_strings": [
+            "п",
+            "##р",
+            "##и",
+            "##в",
+            "##е",
+            "##т",
+            "м",
+            "##и",
+            "##р"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "e4b8ad20e69687",
+            "ok": true,
+            "text": "中 文"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "e4b8ad20e69687",
+            "ok": true,
+            "text": "中 文"
+          },
+          "ids": [
+            1746,
+            1861
+          ],
+          "input": "中文",
+          "input_hex": "e4b8ade69687",
+          "interpretation": "handle_chinese_chars=true surrounds Chinese characters with boundaries.",
+          "kind": "encode",
+          "name": "cjk",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              6
+            ]
+          ],
+          "token_strings": [
+            "中",
+            "文"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "61626320e4b8ad20e696872078797a",
+            "ok": true,
+            "text": "abc 中 文 xyz"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "61626320e4b8ad20e696872078797a",
+            "ok": true,
+            "text": "abc 中 文 xyz"
+          },
+          "ids": [
+            5925,
+            1746,
+            1861,
+            1060,
+            2100,
+            2480
+          ],
+          "input": "abc中文xyz",
+          "input_hex": "616263e4b8ade6968778797a",
+          "interpretation": "Chinese characters embedded in an ASCII word.",
+          "kind": "encode",
+          "name": "cjk_mixed",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              9,
+              10
+            ],
+            [
+              10,
+              11
+            ],
+            [
+              11,
+              12
+            ]
+          ],
+          "token_strings": [
+            "abc",
+            "中",
+            "文",
+            "x",
+            "##y",
+            "##z"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "e4b8ad20e69687",
+            "ok": true,
+            "text": "中 文"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "e4b8ad20e69687",
+            "ok": true,
+            "text": "中 文"
+          },
+          "ids": [
+            1746,
+            1861
+          ],
+          "input": "中 文",
+          "input_hex": "e4b8ad20e69687",
+          "interpretation": "Explicitly spaced Chinese comparison.",
+          "kind": "encode",
+          "name": "cjk_spaced",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              4,
+              7
+            ]
+          ],
+          "token_strings": [
+            "中",
+            "文"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "e697a520e69cac20e8aa9e20e381aee38386e382ade382b9e38388",
+            "ok": true,
+            "text": "日 本 語 のテキスト"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "e697a520e69cac20e8aa9e20e381aee38386e382ade382b9e38388",
+            "ok": true,
+            "text": "日 本 語 のテキスト"
+          },
+          "ids": [
+            1864,
+            1876,
+            1950,
+            1671,
+            30239,
+            30227,
+            30233,
+            30240
+          ],
+          "input": "日本語のテキスト",
+          "input_hex": "e697a5e69cace8aa9ee381aee38386e382ade382b9e38388",
+          "interpretation": "Japanese characters and script boundaries.",
+          "kind": "encode",
+          "name": "japanese",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              9,
+              12
+            ],
+            [
+              12,
+              15
+            ],
+            [
+              15,
+              18
+            ],
+            [
+              18,
+              21
+            ],
+            [
+              21,
+              24
+            ]
+          ],
+          "token_strings": [
+            "日",
+            "本",
+            "語",
+            "の",
+            "##テ",
+            "##キ",
+            "##ス",
+            "##ト"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "e18492e185a1e186abe18480e185aee186a8e1848be185a520e18490e185a6e186a8e18489e185b3e18490e185b3",
+            "ok": true,
+            "text": "한국어 텍스트"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "e18492e185a1e186abe18480e185aee186a8e1848be185a520e18490e185a6e186a8e18489e185b3e18490e185b3",
+            "ok": true,
+            "text": "한국어 텍스트"
+          },
+          "ids": [
+            1469,
+            30006,
+            30021,
+            29991,
+            30014,
+            30020,
+            29999,
+            30008,
+            1467,
+            30009,
+            30020,
+            29997,
+            30017,
+            30003,
+            30017
+          ],
+          "input": "한국어 텍스트",
+          "input_hex": "ed959ceab5adec96b420ed858dec8aa4ed8ab8",
+          "interpretation": "Hangul handling and vocabulary coverage.",
+          "kind": "encode",
+          "name": "korean",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              13,
+              16
+            ],
+            [
+              13,
+              16
+            ],
+            [
+              16,
+              19
+            ],
+            [
+              16,
+              19
+            ]
+          ],
+          "token_strings": [
+            "ᄒ",
+            "##ᅡ",
+            "##ᆫ",
+            "##ᄀ",
+            "##ᅮ",
+            "##ᆨ",
+            "##ᄋ",
+            "##ᅥ",
+            "ᄐ",
+            "##ᅦ",
+            "##ᆨ",
+            "##ᄉ",
+            "##ᅳ",
+            "##ᄐ",
+            "##ᅳ"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "ids": [
+            11113
+          ],
+          "input": "a\u0000b",
+          "input_hex": "610062",
+          "interpretation": "clean_text=true removes C0 controls other than whitespace.",
+          "kind": "encode",
+          "name": "control_nul",
+          "offsets": [
+            [
+              0,
+              3
+            ]
+          ],
+          "token_strings": [
+            "ab"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "ids": [
+            11113
+          ],
+          "input": "a\u0001\u0007\u000b\f\u001bb",
+          "input_hex": "6101070b0c1b7f62",
+          "interpretation": "Control and DEL handling, including VT and FF.",
+          "kind": "encode",
+          "name": "control_run",
+          "offsets": [
+            [
+              0,
+              8
+            ]
+          ],
+          "token_strings": [
+            "ab"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6162",
+            "ok": true,
+            "text": "ab"
+          },
+          "ids": [
+            11113
+          ],
+          "input": "a�b",
+          "input_hex": "61efbfbd62",
+          "interpretation": "U+FFFD handling by BertNormalizer clean_text.",
+          "kind": "encode",
+          "name": "replacement_char",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "ab"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "717a787776756b6a",
+            "ok": true,
+            "text": "qzxwvukj"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "717a787776756b6a",
+            "ok": true,
+            "text": "qzxwvukj"
+          },
+          "ids": [
+            1053,
+            2480,
+            2595,
+            2860,
+            19722,
+            2243,
+            3501
+          ],
+          "input": "qzxwvukj",
+          "input_hex": "717a787776756b6a",
+          "interpretation": "A rare ASCII word can still segment completely; OOV requires a missing greedy WordPiece path.",
+          "kind": "encode",
+          "name": "segmentable_rare_ascii",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "token_strings": [
+            "q",
+            "##z",
+            "##x",
+            "##w",
+            "##vu",
+            "##k",
+            "##j"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "hello🤖world",
+          "input_hex": "68656c6c6ff09fa496776f726c64",
+          "interpretation": "A word containing an unknown emoji exercises all-or-nothing WordPiece failure.",
+          "kind": "encode",
+          "name": "unknown_emoji",
+          "offsets": [
+            [
+              0,
+              14
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "🤖",
+          "input_hex": "f09fa496",
+          "interpretation": "Single non-vocabulary character.",
+          "kind": "encode",
+          "name": "single_emoji",
+          "offsets": [
+            [
+              0,
+              4
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "[UNK]",
+          "input_hex": "5b554e4b5d",
+          "interpretation": "Exact special added-token spelling.",
+          "kind": "encode",
+          "name": "unk_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d",
+            "ok": true,
+            "text": "[CLS]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            101
+          ],
+          "input": "[CLS]",
+          "input_hex": "5b434c535d",
+          "interpretation": "Exact CLS added-token spelling without template insertion.",
+          "kind": "encode",
+          "name": "cls_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "[CLS]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b5345505d",
+            "ok": true,
+            "text": "[SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            102
+          ],
+          "input": "[SEP]",
+          "input_hex": "5b5345505d",
+          "interpretation": "Exact SEP added-token spelling without template insertion.",
+          "kind": "encode",
+          "name": "sep_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "[SEP]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b5041445d",
+            "ok": true,
+            "text": "[PAD]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0
+          ],
+          "input": "[PAD]",
+          "input_hex": "5b5041445d",
+          "interpretation": "Exact PAD added-token spelling.",
+          "kind": "encode",
+          "name": "pad_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "[PAD]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b4d41534b5d",
+            "ok": true,
+            "text": "[MASK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            103
+          ],
+          "input": "[MASK]",
+          "input_hex": "5b4d41534b5d",
+          "interpretation": "Exact MASK added-token spelling.",
+          "kind": "encode",
+          "name": "mask_literal",
+          "offsets": [
+            [
+              0,
+              6
+            ]
+          ],
+          "token_strings": [
+            "[MASK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "78205b434c535d2079205b5345505d207a",
+            "ok": true,
+            "text": "x [CLS] y [SEP] z"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "782079207a",
+            "ok": true,
+            "text": "x y z"
+          },
+          "ids": [
+            1060,
+            101,
+            1061,
+            102,
+            1062
+          ],
+          "input": "x[CLS]y[SEP]z",
+          "input_hex": "785b434c535d795b5345505d7a",
+          "interpretation": "Added tokens are extracted between letters without whitespace.",
+          "kind": "encode",
+          "name": "special_embedded",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              12
+            ],
+            [
+              12,
+              13
+            ]
+          ],
+          "token_strings": [
+            "x",
+            "[CLS]",
+            "y",
+            "[SEP]",
+            "z"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d205b5345505d205b4d41534b5d",
+            "ok": true,
+            "text": "[CLS] [SEP] [MASK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            101,
+            102,
+            103
+          ],
+          "input": "[CLS][SEP][MASK]",
+          "input_hex": "5b434c535d5b5345505d5b4d41534b5d",
+          "interpretation": "Adjacent special added tokens.",
+          "kind": "encode",
+          "name": "special_adjacent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              10,
+              16
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "[SEP]",
+            "[MASK]"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b20636c",
+            "ok": true,
+            "text": "[ cl"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "5b20636c",
+            "ok": true,
+            "text": "[ cl"
+          },
+          "ids": [
+            1031,
+            18856
+          ],
+          "input": "[CL",
+          "input_hex": "5b434c",
+          "interpretation": "Strict special-token prefix remains ordinary text.",
+          "kind": "encode",
+          "name": "special_partial",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          "token_strings": [
+            "[",
+            "cl"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b20636c73",
+            "ok": true,
+            "text": "[ cls"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "5b20636c73",
+            "ok": true,
+            "text": "[ cls"
+          },
+          "ids": [
+            1031,
+            18856,
+            2015
+          ],
+          "input": "[CLS",
+          "input_hex": "5b434c53",
+          "interpretation": "Missing closing bracket prevents special-token extraction.",
+          "kind": "encode",
+          "name": "special_missing_close",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "token_strings": [
+            "[",
+            "cl",
+            "##s"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b20636c73205d",
+            "ok": true,
+            "text": "[ cls ]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "5b20636c73205d",
+            "ok": true,
+            "text": "[ cls ]"
+          },
+          "ids": [
+            1031,
+            18856,
+            2015,
+            1033
+          ],
+          "input": "[cls]",
+          "input_hex": "5b636c735d",
+          "interpretation": "Case mismatch is normalized as ordinary text rather than matched as CLS.",
+          "kind": "encode",
+          "name": "special_lowercase",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              5
+            ]
+          ],
+          "token_strings": [
+            "[",
+            "cl",
+            "##s",
+            "]"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "65205b434c535d",
+            "ok": true,
+            "text": "e [CLS]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "ids": [
+            1041,
+            101
+          ],
+          "input": "e[CLS]́",
+          "input_hex": "655b434c535dcc81",
+          "interpretation": "Combining mark after an added token must not compose with text before it.",
+          "kind": "encode",
+          "name": "normalization_across_added_right",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              6
+            ]
+          ],
+          "token_strings": [
+            "e",
+            "[CLS]"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d2065",
+            "ok": true,
+            "text": "[CLS] e"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65",
+            "ok": true,
+            "text": "e"
+          },
+          "ids": [
+            101,
+            1041
+          ],
+          "input": "́[CLS]e",
+          "input_hex": "cc815b434c535d65",
+          "interpretation": "Ordinary gaps on opposite sides of an added token normalize independently.",
+          "kind": "encode",
+          "name": "normalization_across_added_left",
+          "offsets": [
+            [
+              2,
+              7
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "e"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "23202320696e67",
+            "ok": true,
+            "text": "# # ing"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "23202320696e67",
+            "ok": true,
+            "text": "# # ing"
+          },
+          "ids": [
+            1001,
+            1001,
+            13749
+          ],
+          "input": "##ing",
+          "input_hex": "2323696e67",
+          "interpretation": "Continuation prefix in raw input is ordinary punctuation plus letters, not a forced continuation id.",
+          "kind": "encode",
+          "name": "literal_continuation",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              5
+            ]
+          ],
+          "token_strings": [
+            "#",
+            "#",
+            "ing"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "hello\tworld",
+          "input_hex": "68656c6c6f09776f726c64",
+          "interpretation": "Tab is preserved as whitespace rather than removed as a generic control.",
+          "kind": "encode",
+          "name": "tab_boundary",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "hello world",
+          "input_hex": "68656c6c6fc2a0776f726c64",
+          "interpretation": "No-break space whitespace behavior.",
+          "kind": "encode",
+          "name": "nbsp_boundary",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              7,
+              12
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": "hello　world",
+          "input_hex": "68656c6c6fe38080776f726c64",
+          "interpretation": "Ideographic-space behavior.",
+          "kind": "encode",
+          "name": "ideographic_space",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "61",
+            "ok": true,
+            "text": "a"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "61",
+            "ok": true,
+            "text": "a"
+          },
+          "ids": [
+            1037
+          ],
+          "input": "a",
+          "input_hex": "61",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_1",
+          "offsets": [
+            [
+              0,
+              1
+            ]
+          ],
+          "token_strings": [
+            "a"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6161",
+            "ok": true,
+            "text": "aa"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6161",
+            "ok": true,
+            "text": "aa"
+          },
+          "ids": [
+            9779
+          ],
+          "input": "aa",
+          "input_hex": "6161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_2",
+          "offsets": [
+            [
+              0,
+              2
+            ]
+          ],
+          "token_strings": [
+            "aa"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "61616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaa"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "61616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaa"
+          },
+          "ids": [
+            13360,
+            11057,
+            11057,
+            11057,
+            2050
+          ],
+          "input": "aaaaaaaaaa",
+          "input_hex": "61616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_10",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              7,
+              9
+            ],
+            [
+              9,
+              10
+            ]
+          ],
+          "token_strings": [
+            "aaa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##a"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "ids": [
+            13360,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057
+          ],
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "input_hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_99",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              7,
+              9
+            ],
+            [
+              9,
+              11
+            ],
+            [
+              11,
+              13
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              15,
+              17
+            ],
+            [
+              17,
+              19
+            ],
+            [
+              19,
+              21
+            ],
+            [
+              21,
+              23
+            ],
+            [
+              23,
+              25
+            ],
+            [
+              25,
+              27
+            ],
+            [
+              27,
+              29
+            ],
+            [
+              29,
+              31
+            ],
+            [
+              31,
+              33
+            ],
+            [
+              33,
+              35
+            ],
+            [
+              35,
+              37
+            ],
+            [
+              37,
+              39
+            ],
+            [
+              39,
+              41
+            ],
+            [
+              41,
+              43
+            ],
+            [
+              43,
+              45
+            ],
+            [
+              45,
+              47
+            ],
+            [
+              47,
+              49
+            ],
+            [
+              49,
+              51
+            ],
+            [
+              51,
+              53
+            ],
+            [
+              53,
+              55
+            ],
+            [
+              55,
+              57
+            ],
+            [
+              57,
+              59
+            ],
+            [
+              59,
+              61
+            ],
+            [
+              61,
+              63
+            ],
+            [
+              63,
+              65
+            ],
+            [
+              65,
+              67
+            ],
+            [
+              67,
+              69
+            ],
+            [
+              69,
+              71
+            ],
+            [
+              71,
+              73
+            ],
+            [
+              73,
+              75
+            ],
+            [
+              75,
+              77
+            ],
+            [
+              77,
+              79
+            ],
+            [
+              79,
+              81
+            ],
+            [
+              81,
+              83
+            ],
+            [
+              83,
+              85
+            ],
+            [
+              85,
+              87
+            ],
+            [
+              87,
+              89
+            ],
+            [
+              89,
+              91
+            ],
+            [
+              91,
+              93
+            ],
+            [
+              93,
+              95
+            ],
+            [
+              95,
+              97
+            ],
+            [
+              97,
+              99
+            ]
+          ],
+          "token_strings": [
+            "aaa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+            "ok": true,
+            "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "ids": [
+            13360,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            11057,
+            2050
+          ],
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "input_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_100",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              7,
+              9
+            ],
+            [
+              9,
+              11
+            ],
+            [
+              11,
+              13
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              15,
+              17
+            ],
+            [
+              17,
+              19
+            ],
+            [
+              19,
+              21
+            ],
+            [
+              21,
+              23
+            ],
+            [
+              23,
+              25
+            ],
+            [
+              25,
+              27
+            ],
+            [
+              27,
+              29
+            ],
+            [
+              29,
+              31
+            ],
+            [
+              31,
+              33
+            ],
+            [
+              33,
+              35
+            ],
+            [
+              35,
+              37
+            ],
+            [
+              37,
+              39
+            ],
+            [
+              39,
+              41
+            ],
+            [
+              41,
+              43
+            ],
+            [
+              43,
+              45
+            ],
+            [
+              45,
+              47
+            ],
+            [
+              47,
+              49
+            ],
+            [
+              49,
+              51
+            ],
+            [
+              51,
+              53
+            ],
+            [
+              53,
+              55
+            ],
+            [
+              55,
+              57
+            ],
+            [
+              57,
+              59
+            ],
+            [
+              59,
+              61
+            ],
+            [
+              61,
+              63
+            ],
+            [
+              63,
+              65
+            ],
+            [
+              65,
+              67
+            ],
+            [
+              67,
+              69
+            ],
+            [
+              69,
+              71
+            ],
+            [
+              71,
+              73
+            ],
+            [
+              73,
+              75
+            ],
+            [
+              75,
+              77
+            ],
+            [
+              77,
+              79
+            ],
+            [
+              79,
+              81
+            ],
+            [
+              81,
+              83
+            ],
+            [
+              83,
+              85
+            ],
+            [
+              85,
+              87
+            ],
+            [
+              87,
+              89
+            ],
+            [
+              89,
+              91
+            ],
+            [
+              91,
+              93
+            ],
+            [
+              93,
+              95
+            ],
+            [
+              95,
+              97
+            ],
+            [
+              97,
+              99
+            ],
+            [
+              99,
+              100
+            ]
+          ],
+          "token_strings": [
+            "aaa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##aa",
+            "##a"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "input_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_101",
+          "offsets": [
+            [
+              0,
+              101
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "input_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_128",
+          "offsets": [
+            [
+              0,
+              128
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "input_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+          "interpretation": "WordPiece max_input_chars_per_word boundary probe; lengths above 100 must overflow to one [UNK].",
+          "kind": "encode",
+          "name": "word_length_256",
+          "offsets": [
+            [
+              0,
+              256
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖",
+          "input_hex": "f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496",
+          "interpretation": "Character-count rather than UTF-8-byte-count probe for max_input_chars_per_word.",
+          "kind": "encode",
+          "name": "emoji_word_length_99",
+          "offsets": [
+            [
+              0,
+              396
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖",
+          "input_hex": "f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496",
+          "interpretation": "Character-count rather than UTF-8-byte-count probe for max_input_chars_per_word.",
+          "kind": "encode",
+          "name": "emoji_word_length_100",
+          "offsets": [
+            [
+              0,
+              400
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d",
+            "ok": true,
+            "text": "[UNK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100
+          ],
+          "input": "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖",
+          "input_hex": "f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496f09fa496",
+          "interpretation": "Character-count rather than UTF-8-byte-count probe for max_input_chars_per_word.",
+          "kind": "encode",
+          "name": "emoji_word_length_101",
+          "offsets": [
+            [
+              0,
+              404
+            ]
+          ],
+          "token_strings": [
+            "[UNK]"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            7592
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "TemplateProcessing single=[CLS],A,[SEP] applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_hello_false",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d2068656c6c6f205b5345505d",
+            "ok": true,
+            "text": "[CLS] hello [SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            101,
+            7592,
+            102
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "TemplateProcessing single=[CLS],A,[SEP] applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_hello_true",
+          "offsets": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "hello",
+            "[SEP]"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "TemplateProcessing single=[CLS],A,[SEP] applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_empty_false",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d205b5345505d",
+            "ok": true,
+            "text": "[CLS] [SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            101,
+            102
+          ],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "TemplateProcessing single=[CLS],A,[SEP] applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_empty_true",
+          "offsets": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "[SEP]"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d205b434c535d2068656c6c6f205b5345505d205b5345505d",
+            "ok": true,
+            "text": "[CLS] [CLS] hello [SEP] [SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            101,
+            101,
+            7592,
+            102,
+            102
+          ],
+          "input": "[CLS]hello[SEP]",
+          "input_hex": "5b434c535d68656c6c6f5b5345505d",
+          "interpretation": "TemplateProcessing single=[CLS],A,[SEP] applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_existing_cls_sep_true",
+          "offsets": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              10,
+              15
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "[CLS]",
+            "hello",
+            "[SEP]",
+            "[SEP]"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": [
+            "hello",
+            "world"
+          ],
+          "input_hex": [
+            "68656c6c6f",
+            "776f726c64"
+          ],
+          "interpretation": "Pair template [CLS],A,[SEP],B,[SEP] and its sequence type ids.",
+          "kind": "encode_pair",
+          "name": "template_pair_false",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "hello",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            1
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d2068656c6c6f205b5345505d20776f726c64205b5345505d",
+            "ok": true,
+            "text": "[CLS] hello [SEP] world [SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            101,
+            7592,
+            102,
+            2088,
+            102
+          ],
+          "input": [
+            "hello",
+            "world"
+          ],
+          "input_hex": [
+            "68656c6c6f",
+            "776f726c64"
+          ],
+          "interpretation": "Pair template [CLS],A,[SEP],B,[SEP] and its sequence type ids.",
+          "kind": "encode_pair",
+          "name": "template_pair_true",
+          "offsets": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "[CLS]",
+            "hello",
+            "[SEP]",
+            "world",
+            "[SEP]"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            7592,
+            2088
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Known ordinary ids exercise WordPiece decoding and continuation joining.",
+          "kind": "decode",
+          "name": "decode_hello_world_ids",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b434c535d2068656c6c6f20776f726c64205b5345505d",
+            "ok": true,
+            "text": "[CLS] hello world [SEP]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            101,
+            7592,
+            2088,
+            102
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "skip_special_tokens=false includes literal CLS/SEP; true removes them.",
+          "kind": "decode",
+          "name": "decode_hello_world_with_cls_sep",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b5041445d205b554e4b5d205b434c535d205b5345505d205b4d41534b5d",
+            "ok": true,
+            "text": "[PAD] [UNK] [CLS] [SEP] [MASK]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0,
+            100,
+            101,
+            102,
+            103
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Every special added id in vocabulary order.",
+          "kind": "decode",
+          "name": "decode_special_inventory",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "232373",
+            "ok": true,
+            "text": "##s"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "232373",
+            "ok": true,
+            "text": "##s"
+          },
+          "ids": [
+            2015
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "A continuation token at string start retains ## because only non-first tokens strip the prefix.",
+          "kind": "decode",
+          "name": "decode_continuation_only",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "706c6179696e67",
+            "ok": true,
+            "text": "playing"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "706c6179696e67",
+            "ok": true,
+            "text": "playing"
+          },
+          "ids": [
+            2377,
+            2075
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "A ## token joins the preceding token without a space.",
+          "kind": "decode",
+          "name": "decode_continuation_join",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f2c20776f726c6421",
+            "ok": true,
+            "text": "hello, world!"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f2c20776f726c6421",
+            "ok": true,
+            "text": "hello, world!"
+          },
+          "ids": [
+            7592,
+            1010,
+            2088,
+            999
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "cleanup=true adjusts spaces around punctuation during decoding.",
+          "kind": "decode",
+          "name": "decode_cleanup_punctuation",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            30522
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "First id outside the dense vocabulary.",
+          "kind": "decode",
+          "name": "decode_invalid_id",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "5b554e4b5d205b434c535d",
+            "ok": true,
+            "text": "[UNK] [CLS]"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            100,
+            30522,
+            101
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Unknown-id behavior between valid special ids.",
+          "kind": "decode",
+          "name": "decode_invalid_id_embedded",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        }
+      ],
+      "vocab_len": 30522
+    },
+    "t5-base": {
+      "added_len": 103,
+      "family": "Unigram",
+      "model_path": "vendor/tokbench/data/models/t5-base/tokenizer.json",
+      "model_sha256": "d2acde0d8d71dd30a711834b07781b9c89feaac33fd332f60507699282740066",
+      "probe_count": 75,
+      "probes": [
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "Hello WORLD",
+          "input_hex": "48656c6c6f20574f524c44",
+          "interpretation": "Precompiled normalization preserves ASCII letters and case.",
+          "kind": "normalize",
+          "name": "normalize_ascii_case",
+          "normalized": "Hello WORLD",
+          "normalized_hex": "48656c6c6f20574f524c44",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "CAFÉ ÉCOLE",
+          "input_hex": "434146c38920c389434f4c45",
+          "interpretation": "Precompiled normalization preserves case and precomposed Latin accents.",
+          "kind": "normalize",
+          "name": "normalize_precomposed_accent",
+          "normalized": "CAFÉ ÉCOLE",
+          "normalized_hex": "434146c38920c389434f4c45",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "café résumé",
+          "input_hex": "63616665cc81207265cc8173756d65cc81",
+          "interpretation": "Precompiled chars-map composes decomposed Latin accents.",
+          "kind": "normalize",
+          "name": "normalize_decomposed_accent",
+          "normalized": "café résumé",
+          "normalized_hex": "636166c3a92072c3a973756dc3a9",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "ＡＢＣ １２３",
+          "input_hex": "efbca1efbca2efbca320efbc91efbc92efbc93",
+          "interpretation": "Precompiled chars-map compatibility-folds fullwidth ASCII.",
+          "kind": "normalize",
+          "name": "normalize_fullwidth",
+          "normalized": "ABC 123",
+          "normalized_hex": "41424320313233",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "oœuf ﬁnance",
+          "input_hex": "6fc593756620efac816e616e6365",
+          "interpretation": "Precompiled chars-map folds the fi ligature but need not fold every Latin letter.",
+          "kind": "normalize",
+          "name": "normalize_ligature",
+          "normalized": "oœuf finance",
+          "normalized_hex": "6fc59375662066696e616e6365",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "Привет мир",
+          "input_hex": "d09fd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+          "interpretation": "Precompiled chars-map preserves Cyrillic case and letters.",
+          "kind": "normalize",
+          "name": "normalize_cyrillic",
+          "normalized": "Привет мир",
+          "normalized_hex": "d09fd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "hello▁world",
+          "input_hex": "68656c6c6fe29681776f726c64",
+          "interpretation": "Precompiled chars-map rewrites literal U+2581 to an ASCII space before WhitespaceSplit.",
+          "kind": "normalize",
+          "name": "normalize_literal_metaspace",
+          "normalized": "hello world",
+          "normalized_hex": "68656c6c6f20776f726c64",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "▁▁",
+          "input_hex": "e29681e29681",
+          "interpretation": "Literal U+2581 markers become whitespace, explaining their disappearance at encode time.",
+          "kind": "normalize",
+          "name": "normalize_only_metaspace",
+          "normalized": "  ",
+          "normalized_hex": "2020",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "ids": null,
+          "input": "a b　c",
+          "input_hex": "61c2a062e3808063",
+          "interpretation": "Precompiled chars-map rewrites Unicode separator characters to ASCII spaces.",
+          "kind": "normalize",
+          "name": "normalize_unicode_whitespace",
+          "normalized": "a b c",
+          "normalized_hex": "6120622063",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "Baseline empty input without template insertion.",
+          "kind": "encode",
+          "name": "empty",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "Single ASCII word and automatic Metaspace prefix.",
+          "kind": "encode",
+          "name": "ascii_hello",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello world",
+          "input_hex": "68656c6c6f20776f726c64",
+          "interpretation": "WhitespaceSplit followed by Metaspace prefixes each word.",
+          "kind": "encode",
+          "name": "ascii_hello_world",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "48656c6c6f20574f524c44",
+            "ok": true,
+            "text": "Hello WORLD"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "48656c6c6f20574f524c44",
+            "ok": true,
+            "text": "Hello WORLD"
+          },
+          "ids": [
+            8774,
+            3,
+            30944
+          ],
+          "input": "Hello WORLD",
+          "input_hex": "48656c6c6f20574f524c44",
+          "interpretation": "Precompiled normalization preserves ASCII case.",
+          "kind": "encode",
+          "name": "ascii_Hello_WORLD",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "▁Hello",
+            "▁",
+            "WORLD"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "54686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+            "ok": true,
+            "text": "The quick brown fox jumps over the lazy dog."
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "54686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+            "ok": true,
+            "text": "The quick brown fox jumps over the lazy dog."
+          },
+          "ids": [
+            37,
+            1704,
+            4216,
+            3,
+            20400,
+            4418,
+            7,
+            147,
+            8,
+            19743,
+            1782,
+            5
+          ],
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "input_hex": "54686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
+          "interpretation": "Ordinary multiword Unigram segmentation.",
+          "kind": "encode",
+          "name": "standard_sentence",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              10,
+              15
+            ],
+            [
+              16,
+              17
+            ],
+            [
+              16,
+              19
+            ],
+            [
+              20,
+              24
+            ],
+            [
+              24,
+              25
+            ],
+            [
+              26,
+              30
+            ],
+            [
+              31,
+              34
+            ],
+            [
+              35,
+              39
+            ],
+            [
+              40,
+              43
+            ],
+            [
+              43,
+              44
+            ]
+          ],
+          "token_strings": [
+            "▁The",
+            "▁quick",
+            "▁brown",
+            "▁",
+            "fox",
+            "▁jump",
+            "s",
+            "▁over",
+            "▁the",
+            "▁lazy",
+            "▁dog",
+            "."
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "756e62656c69657661626c65",
+            "ok": true,
+            "text": "unbelievable"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "756e62656c69657661626c65",
+            "ok": true,
+            "text": "unbelievable"
+          },
+          "ids": [
+            25525
+          ],
+          "input": "unbelievable",
+          "input_hex": "756e62656c69657661626c65",
+          "interpretation": "Unigram Viterbi segmentation of a compound-like word.",
+          "kind": "encode",
+          "name": "compound_unbelievable",
+          "offsets": [
+            [
+              0,
+              12
+            ]
+          ],
+          "token_strings": [
+            "▁unbelievable"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "746f6b656e697a6174696f6e",
+            "ok": true,
+            "text": "tokenization"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "746f6b656e697a6174696f6e",
+            "ok": true,
+            "text": "tokenization"
+          },
+          "ids": [
+            14145,
+            1707
+          ],
+          "input": "tokenization",
+          "input_hex": "746f6b656e697a6174696f6e",
+          "interpretation": "Unigram Viterbi segmentation compared with whole-word and subword candidates.",
+          "kind": "encode",
+          "name": "compound_tokenization",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              12
+            ]
+          ],
+          "token_strings": [
+            "▁token",
+            "ization"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "696e7465726e6174696f6e616c697a6174696f6e",
+            "ok": true,
+            "text": "internationalization"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "696e7465726e6174696f6e616c697a6174696f6e",
+            "ok": true,
+            "text": "internationalization"
+          },
+          "ids": [
+            1038,
+            1707
+          ],
+          "input": "internationalization",
+          "input_hex": "696e7465726e6174696f6e616c697a6174696f6e",
+          "interpretation": "Long compound segmentation.",
+          "kind": "encode",
+          "name": "compound_internationalization",
+          "offsets": [
+            [
+              0,
+              13
+            ],
+            [
+              13,
+              20
+            ]
+          ],
+          "token_strings": [
+            "▁international",
+            "ization"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "61",
+            "ok": true,
+            "text": "a"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "61",
+            "ok": true,
+            "text": "a"
+          },
+          "ids": [
+            3,
+            9
+          ],
+          "input": "a",
+          "input_hex": "61",
+          "interpretation": "Single known character.",
+          "kind": "encode",
+          "name": "single_char_a",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "a"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "58",
+            "ok": true,
+            "text": "X"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "58",
+            "ok": true,
+            "text": "X"
+          },
+          "ids": [
+            3,
+            4
+          ],
+          "input": "X",
+          "input_hex": "58",
+          "interpretation": "Single uppercase known character.",
+          "kind": "encode",
+          "name": "single_char_X",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "X"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "2e",
+            "ok": true,
+            "text": "."
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "2e",
+            "ok": true,
+            "text": "."
+          },
+          "ids": [
+            3,
+            5
+          ],
+          "input": ".",
+          "input_hex": "2e",
+          "interpretation": "Single punctuation character with automatic ▁ prefix.",
+          "kind": "encode",
+          "name": "single_char_dot",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "."
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "2121213f2e2c3b3a",
+            "ok": true,
+            "text": "!!!?.,;:"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "2121213f2e2c3b3a",
+            "ok": true,
+            "text": "!!!?.,;:"
+          },
+          "ids": [
+            3,
+            3158,
+            58,
+            5,
+            6,
+            117,
+            10
+          ],
+          "input": "!!!?.,;:",
+          "input_hex": "2121213f2e2c3b3a",
+          "interpretation": "Punctuation run under WhitespaceSplit and Unigram.",
+          "kind": "encode",
+          "name": "punctuation_only",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "!!!",
+            "?",
+            ".",
+            ",",
+            ";",
+            ":"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3031323334353637383920312c3233342e3536202d3432",
+            "ok": true,
+            "text": "0123456789 1,234.56 -42"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "3031323334353637383920312c3233342e3536202d3432",
+            "ok": true,
+            "text": "0123456789 1,234.56 -42"
+          },
+          "ids": [
+            7088,
+            2773,
+            2128,
+            3708,
+            3914,
+            1914,
+            2773,
+            12451,
+            948,
+            3,
+            18,
+            4165
+          ],
+          "input": "0123456789 1,234.56 -42",
+          "input_hex": "3031323334353637383920312c3233342e3536202d3432",
+          "interpretation": "Digit and numeric punctuation segmentation.",
+          "kind": "encode",
+          "name": "digits",
+          "offsets": [
+            [
+              0,
+              2
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              8,
+              10
+            ],
+            [
+              11,
+              13
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              15,
+              18
+            ],
+            [
+              18,
+              19
+            ],
+            [
+              20,
+              21
+            ],
+            [
+              20,
+              21
+            ],
+            [
+              21,
+              23
+            ]
+          ],
+          "token_strings": [
+            "▁01",
+            "23",
+            "45",
+            "67",
+            "89",
+            "▁1,",
+            "23",
+            "4.5",
+            "6",
+            "▁",
+            "-",
+            "42"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": " \t\r\n  ",
+          "input_hex": "20090d0a2020",
+          "interpretation": "Whitespace-only input should produce no ordinary pretokens.",
+          "kind": "encode",
+          "name": "whitespace_only",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": " hello",
+          "input_hex": "2068656c6c6f",
+          "interpretation": "Leading whitespace comparison with bare hello.",
+          "kind": "encode",
+          "name": "leading_space",
+          "offsets": [
+            [
+              1,
+              6
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": "hello ",
+          "input_hex": "68656c6c6f20",
+          "interpretation": "Trailing whitespace comparison with bare hello.",
+          "kind": "encode",
+          "name": "trailing_space",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello   world",
+          "input_hex": "68656c6c6f202020776f726c64",
+          "interpretation": "WhitespaceSplit collapses separator runs by omitting them.",
+          "kind": "encode",
+          "name": "multiple_spaces",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": " \t hello \r\n world \t",
+          "input_hex": "20092068656c6c6f200d0a20776f726c642009",
+          "interpretation": "Mixed whitespace separators.",
+          "kind": "encode",
+          "name": "mixed_whitespace",
+          "offsets": [
+            [
+              3,
+              8
+            ],
+            [
+              12,
+              17
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello world",
+          "input_hex": "68656c6c6fc2a0776f726c64",
+          "interpretation": "Precompiled normalization and NBSP handling.",
+          "kind": "encode",
+          "name": "nbsp_boundary",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              7,
+              12
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello　world",
+          "input_hex": "68656c6c6fe38080776f726c64",
+          "interpretation": "Precompiled normalization and ideographic-space handling.",
+          "kind": "encode",
+          "name": "ideographic_space",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": "▁",
+          "input_hex": "e29681",
+          "interpretation": "Literal U+2581 input, distinct from an ASCII space.",
+          "kind": "encode",
+          "name": "literal_metaspace",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": "▁hello",
+          "input_hex": "e2968168656c6c6f",
+          "interpretation": "Literal U+2581 before a word.",
+          "kind": "encode",
+          "name": "literal_metaspace_hello",
+          "offsets": [
+            [
+              3,
+              8
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello▁world",
+          "input_hex": "68656c6c6fe29681776f726c64",
+          "interpretation": "Literal U+2581 inside a non-whitespace pretoken.",
+          "kind": "encode",
+          "name": "embedded_metaspace",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": "▁▁hello",
+          "input_hex": "e29681e2968168656c6c6f",
+          "interpretation": "Repeated literal U+2581 characters.",
+          "kind": "encode",
+          "name": "double_metaspace",
+          "offsets": [
+            [
+              6,
+              11
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "636166c3a92072c3a973756dc3a9",
+            "ok": true,
+            "text": "café résumé"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "636166c3a92072c3a973756dc3a9",
+            "ok": true,
+            "text": "café résumé"
+          },
+          "ids": [
+            11949,
+            1417,
+            4078,
+            154
+          ],
+          "input": "café résumé",
+          "input_hex": "636166c3a92072c3a973756dc3a9",
+          "interpretation": "Precompiled chars-map behavior on precomposed Latin.",
+          "kind": "encode",
+          "name": "precomposed_accent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              9,
+              12
+            ],
+            [
+              12,
+              14
+            ]
+          ],
+          "token_strings": [
+            "▁café",
+            "▁ré",
+            "sum",
+            "é"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "636166c3a92072c3a973756dc3a9",
+            "ok": true,
+            "text": "café résumé"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "636166c3a92072c3a973756dc3a9",
+            "ok": true,
+            "text": "café résumé"
+          },
+          "ids": [
+            11949,
+            1417,
+            4078,
+            154
+          ],
+          "input": "café résumé",
+          "input_hex": "63616665cc81207265cc8173756d65cc81",
+          "interpretation": "Precompiled chars-map behavior on decomposed Latin.",
+          "kind": "encode",
+          "name": "decomposed_accent",
+          "offsets": [
+            [
+              0,
+              4
+            ],
+            [
+              7,
+              9
+            ],
+            [
+              11,
+              14
+            ],
+            [
+              14,
+              15
+            ]
+          ],
+          "token_strings": [
+            "▁café",
+            "▁ré",
+            "sum",
+            "é"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "6f3c756e6b3e75662066696e616e6365",
+            "ok": true,
+            "text": "o<unk>uf finance"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "6f75662066696e616e6365",
+            "ok": true,
+            "text": "ouf finance"
+          },
+          "ids": [
+            3,
+            32,
+            2,
+            76,
+            89,
+            4747
+          ],
+          "input": "oœuf ﬁnance",
+          "input_hex": "6fc593756620efac816e616e6365",
+          "interpretation": "Compatibility normalization probe for ligatures.",
+          "kind": "encode",
+          "name": "latin_ligature",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              6,
+              14
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "o",
+            "œ",
+            "u",
+            "f",
+            "▁finance"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "41424320313233",
+            "ok": true,
+            "text": "ABC 123"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "41424320313233",
+            "ok": true,
+            "text": "ABC 123"
+          },
+          "ids": [
+            14213,
+            3,
+            14574
+          ],
+          "input": "ＡＢＣ １２３",
+          "input_hex": "efbca1efbca2efbca320efbc91efbc92efbc93",
+          "interpretation": "Compatibility normalization of fullwidth ASCII.",
+          "kind": "encode",
+          "name": "fullwidth_ascii",
+          "offsets": [
+            [
+              0,
+              9
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              10,
+              19
+            ]
+          ],
+          "token_strings": [
+            "▁ABC",
+            "▁",
+            "123"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3ed180d0b8d0b2d0b5d18220d0bcd0b8d180",
+            "ok": true,
+            "text": "<unk>ривет мир"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "d180d0b8d0b2d0b5d18220d0bcd0b8d180",
+            "ok": true,
+            "text": "ривет мир"
+          },
+          "ids": [
+            3,
+            2,
+            14709,
+            6609,
+            15042,
+            3,
+            21325,
+            8452
+          ],
+          "input": "Привет мир",
+          "input_hex": "d09fd180d0b8d0b2d0b5d18220d0bcd0b8d180",
+          "interpretation": "Precompiled normalization preserves Cyrillic letters and case.",
+          "kind": "encode",
+          "name": "cyrillic",
+          "offsets": [
+            [
+              0,
+              2
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              2,
+              6
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              8,
+              12
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              13,
+              17
+            ],
+            [
+              17,
+              19
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "П",
+            "ри",
+            "в",
+            "ет",
+            "▁",
+            "ми",
+            "р"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e",
+            "ok": true,
+            "text": "<unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            3,
+            2
+          ],
+          "input": "中文",
+          "input_hex": "e4b8ade69687",
+          "interpretation": "CJK Unigram segmentation without WhitespaceSplit word spaces.",
+          "kind": "encode",
+          "name": "cjk",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              6
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "中文"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e",
+            "ok": true,
+            "text": "<unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            3,
+            2
+          ],
+          "input": "日本語のテキスト",
+          "input_hex": "e697a5e69cace8aa9ee381aee38386e382ade382b9e38388",
+          "interpretation": "Japanese segmentation.",
+          "kind": "encode",
+          "name": "japanese",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              24
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "日本語のテキスト"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e203c756e6b3e",
+            "ok": true,
+            "text": "<unk> <unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "20",
+            "ok": true,
+            "text": " "
+          },
+          "ids": [
+            3,
+            2,
+            3,
+            2
+          ],
+          "input": "한국어 텍스트",
+          "input_hex": "ed959ceab5adec96b420ed858dec8aa4ed8ab8",
+          "interpretation": "Hangul segmentation.",
+          "kind": "encode",
+          "name": "korean",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              9
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              10,
+              19
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "한국어",
+            "▁",
+            "텍스트"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f3c756e6b3e776f726c64",
+            "ok": true,
+            "text": "hello<unk>world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f776f726c64",
+            "ok": true,
+            "text": "helloworld"
+          },
+          "ids": [
+            21820,
+            2,
+            7276
+          ],
+          "input": "hello🤖world",
+          "input_hex": "68656c6c6ff09fa496776f726c64",
+          "interpretation": "Unknown character inside an otherwise known word.",
+          "kind": "encode",
+          "name": "unknown_emoji",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              9
+            ],
+            [
+              9,
+              14
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "🤖",
+            "world"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e",
+            "ok": true,
+            "text": "<unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            3,
+            2
+          ],
+          "input": "🤖",
+          "input_hex": "f09fa496",
+          "interpretation": "Single unknown character maps through unk_id=2.",
+          "kind": "encode",
+          "name": "single_emoji",
+          "offsets": [
+            [
+              0,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "🤖"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e",
+            "ok": true,
+            "text": "<unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            3,
+            2
+          ],
+          "input": "🤖😀🚀",
+          "input_hex": "f09fa496f09f9880f09f9a80",
+          "interpretation": "Consecutive unknown characters reveal unk emission/fusion behavior.",
+          "kind": "encode",
+          "name": "unknown_run",
+          "offsets": [
+            [
+              0,
+              4
+            ],
+            [
+              0,
+              12
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "🤖😀🚀"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "613c756e6b3e623c756e6b3e63",
+            "ok": true,
+            "text": "a<unk>b<unk>c"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "616263",
+            "ok": true,
+            "text": "abc"
+          },
+          "ids": [
+            3,
+            9,
+            2,
+            115,
+            2,
+            75
+          ],
+          "input": "a🤖b😀c",
+          "input_hex": "61f09fa49662f09f988063",
+          "interpretation": "Known pieces around consecutive unknown positions.",
+          "kind": "encode",
+          "name": "unknown_mixed",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              10
+            ],
+            [
+              10,
+              11
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "a",
+            "🤖",
+            "b",
+            "😀",
+            "c"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e",
+            "ok": true,
+            "text": "<unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            2
+          ],
+          "input": "<unk>",
+          "input_hex": "3c756e6b3e",
+          "interpretation": "Exact unk added-token spelling is recognized literally.",
+          "kind": "encode",
+          "name": "unk_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "<unk>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c2f733e",
+            "ok": true,
+            "text": "</s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            1
+          ],
+          "input": "</s>",
+          "input_hex": "3c2f733e",
+          "interpretation": "Exact EOS added-token spelling without template insertion.",
+          "kind": "encode",
+          "name": "eos_literal",
+          "offsets": [
+            [
+              0,
+              4
+            ]
+          ],
+          "token_strings": [
+            "</s>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c7061643e",
+            "ok": true,
+            "text": "<pad>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0
+          ],
+          "input": "<pad>",
+          "input_hex": "3c7061643e",
+          "interpretation": "Exact PAD added-token spelling.",
+          "kind": "encode",
+          "name": "pad_literal",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "<pad>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c65787472615f69645f303e",
+            "ok": true,
+            "text": "<extra_id_0>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            32099
+          ],
+          "input": "<extra_id_0>",
+          "input_hex": "3c65787472615f69645f303e",
+          "interpretation": "Highest-numbered special id 32099.",
+          "kind": "encode",
+          "name": "extra_id_0_literal",
+          "offsets": [
+            [
+              0,
+              12
+            ]
+          ],
+          "token_strings": [
+            "<extra_id_0>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c65787472615f69645f39393e",
+            "ok": true,
+            "text": "<extra_id_99>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            32000
+          ],
+          "input": "<extra_id_99>",
+          "input_hex": "3c65787472615f69645f39393e",
+          "interpretation": "First extra special id 32000.",
+          "kind": "encode",
+          "name": "extra_id_99_literal",
+          "offsets": [
+            [
+              0,
+              13
+            ]
+          ],
+          "token_strings": [
+            "<extra_id_99>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "783c2f733e20793c65787472615f69645f303e207a",
+            "ok": true,
+            "text": "x</s> y<extra_id_0> z"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "782079207a",
+            "ok": true,
+            "text": "x y z"
+          },
+          "ids": [
+            3,
+            226,
+            1,
+            3,
+            63,
+            32099,
+            3,
+            172
+          ],
+          "input": "x</s>y<extra_id_0>z",
+          "input_hex": "783c2f733e793c65787472615f69645f303e7a",
+          "interpretation": "Special added tokens are extracted between letters.",
+          "kind": "encode",
+          "name": "special_embedded",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              18
+            ],
+            [
+              18,
+              19
+            ],
+            [
+              18,
+              19
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "x",
+            "</s>",
+            "▁",
+            "y",
+            "<extra_id_0>",
+            "▁",
+            "z"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c7061643e3c2f733e3c756e6b3e3c65787472615f69645f303e",
+            "ok": true,
+            "text": "<pad></s><unk><extra_id_0>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0,
+            1,
+            2,
+            32099
+          ],
+          "input": "<pad></s><unk><extra_id_0>",
+          "input_hex": "3c7061643e3c2f733e3c756e6b3e3c65787472615f69645f303e",
+          "interpretation": "Adjacent added tokens.",
+          "kind": "encode",
+          "name": "special_adjacent",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              9
+            ],
+            [
+              9,
+              14
+            ],
+            [
+              14,
+              26
+            ]
+          ],
+          "token_strings": [
+            "<pad>",
+            "</s>",
+            "<unk>",
+            "<extra_id_0>"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e65787472615f69645f",
+            "ok": true,
+            "text": "<unk>extra_id_"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65787472615f69645f",
+            "ok": true,
+            "text": "extra_id_"
+          },
+          "ids": [
+            3,
+            2,
+            25666,
+            834,
+            23,
+            26,
+            834
+          ],
+          "input": "<extra_id_",
+          "input_hex": "3c65787472615f69645f",
+          "interpretation": "Strict added-token prefix remains ordinary text.",
+          "kind": "encode",
+          "name": "special_partial",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              8,
+              9
+            ],
+            [
+              9,
+              10
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "<",
+            "extra",
+            "_",
+            "i",
+            "d",
+            "_"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e65787472615f69645f30",
+            "ok": true,
+            "text": "<unk>extra_id_0"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "65787472615f69645f30",
+            "ok": true,
+            "text": "extra_id_0"
+          },
+          "ids": [
+            3,
+            2,
+            25666,
+            834,
+            23,
+            26,
+            834,
+            632
+          ],
+          "input": "<extra_id_0",
+          "input_hex": "3c65787472615f69645f30",
+          "interpretation": "Missing closing delimiter prevents extraction.",
+          "kind": "encode",
+          "name": "special_missing_close",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              6
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              8,
+              9
+            ],
+            [
+              9,
+              10
+            ],
+            [
+              10,
+              11
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "<",
+            "extra",
+            "_",
+            "i",
+            "d",
+            "_",
+            "0"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c756e6b3e2f533e",
+            "ok": true,
+            "text": "<unk>/S>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "2f533e",
+            "ok": true,
+            "text": "/S>"
+          },
+          "ids": [
+            3,
+            2,
+            87,
+            134,
+            3155
+          ],
+          "input": "</S>",
+          "input_hex": "3c2f533e",
+          "interpretation": "Added-token matching is case-sensitive.",
+          "kind": "encode",
+          "name": "special_case_variant",
+          "offsets": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "token_strings": [
+            "▁",
+            "<",
+            "/",
+            "S",
+            ">"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "413c2f733e203c756e6b3e",
+            "ok": true,
+            "text": "A</s> <unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "4120",
+            "ok": true,
+            "text": "A "
+          },
+          "ids": [
+            71,
+            1,
+            3,
+            2
+          ],
+          "input": "Ａ</s>́",
+          "input_hex": "efbca13c2f733ecc81",
+          "interpretation": "Precompiled normalization is independent on gaps around an added token.",
+          "kind": "encode",
+          "name": "normalization_across_added_right",
+          "offsets": [
+            [
+              0,
+              3
+            ],
+            [
+              3,
+              7
+            ],
+            [
+              7,
+              9
+            ],
+            [
+              7,
+              9
+            ]
+          ],
+          "token_strings": [
+            "▁A",
+            "</s>",
+            "▁",
+            "́"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": "hello▁world",
+          "input_hex": "68656c6c6fe29681776f726c64",
+          "interpretation": "Literal ▁ exercises decode replacement separately from ASCII whitespace.",
+          "kind": "encode",
+          "name": "no_prefix_decode_setup",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              8,
+              13
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "TemplateProcessing single=A,</s> applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_hello_false",
+          "offsets": [
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "▁hello"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f3c2f733e",
+            "ok": true,
+            "text": "hello</s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820,
+            1
+          ],
+          "input": "hello",
+          "input_hex": "68656c6c6f",
+          "interpretation": "TemplateProcessing single=A,</s> applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_hello_true",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "</s>"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "TemplateProcessing single=A,</s> applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_empty_false",
+          "offsets": [],
+          "token_strings": [],
+          "type_ids": []
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c2f733e",
+            "ok": true,
+            "text": "</s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            1
+          ],
+          "input": "",
+          "input_hex": "",
+          "interpretation": "TemplateProcessing single=A,</s> applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_empty_true",
+          "offsets": [
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "</s>"
+          ],
+          "type_ids": [
+            0
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f3c2f733e3c2f733e",
+            "ok": true,
+            "text": "hello</s></s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f",
+            "ok": true,
+            "text": "hello"
+          },
+          "ids": [
+            21820,
+            1,
+            1
+          ],
+          "input": "hello</s>",
+          "input_hex": "68656c6c6f3c2f733e",
+          "interpretation": "TemplateProcessing single=A,</s> applies only when add_special_tokens=true.",
+          "kind": "encode",
+          "name": "template_existing_eos_true",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              9
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "</s>",
+            "</s>"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": false,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": [
+            "hello",
+            "world"
+          ],
+          "input_hex": [
+            "68656c6c6f",
+            "776f726c64"
+          ],
+          "interpretation": "Pair template A,</s>,B,</s>; both sequence type ids are zero in this fixture.",
+          "kind": "encode_pair",
+          "name": "template_pair_false",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              5
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "▁world"
+          ],
+          "type_ids": [
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": true,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f3c2f733e20776f726c643c2f733e",
+            "ok": true,
+            "text": "hello</s> world</s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            1,
+            296,
+            1
+          ],
+          "input": [
+            "hello",
+            "world"
+          ],
+          "input_hex": [
+            "68656c6c6f",
+            "776f726c64"
+          ],
+          "interpretation": "Pair template A,</s>,B,</s>; both sequence type ids are zero in this fixture.",
+          "kind": "encode_pair",
+          "name": "template_pair_true",
+          "offsets": [
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "token_strings": [
+            "▁hello",
+            "</s>",
+            "▁world",
+            "</s>"
+          ],
+          "type_ids": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Known ordinary ids establish Metaspace ▁ to ASCII-space decoding.",
+          "kind": "decode",
+          "name": "decode_hello_world_ids",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c643c2f733e",
+            "ok": true,
+            "text": "hello world</s>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296,
+            1
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "skip_special_tokens=false includes literal </s>; true removes it.",
+          "kind": "decode",
+          "name": "decode_hello_world_with_eos",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f20776f726c64",
+            "ok": true,
+            "text": "hello world"
+          },
+          "ids": [
+            21820,
+            296
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Each ▁ becomes a space and the initial decoder space is removed.",
+          "kind": "decode",
+          "name": "decode_prefixed_words",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "776f726c6420776f726c64",
+            "ok": true,
+            "text": "world world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "776f726c6420776f726c64",
+            "ok": true,
+            "text": "world world"
+          },
+          "ids": [
+            7276,
+            296
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "No ▁ at the start means no leading space to remove.",
+          "kind": "decode",
+          "name": "decode_unprefixed_first",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "68656c6c6f776f726c64",
+            "ok": true,
+            "text": "helloworld"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "68656c6c6f776f726c64",
+            "ok": true,
+            "text": "helloworld"
+          },
+          "ids": [
+            21820,
+            7276
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Only token-embedded ▁ characters introduce spaces.",
+          "kind": "decode",
+          "name": "decode_unprefixed_second",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "776f726c6420776f726c64",
+            "ok": true,
+            "text": "world world"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "776f726c6420776f726c64",
+            "ok": true,
+            "text": "world world"
+          },
+          "ids": [
+            3,
+            7276,
+            3,
+            7276
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Standalone ▁ ids demonstrate the same replacement rule.",
+          "kind": "decode",
+          "name": "decode_explicit_markers",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "2068656c6c6f",
+            "ok": true,
+            "text": " hello"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "2068656c6c6f",
+            "ok": true,
+            "text": " hello"
+          },
+          "ids": [
+            3,
+            21820
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Only one initial replacement space is stripped by Metaspace decoding.",
+          "kind": "decode",
+          "name": "decode_double_prefix",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c7061643e3c2f733e3c756e6b3e3c65787472615f69645f39393e3c65787472615f69645f303e",
+            "ok": true,
+            "text": "<pad></s><unk><extra_id_99><extra_id_0>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0,
+            1,
+            2,
+            32000,
+            32099
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Representative PAD/EOS/UNK and extra special ids.",
+          "kind": "decode",
+          "name": "decode_special_inventory",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c7061643e3c2f733e3c756e6b3e3c65787472615f69645f39393e3c65787472615f69645f39383e3c65787472615f69645f39373e3c65787472615f69645f39363e3c65787472615f69645f39353e3c65787472615f69645f39343e3c65787472615f69645f39333e3c65787472615f69645f39323e3c65787472615f69645f39313e3c65787472615f69645f39303e3c65787472615f69645f38393e3c65787472615f69645f38383e3c65787472615f69645f38373e3c65787472615f69645f38363e3c65787472615f69645f38353e3c65787472615f69645f38343e3c65787472615f69645f38333e3c65787472615f69645f38323e3c65787472615f69645f38313e3c65787472615f69645f38303e3c65787472615f69645f37393e3c65787472615f69645f37383e3c65787472615f69645f37373e3c65787472615f69645f37363e3c65787472615f69645f37353e3c65787472615f69645f37343e3c65787472615f69645f37333e3c65787472615f69645f37323e3c65787472615f69645f37313e3c65787472615f69645f37303e3c65787472615f69645f36393e3c65787472615f69645f36383e3c65787472615f69645f36373e3c65787472615f69645f36363e3c65787472615f69645f36353e3c65787472615f69645f36343e3c65787472615f69645f36333e3c65787472615f69645f36323e3c65787472615f69645f36313e3c65787472615f69645f36303e3c65787472615f69645f35393e3c65787472615f69645f35383e3c65787472615f69645f35373e3c65787472615f69645f35363e3c65787472615f69645f35353e3c65787472615f69645f35343e3c65787472615f69645f35333e3c65787472615f69645f35323e3c65787472615f69645f35313e3c65787472615f69645f35303e3c65787472615f69645f34393e3c65787472615f69645f34383e3c65787472615f69645f34373e3c65787472615f69645f34363e3c65787472615f69645f34353e3c65787472615f69645f34343e3c65787472615f69645f34333e3c65787472615f69645f34323e3c65787472615f69645f34313e3c65787472615f69645f34303e3c65787472615f69645f33393e3c65787472615f69645f33383e3c65787472615f69645f33373e3c65787472615f69645f33363e3c65787472615f69645f33353e3c65787472615f69645f33343e3c65787472615f69645f33333e3c65787472615f69645f33323e3c65787472615f69645f33313e3c65787472615f69645f33303e3c65787472615f69645f32393e3c65787472615f69645f32383e3c65787472615f69645f32373e3c65787472615f69645f32363e3c65787472615f69645f32353e3c65787472615f69645f32343e3c65787472615f69645f32333e3c65787472615f69645f32323e3c65787472615f69645f32313e3c65787472615f69645f32303e3c65787472615f69645f31393e3c65787472615f69645f31383e3c65787472615f69645f31373e3c65787472615f69645f31363e3c65787472615f69645f31353e3c65787472615f69645f31343e3c65787472615f69645f31333e3c65787472615f69645f31323e3c65787472615f69645f31313e3c65787472615f69645f31303e3c65787472615f69645f393e3c65787472615f69645f383e3c65787472615f69645f373e3c65787472615f69645f363e3c65787472615f69645f353e3c65787472615f69645f343e3c65787472615f69645f333e3c65787472615f69645f323e3c65787472615f69645f313e3c65787472615f69645f303e",
+            "ok": true,
+            "text": "<pad></s><unk><extra_id_99><extra_id_98><extra_id_97><extra_id_96><extra_id_95><extra_id_94><extra_id_93><extra_id_92><extra_id_91><extra_id_90><extra_id_89><extra_id_88><extra_id_87><extra_id_86><extra_id_85><extra_id_84><extra_id_83><extra_id_82><extra_id_81><extra_id_80><extra_id_79><extra_id_78><extra_id_77><extra_id_76><extra_id_75><extra_id_74><extra_id_73><extra_id_72><extra_id_71><extra_id_70><extra_id_69><extra_id_68><extra_id_67><extra_id_66><extra_id_65><extra_id_64><extra_id_63><extra_id_62><extra_id_61><extra_id_60><extra_id_59><extra_id_58><extra_id_57><extra_id_56><extra_id_55><extra_id_54><extra_id_53><extra_id_52><extra_id_51><extra_id_50><extra_id_49><extra_id_48><extra_id_47><extra_id_46><extra_id_45><extra_id_44><extra_id_43><extra_id_42><extra_id_41><extra_id_40><extra_id_39><extra_id_38><extra_id_37><extra_id_36><extra_id_35><extra_id_34><extra_id_33><extra_id_32><extra_id_31><extra_id_30><extra_id_29><extra_id_28><extra_id_27><extra_id_26><extra_id_25><extra_id_24><extra_id_23><extra_id_22><extra_id_21><extra_id_20><extra_id_19><extra_id_18><extra_id_17><extra_id_16><extra_id_15><extra_id_14><extra_id_13><extra_id_12><extra_id_11><extra_id_10><extra_id_9><extra_id_8><extra_id_7><extra_id_6><extra_id_5><extra_id_4><extra_id_3><extra_id_2><extra_id_1><extra_id_0>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            0,
+            1,
+            2,
+            32000,
+            32001,
+            32002,
+            32003,
+            32004,
+            32005,
+            32006,
+            32007,
+            32008,
+            32009,
+            32010,
+            32011,
+            32012,
+            32013,
+            32014,
+            32015,
+            32016,
+            32017,
+            32018,
+            32019,
+            32020,
+            32021,
+            32022,
+            32023,
+            32024,
+            32025,
+            32026,
+            32027,
+            32028,
+            32029,
+            32030,
+            32031,
+            32032,
+            32033,
+            32034,
+            32035,
+            32036,
+            32037,
+            32038,
+            32039,
+            32040,
+            32041,
+            32042,
+            32043,
+            32044,
+            32045,
+            32046,
+            32047,
+            32048,
+            32049,
+            32050,
+            32051,
+            32052,
+            32053,
+            32054,
+            32055,
+            32056,
+            32057,
+            32058,
+            32059,
+            32060,
+            32061,
+            32062,
+            32063,
+            32064,
+            32065,
+            32066,
+            32067,
+            32068,
+            32069,
+            32070,
+            32071,
+            32072,
+            32073,
+            32074,
+            32075,
+            32076,
+            32077,
+            32078,
+            32079,
+            32080,
+            32081,
+            32082,
+            32083,
+            32084,
+            32085,
+            32086,
+            32087,
+            32088,
+            32089,
+            32090,
+            32091,
+            32092,
+            32093,
+            32094,
+            32095,
+            32096,
+            32097,
+            32098,
+            32099
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Every special id decodes literally when skip_special_tokens=false and is removed when true.",
+          "kind": "decode",
+          "name": "decode_all_special_range",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            32100
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "First id outside the dense vocabulary.",
+          "kind": "decode",
+          "name": "decode_invalid_id",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        },
+        {
+          "add_special_tokens": null,
+          "decode_skip_special_false": {
+            "error": null,
+            "hex": "3c2f733e3c756e6b3e",
+            "ok": true,
+            "text": "</s><unk>"
+          },
+          "decode_skip_special_true": {
+            "error": null,
+            "hex": "",
+            "ok": true,
+            "text": ""
+          },
+          "ids": [
+            1,
+            32100,
+            2
+          ],
+          "input": null,
+          "input_hex": null,
+          "interpretation": "Unknown-id behavior between valid special ids.",
+          "kind": "decode",
+          "name": "decode_invalid_id_embedded",
+          "offsets": null,
+          "token_strings": null,
+          "type_ids": null
+        }
+      ],
+      "vocab_len": 32100
+    }
+  },
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]"
+}

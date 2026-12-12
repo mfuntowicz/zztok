@@ -10,6 +10,14 @@ MODEL_SHA256="5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
 DEFAULT_RESULTS="$TOKBENCH_DIR/tokenizer_bench_results.json"
 LOG_DIR="$ROOT/bench/logs"
 mkdir -p "$LOG_DIR"
+
+# The tokbench driver links libzztok.so dynamically: Zig 0.17 static archives
+# are not position-independent on aarch64-linux (~58k R_AARCH64_ABS64
+# relocations; ld.bfd rejects them in a Rust PIE), and the build-script rpath
+# does not propagate from a dependency crate's build script into the consumer
+# binary. Every driver invocation — including the --help probe — needs the
+# library findable.
+export LD_LIBRARY_PATH="$ROOT/zig-out/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 LOG_FILE="$LOG_DIR/bench-$(date +%Y%m%d-%H%M%S)-$$.log"
 DRIVER_HELP=""
 
@@ -144,7 +152,9 @@ run_driver() {
   shift
   # The corpora live in the parent repo's fixtures/ (pinned by T1's fetch);
   # the driver's default data/fixtures inside vendor/ is empty by design.
-  run "$TOKBENCH_DIR" "$TOKBENCH_BIN" "$@" \
+  # LD_LIBRARY_PATH is exported globally above.
+  run "$TOKBENCH_DIR" env ZZTOK_ROOT="$ROOT" \
+    "$TOKBENCH_BIN" "$@" \
     --model qwen35-4b --corpora "${CORPORA_DIR:-$ROOT/fixtures}" --out "$output"
 }
 

@@ -529,6 +529,40 @@ of six independent agents against a frozen contract — each wrote plausible
 ground truth from memory; the differential gate and jq cross-checks are what
 turn plausible into verified.
 
+### 2026-12-12 — zztok runs in tokbench: first verified cell
+
+`tools/bench prepare` → apply.zig patched the pinned checkout (workspace
+member, driver feature, registry line, cache-capacity routing, Makefile
+staging rule with double sha256) → cargo linked the engine → smoke run:
+
+```
+model      MB/s    ns/B  tokens  vs hf-tokenizers
+qwen35-4b   9.2  103.79  235836   ×2.17        verified: true
+```
+
+235,836 tokens — exact oracle count on english; ids hash matches
+(`f5dbd41534997ad5`). This is the SCALAR path, no NEON yet, on a machine
+that still had the review eval running. Full 23-corpus verify queued.
+
+Two linker lessons for the blog:
+
+1. **Zig 0.17 static archives are not PIC on aarch64-linux** — ~58k
+   `R_AARCH64_ABS64` relocations; ld.bfd rejects them in a Rust PIE with
+   "read-only segment has dynamic relocations". Reproduced with a minimal
+   Rust binary; the C smoke test tolerated the same archive (cc's PIE
+   handling differs), which nearly masked the diagnosis. Fix: build a
+   **shared** library (PIC by construction) and link `dylib=zztok`.
+2. **`cargo:rustc-link-arg` from a dependency crate's build script does not
+   propagate** into the consumer binary's rpath — the driver still failed
+   `--help` with "libzztok.so: cannot open shared object file". Fix:
+   `tools/bench` exports `LD_LIBRARY_PATH` globally (every invocation,
+   including the help probe).
+
+Also fixed en route: apply.zig could not express Makefile recipe TABs —
+Zig 0.17 multiline strings reject raw TAB bytes and do not process `\t`
+escapes, so the recipe lines are built from ordinary string literals (where
+`\t` and `\\n` ARE processed) joined at runtime.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

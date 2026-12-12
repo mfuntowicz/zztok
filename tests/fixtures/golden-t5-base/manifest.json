@@ -1,0 +1,60 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "counts": {
+    "added_tokens": {
+      "decoded_bytes": 290611,
+      "empty_inputs": 0,
+      "input_bytes": 289066,
+      "records": 11742,
+      "tokens": 26739
+    },
+    "core_grammar": {
+      "decoded_bytes": 6112,
+      "empty_inputs": 1,
+      "input_bytes": 4390,
+      "records": 1346,
+      "tokens": 3075
+    },
+    "corpus_sample": {
+      "decoded_bytes": 100845,
+      "empty_inputs": 0,
+      "input_bytes": 163857,
+      "records": 40,
+      "tokens": 26485
+    },
+    "pathological": {
+      "decoded_bytes": 12187,
+      "empty_inputs": 0,
+      "input_bytes": 16132,
+      "records": 20,
+      "tokens": 8762
+    },
+    "vocab_sample": {
+      "decoded_bytes": 7629,
+      "empty_inputs": 0,
+      "input_bytes": 8442,
+      "records": 600,
+      "tokens": 2018
+    }
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "files": {
+    "added_tokens": "added_tokens.jsonl",
+    "core_grammar": "core_grammar.jsonl",
+    "corpus_sample": "corpus_sample.jsonl",
+    "pathological": "pathological.jsonl",
+    "vocab_sample": "vocab_sample.jsonl"
+  },
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "model": "t5-base",
+  "model_family": "Unigram",
+  "model_path": "vendor/tokbench/data/models/t5-base/tokenizer.json",
+  "model_sha256": "d2acde0d8d71dd30a711834b07781b9c89feaac33fd332f60507699282740066",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]",
+  "tree_bytes": 3353317
+}

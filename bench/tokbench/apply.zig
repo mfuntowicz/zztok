@@ -147,7 +147,7 @@ fn copyCrate(
             &.{ "bench/tokbench/engines-zztok", relative },
         );
         const target = try std.Io.Dir.path.join(arena, &.{ destination, relative });
-        var contents = try std.Io.Dir.cwd().readFileAlloc(
+        var contents: []const u8 = try std.Io.Dir.cwd().readFileAlloc(
             io,
             source,
             arena,
@@ -388,21 +388,32 @@ fn patchMakefile(
     )).contents;
 
     const old_models_target = ".PHONY: models\nmodels:";
-    const new_models_target =
-        \\# zztok's fixture is digest-pinned in the parent repository. Override
-        \\# ZZTOK_ROOT when applying this patch to a checkout outside vendor/.
-        \\ZZTOK_ROOT ?= $(abspath $(CURDIR)/../..)
-        \\QWEN35_TOKENIZER_SHA256 := 5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42
-        \\$(MODELS)/qwen35-4b/tokenizer.json: $(ZZTOK_ROOT)/models/qwen35-4b/tokenizer.json
-        \\	@mkdir -p $(@D)
-        \\	@echo "stage model qwen35-4b from $(ZZTOK_ROOT)"
-        \\	@printf '%s  %s\n' '$(QWEN35_TOKENIZER_SHA256)' '$<' | sha256sum -c -
-        \\	@cp "$<" "$@"
-        \\	@printf '%s  %s\n' '$(QWEN35_TOKENIZER_SHA256)' '$@' | sha256sum -c -
-        \\
-        \\.PHONY: models
-        \\models: $(MODELS)/qwen35-4b/tokenizer.json
-    ;
+    // Zig 0.17 multiline strings reject raw TAB bytes and do NOT process
+    // \t escapes, so Makefile recipe lines (which require real TABs) are
+    // built from ordinary string literals — where \t and \\n ARE processed —
+    // and joined at runtime.
+    const recipe_lines = [_][]const u8{
+        "# zztok's fixture is digest-pinned in the parent repository. Override",
+        "# ZZTOK_ROOT when applying this patch to a checkout outside vendor/.",
+        "ZZTOK_ROOT ?= $(abspath $(CURDIR)/../..)",
+        "QWEN35_TOKENIZER_SHA256 := 5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+        "$(MODELS)/qwen35-4b/tokenizer.json: $(ZZTOK_ROOT)/models/qwen35-4b/tokenizer.json",
+        "\t@mkdir -p $(@D)",
+        "\t@echo \"stage model qwen35-4b from $(ZZTOK_ROOT)\"",
+        "\t@printf '%s  %s\\n' '$(QWEN35_TOKENIZER_SHA256)' '$<' | sha256sum -c -",
+        "\t@cp \"$<\" \"$@\"",
+        "\t@printf '%s  %s\\n' '$(QWEN35_TOKENIZER_SHA256)' '$@' | sha256sum -c -",
+        "",
+        ".PHONY: models",
+        "models: $(MODELS)/qwen35-4b/tokenizer.json",
+    };
+    var target_buf: std.ArrayList(u8) = .empty;
+    errdefer target_buf.deinit(arena);
+    for (recipe_lines, 0..) |line, line_index| {
+        if (line_index > 0) try target_buf.appendSlice(arena, "\n");
+        try target_buf.appendSlice(arena, line);
+    }
+    const new_models_target = target_buf.items;
     contents = (try replaceOnce(
         arena,
         contents,

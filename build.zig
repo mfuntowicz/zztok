@@ -29,13 +29,26 @@ pub fn build(b: *std.Build) void {
         .root_module = abi_mod,
         .linkage = .static,
     });
+    // Zig 0.17 has no PIC option for static archives on aarch64-linux: the
+    // .a carries ~58k R_AARCH64_ABS64 relocations and ld.bfd rejects it in a
+    // Rust PIE ("read-only segment has dynamic relocations"). The shared
+    // library is PIC by construction — the Rust adapter links the .so; the
+    // static .a remains for the C smoke test (cc tolerates it).
+    const lib_dyn = b.addLibrary(.{
+        .name = "zztok",
+        .root_module = abi_mod,
+        .linkage = .dynamic,
+    });
     // Install into zig-out/lib — this is where the Rust adapter's build.rs
     // links against (cargo:rustc-link-search=native=<root>/zig-out/lib).
     const install_lib = b.addInstallArtifact(lib, .{});
+    const install_lib_dyn = b.addInstallArtifact(lib_dyn, .{});
     b.getInstallStep().dependOn(&install_lib.step);
+    b.getInstallStep().dependOn(&install_lib_dyn.step);
     // Named step: engines-zztok/build.rs invokes `zig build ... lib`.
-    const lib_step = b.step("lib", "Build and install the zztok static library");
+    const lib_step = b.step("lib", "Build and install the zztok libraries");
     lib_step.dependOn(&install_lib.step);
+    lib_step.dependOn(&install_lib_dyn.step);
 
     const exe_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),

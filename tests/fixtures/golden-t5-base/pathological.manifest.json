@@ -1,0 +1,20 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "counts": {
+    "decoded_bytes": 12187,
+    "empty_inputs": 0,
+    "input_bytes": 16132,
+    "records": 20,
+    "tokens": 8762
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "model": "t5-base",
+  "model_sha256": "d2acde0d8d71dd30a711834b07781b9c89feaac33fd332f60507699282740066",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]"
+}

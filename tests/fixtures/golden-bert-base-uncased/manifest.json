@@ -1,0 +1,60 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "counts": {
+    "added_tokens": {
+      "decoded_bytes": 839,
+      "empty_inputs": 0,
+      "input_bytes": 749,
+      "records": 80,
+      "tokens": 184
+    },
+    "core_grammar": {
+      "decoded_bytes": 3102,
+      "empty_inputs": 1,
+      "input_bytes": 4965,
+      "records": 1344,
+      "tokens": 1762
+    },
+    "corpus_sample": {
+      "decoded_bytes": 225442,
+      "empty_inputs": 0,
+      "input_bytes": 163857,
+      "records": 40,
+      "tokens": 45624
+    },
+    "pathological": {
+      "decoded_bytes": 10392,
+      "empty_inputs": 0,
+      "input_bytes": 16132,
+      "records": 20,
+      "tokens": 5389
+    },
+    "vocab_sample": {
+      "decoded_bytes": 7527,
+      "empty_inputs": 0,
+      "input_bytes": 7354,
+      "records": 600,
+      "tokens": 1438
+    }
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "files": {
+    "added_tokens": "added_tokens.jsonl",
+    "core_grammar": "core_grammar.jsonl",
+    "corpus_sample": "corpus_sample.jsonl",
+    "pathological": "pathological.jsonl",
+    "vocab_sample": "vocab_sample.jsonl"
+  },
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "model": "bert-base-uncased",
+  "model_family": "WordPiece",
+  "model_path": "vendor/tokbench/data/models/bert-base-uncased/tokenizer.json",
+  "model_sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]",
+  "tree_bytes": 1353348
+}

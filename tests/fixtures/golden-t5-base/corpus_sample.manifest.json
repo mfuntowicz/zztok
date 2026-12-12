@@ -1,0 +1,23 @@
+{
+  "command": "cd oracle/fixtures-nlmodels && cargo run --release --locked",
+  "counts": {
+    "decoded_bytes": 100845,
+    "empty_inputs": 0,
+    "input_bytes": 163857,
+    "records": 40,
+    "tokens": 26485
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "generated_utc": "2026-12-12T00:00:00Z",
+  "model": "t5-base",
+  "model_sha256": "d2acde0d8d71dd30a711834b07781b9c89feaac33fd332f60507699282740066",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Exactly 20 records are sampled from each of fixtures/english.txt and fixtures/chinese.txt (40 total).",
+    "Each record is a valid UTF-8 window of at most 4096 bytes. Twenty window starts are evenly spaced from byte 0 through len-4096; starts round down and ends round up to UTF-8 boundaries.",
+    "Corpora pinned at huggingface/tokbench-corpora revision bafa2fb4795b3bff1ae0c883c9abcb016fdc5964."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers =0.23.1, default-features=false, features=[\"onig\"]"
+}
