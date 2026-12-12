@@ -62,6 +62,19 @@ pub const byte_to_unicode: [256]u21 = makeByteToUnicode();
 pub const canonical_byte_inverse: [512]u16 = makeByteInverse();
 pub const default_unicode_version: [4]u8 = .{ '1', '7', '.', '0' };
 
+/// Long entries retain the pool representation; short words store their length
+/// in the high byte so a little-endian u64 store emits up to seven payload bytes.
+pub const inline_vocab_long: u64 = 0xff00000000000000;
+
+pub fn packInlineVocabEntry(bytes: []const u8) u64 {
+    if (bytes.len > 7) return inline_vocab_long;
+    var word = @as(u64, @intCast(bytes.len)) << 56;
+    for (bytes, 0..) |byte, byte_index| {
+        word |= @as(u64, byte) << @intCast(byte_index * 8);
+    }
+    return word;
+}
+
 comptime {
     std.debug.assert(@sizeOf(Merge) == 12);
     std.debug.assert(byte_to_unicode[0x20] == 0x120);
@@ -85,6 +98,7 @@ pub const OwnedData = struct {
     /// in ascending-id order and a duplicate in matcher order.
     added: []AddedToken,
     unicode_version: [4]u8,
+    inline_vocab: ?[]u64 = null,
     grammar: Grammar = .gpt2_split_byte_level,
     normalizer: Normalizer = .nfc,
     ignore_merges: bool = false,
@@ -97,6 +111,7 @@ pub const OwnedData = struct {
         allocator.free(self.merges);
         allocator.free(self.vocab_offsets);
         allocator.free(self.vocab_strings);
+        if (self.inline_vocab) |entries| allocator.free(entries);
         self.* = undefined;
     }
 };
@@ -105,6 +120,7 @@ pub const Model = struct {
     // Cold data is owned and immutable after construction.
     vocab_strings: []const u8,
     vocab_offsets: []const u32,
+    inline_vocab: ?[]const u64 = null,
     vocab_len: u32,
     merges: []const Merge,
     merge_len: u32,
@@ -210,6 +226,7 @@ pub const Model = struct {
         self.* = .{
             .vocab_strings = owned.vocab_strings,
             .vocab_offsets = owned.vocab_offsets,
+            .inline_vocab = owned.inline_vocab,
             .vocab_len = @intCast(owned.vocab_offsets.len - 1),
             .merges = owned.merges,
             .merge_len = @intCast(owned.merges.len),
@@ -257,6 +274,7 @@ pub const Model = struct {
         allocator.free(self.merges);
         allocator.free(self.vocab_offsets);
         allocator.free(self.vocab_strings);
+        if (self.inline_vocab) |entries| allocator.free(entries);
         allocator.destroy(self);
     }
 };
@@ -274,6 +292,57 @@ fn addedMatcherLessThan(_: void, left: AddedToken, right: AddedToken) bool {
         return order == .lt;
     }
     return left.id < right.id;
+}
+
+test "inline vocabulary words preserve seven bytes and mark longer entries" {
+    // The fixed-width representation must round-trip arbitrary bytes, while an
+    // eight-byte entry selects the pool fallback instead of truncating output.
+    const bytes = [_]u8{ 0, 0xff, 'a', 0x80, 'b', 0xc3, 0xa9 };
+    const word = packInlineVocabEntry(&bytes);
+    var stored: [8]u8 = undefined;
+    std.mem.writeInt(u64, &stored, word, .little);
+    try std.testing.expectEqualSlices(u8, &bytes, stored[0..7]);
+    try std.testing.expectEqual(@as(u8, 7), stored[7]);
+
+    const long = [_]u8{ '0', '1', '2', '3', '4', '5', '6', '7' };
+    try std.testing.expectEqual(inline_vocab_long, packInlineVocabEntry(&long));
+    try std.testing.expectEqual(@as(u64, 0), packInlineVocabEntry(&.{}));
+}
+
+fn createInlineTestModel(allocator: std.mem.Allocator) !*Model {
+    const vocab_strings = try allocator.dupe(u8, "A");
+    errdefer allocator.free(vocab_strings);
+    const vocab_offsets = try allocator.dupe(u32, &.{ 0, 1 });
+    errdefer allocator.free(vocab_offsets);
+    const merges = try allocator.alloc(Merge, 0);
+    errdefer allocator.free(merges);
+    const added = try allocator.alloc(AddedToken, 0);
+    errdefer allocator.free(added);
+    const entries = try allocator.alloc(u64, 1);
+    errdefer allocator.free(entries);
+    entries[0] = packInlineVocabEntry("A");
+    var byte_to_id: [256]u32 = @splat(index.NONE);
+    byte_to_id['A'] = 0;
+
+    return Model.createOwned(allocator, .{
+        .vocab_strings = vocab_strings,
+        .vocab_offsets = vocab_offsets,
+        .merges = merges,
+        .byte_to_id = byte_to_id,
+        .added = added,
+        .unicode_version = default_unicode_version,
+        .inline_vocab = entries,
+    });
+}
+
+test "owned model construction carries the inline vocabulary" {
+    // Ownership transfer is the model's copy path: the immutable table must
+    // survive construction and be released by Model.deinit exactly once.
+    const model = try createInlineTestModel(std.testing.allocator);
+    defer model.deinit();
+    try std.testing.expect(model.inline_vocab != null);
+    try std.testing.expectEqual(@as(usize, 1), model.inline_vocab.?.len);
+    try std.testing.expectEqual(packInlineVocabEntry("A"), model.inline_vocab.?[0]);
 }
 
 test "GPT-2 byte image is a bijection over all 256 byte values" {

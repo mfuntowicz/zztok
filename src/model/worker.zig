@@ -16,6 +16,13 @@ pub const Backend = enum {
 pub const WorkerOptions = struct {
     cache_capacity: usize = 4096,
     backend: Backend = .auto,
+    /// Zero disables retained decode scratch: decoding keeps the independent 16 KiB
+    /// stack allowance, then immediately uses the two-pass fallback without heap staging.
+    /// Zero does not mean unlimited retention. Positive values retain bounded staging and
+    /// restart with two-pass decoding on exhaustion. Crossing the ceiling can cost more
+    /// than 2x execution time at unfavorable boundaries, so retention is opt-in for
+    /// workloads that measure a benefit.
+    decode_scratch_bytes_max: usize = 0,
 };
 
 pub const EncodeError = error{
@@ -208,6 +215,7 @@ pub const Worker = struct {
     added_matcher: added.Matcher,
     added_events: std.ArrayList(added.Event),
     ids_scratch: std.ArrayList(u32),
+    decode_scratch: decode_pipeline.Scratch,
     bpe_scratch: bpe.Scratch,
     cache: ?PieceCache,
     /// Force-off switch for the literal matcher's first-byte candidate search.
@@ -251,6 +259,7 @@ pub const Worker = struct {
             .added_matcher = added_matcher,
             .added_events = .empty,
             .ids_scratch = .empty,
+            .decode_scratch = .init(allocator, options.decode_scratch_bytes_max),
             .bpe_scratch = .{},
             .cache = cache,
         };
@@ -261,6 +270,7 @@ pub const Worker = struct {
         self.added_matcher.deinit(self.gpa);
         self.bpe_scratch.deinit(self.gpa);
         self.ids_scratch.deinit(self.gpa);
+        self.decode_scratch.deinit();
         self.added_events.deinit(self.gpa);
         self.splits.deinit(self.gpa);
         self.normalized.deinit(self.normalization_arena.allocator());
@@ -284,12 +294,13 @@ pub const Worker = struct {
         self.splits.clearRetainingCapacity();
         self.added_events.clearRetainingCapacity();
         self.ids_scratch.clearRetainingCapacity();
+        self.decode_scratch.reset();
         self.bpe_scratch.head = std.math.maxInt(u32);
         self.bpe_scratch.live_count = 0;
     }
 
     pub fn encodeSlice(self: *Worker, text: []const u8, out: []u32) !SliceOutcome {
-        return encode_pipeline.encodeSlice(self, text, out);
+        return encode_pipeline.encodeSlice(self, text, out, true);
     }
 
     pub fn encodeAppend(
@@ -297,11 +308,11 @@ pub const Worker = struct {
         text: []const u8,
         out: *std.ArrayList(u32),
     ) !void {
-        return encode_pipeline.encodeAppend(self, text, out);
+        return encode_pipeline.encodeAppend(self, text, out, true);
     }
 
     pub fn count(self: *Worker, text: []const u8) !usize {
-        return encode_pipeline.count(self, text);
+        return encode_pipeline.count(self, text, true);
     }
 
     pub fn decodeSlice(
@@ -309,7 +320,12 @@ pub const Worker = struct {
         ids: []const u32,
         out: []u8,
     ) !SliceOutcome2 {
-        return decode_pipeline.decodeSlice(self.model, ids, out);
+        return decode_pipeline.decodeSliceScratch(
+            self.model,
+            ids,
+            out,
+            &self.decode_scratch,
+        );
     }
 };
 
@@ -646,6 +662,119 @@ test "encode and count perform no allocator calls after warmup" {
     try std.testing.expectEqual(@as(usize, 2), try worker.count("e\u{0301}"));
     try std.testing.expectEqual(@as(usize, 0), counting.calls);
 }
+
+test "default worker decode matches explicit zero across 16 KiB" {
+    // Default initialization must keep the historical stack-then-two-pass path:
+    // exact stack fits succeed, larger short outputs stay atomic, and invalid ids
+    // discovered after crossing the boundary leave both caller buffers untouched.
+    const model = try createTestModel(std.testing.allocator, &.{}, &.{});
+    defer model.deinit();
+    var default_worker = try Worker.init(model, .{});
+    defer default_worker.deinit();
+    var zero_worker = try Worker.init(model, .{ .decode_scratch_bytes_max = 0 });
+    defer zero_worker.deinit();
+
+    var ids: [scratch_capacity_for_test + 3]u32 = @splat('A');
+    var default_output: [ids.len]u8 = @splat(0xa5);
+    var zero_output: [ids.len]u8 = @splat(0xa5);
+    const default_exact = try default_worker.decodeSlice(
+        ids[0..scratch_capacity_for_test],
+        default_output[0..scratch_capacity_for_test],
+    );
+    const zero_exact = try zero_worker.decodeSlice(
+        ids[0..scratch_capacity_for_test],
+        zero_output[0..scratch_capacity_for_test],
+    );
+    try std.testing.expectEqual(@as(usize, scratch_capacity_for_test), default_exact.ok);
+    try std.testing.expectEqual(default_exact.ok, zero_exact.ok);
+    try std.testing.expectEqualSlices(u8, &default_output, &zero_output);
+    for (default_output[0..scratch_capacity_for_test]) |byte| {
+        try std.testing.expectEqual(@as(u8, 'A'), byte);
+    }
+    try std.testing.expectEqual(@as(u8, 0xa5), default_output[scratch_capacity_for_test]);
+    try std.testing.expectEqual(@as(usize, 0), default_worker.decode_scratch.bytes.capacity);
+    try std.testing.expectEqual(@as(usize, 0), zero_worker.decode_scratch.bytes.capacity);
+
+    default_output = @splat(0xa5);
+    zero_output = @splat(0xa5);
+    const default_short = try default_worker.decodeSlice(
+        ids[0 .. scratch_capacity_for_test + 1],
+        default_output[0..scratch_capacity_for_test],
+    );
+    const zero_short = try zero_worker.decodeSlice(
+        ids[0 .. scratch_capacity_for_test + 1],
+        zero_output[0..scratch_capacity_for_test],
+    );
+    try std.testing.expectEqual(
+        @as(usize, scratch_capacity_for_test + 1),
+        default_short.space_left,
+    );
+    try std.testing.expectEqual(default_short.space_left, zero_short.space_left);
+    try std.testing.expectEqualSlices(u8, &default_output, &zero_output);
+    for (default_output) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    try std.testing.expectEqual(@as(usize, 0), default_worker.decode_scratch.bytes.capacity);
+    try std.testing.expectEqual(@as(usize, 0), zero_worker.decode_scratch.bytes.capacity);
+
+    ids[scratch_capacity_for_test + 1] = 256;
+    default_output = @splat(0xa5);
+    zero_output = @splat(0xa5);
+    try std.testing.expectError(
+        error.InvalidId,
+        default_worker.decodeSlice(&ids, &default_output),
+    );
+    try std.testing.expectError(
+        error.InvalidId,
+        zero_worker.decodeSlice(&ids, &zero_output),
+    );
+    try std.testing.expectEqualSlices(u8, &default_output, &zero_output);
+    for (default_output) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    try std.testing.expectEqual(@as(usize, 0), default_worker.decode_scratch.bytes.capacity);
+    try std.testing.expectEqual(@as(usize, 0), zero_worker.decode_scratch.bytes.capacity);
+}
+
+test "worker decode reset retains scratch and stays allocation-free" {
+    // The first large decode grows retained storage. Reset must preserve that
+    // allocation, and the repeated inline-table decode must make no vtable calls.
+    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+    const allocator = counting.allocator();
+    const model = try createTestModel(allocator, &.{}, &.{});
+    defer model.deinit();
+    const entries = try allocator.alloc(u64, 256);
+    for (entries, 0..) |*word, byte| {
+        word.* = model_module.packInlineVocabEntry(&.{@intCast(byte)});
+    }
+    model.inline_vocab = entries;
+
+    var worker = try Worker.initWithAllocator(model, allocator, .{
+        .cache_capacity = 0,
+        .decode_scratch_bytes_max = scratch_capacity_for_test + 1,
+    });
+    defer worker.deinit();
+    const ids: [scratch_capacity_for_test + 1]u32 = @splat('A');
+    var decoded: [scratch_capacity_for_test + 1]u8 = undefined;
+    const warm_outcome = try worker.decodeSlice(&ids, &decoded);
+    switch (warm_outcome) {
+        .ok => |count| try std.testing.expectEqual(ids.len, count),
+        .space_left => return error.TestUnexpectedResult,
+    }
+    const retained_capacity = worker.decode_scratch.bytes.capacity;
+    try std.testing.expect(retained_capacity >= ids.len);
+
+    worker.reset();
+    try std.testing.expectEqual(retained_capacity, worker.decode_scratch.bytes.capacity);
+    try std.testing.expectEqual(@as(usize, 0), worker.decode_scratch.bytes.items.len);
+    counting.calls = 0;
+    const outcome = try worker.decodeSlice(&ids, &decoded);
+    switch (outcome) {
+        .ok => |count| try std.testing.expectEqual(ids.len, count),
+        .space_left => return error.TestUnexpectedResult,
+    }
+    try std.testing.expectEqual(@as(u8, 'A'), decoded[0]);
+    try std.testing.expectEqual(@as(u8, 'A'), decoded[decoded.len - 1]);
+    try std.testing.expectEqual(@as(usize, 0), counting.calls);
+}
+
+const scratch_capacity_for_test: usize = 16 * 1024;
 
 const GoldenRecord = struct {
     input_hex: []const u8,

@@ -2,6 +2,7 @@ const std = @import("std");
 const engine_module = @import("engine.zig");
 const model_module = @import("model/model.zig");
 const worker_module = @import("model/worker.zig");
+const decode_pipeline = @import("decode/decode.zig");
 
 const Model = model_module.Model;
 const Worker = worker_module.Worker;
@@ -388,10 +389,14 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
     model.vocab_strings = &vocab;
     model.vocab_offsets = &offsets;
     model.vocab_len = 1;
+    model.inline_vocab = null;
     model.added_by_id = &.{};
     model.added_len = 0;
     var worker: Worker = undefined;
     worker.model = &model;
+    // Ceiling zero selects the original fallback paths, which is exactly
+    // what this status-mapping test pins.
+    worker.decode_scratch = decode_pipeline.Scratch.init(std.testing.allocator, 0);
     var worker_handle = WorkerHandle{ .engine = .{ .bpe_byte_level = .{
         .model = &model,
         .worker = &worker,

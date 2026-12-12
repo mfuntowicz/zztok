@@ -4,12 +4,18 @@ const model_module = @import("../model/model.zig");
 pub const no_rank = std.math.maxInt(u32);
 const no_piece = std.math.maxInt(u32);
 
-/// The scan kernel remains selectable so the benchmark can interleave the
-/// original and optimized kernels in one process without rebuilding the model.
+// The rejection sentinel is above every real rank and below no_rank. Since
+// merges.len < no_rank, no_rank - 1 cannot be a real merge rank.
+const bitmap_rejected_rank = no_rank - 1;
+
+/// Geometry-carrying kernels remain selectable so benchmarks can interleave
+/// reference and flat kernels in one process without rebuilding the model.
 pub const Algorithm = enum {
     scan,
     incremental,
+    incremental_flat,
     heap,
+    heap_flat,
     adaptive,
     adaptive_tiny,
 };
@@ -23,6 +29,7 @@ pub const Stats = struct {
     merge_iteration_count: u64 = 0,
     pair_candidate_count: u64 = 0,
     bitmap_rejected_count: u64 = 0,
+    operand_filter_rejected_count: u64 = 0,
     dense_hit_count: u64 = 0,
     dense_miss_count: u64 = 0,
     dense_rank_buckets: [6]u64 = @splat(0),
@@ -130,7 +137,26 @@ fn run(
                 true,
                 stats,
             ),
-            .heap => try runHeap(allocator, model, scratch, bytes, out, true, stats),
+            .incremental_flat => try runIncrementalFlat(
+                allocator,
+                model,
+                scratch,
+                bytes,
+                out,
+                true,
+                stats,
+            ),
+            .heap => try runHeap(allocator, model, scratch, bytes, out, false, true, stats),
+            .heap_flat => try runHeap(
+                allocator,
+                model,
+                scratch,
+                bytes,
+                out,
+                true,
+                true,
+                stats,
+            ),
             .adaptive => try runAdaptive(
                 allocator,
                 model,
@@ -163,7 +189,35 @@ fn run(
             false,
             undefined,
         ),
-        .heap => try runHeap(allocator, model, scratch, bytes, out, false, undefined),
+        .incremental_flat => try runIncrementalFlat(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            false,
+            undefined,
+        ),
+        .heap => try runHeap(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            false,
+            false,
+            undefined,
+        ),
+        .heap_flat => try runHeap(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            true,
+            false,
+            undefined,
+        ),
         .adaptive => try runAdaptive(
             allocator,
             model,
@@ -211,9 +265,9 @@ fn runAdaptive(
     stats: *Stats,
 ) !void {
     if (bytes.len >= scratch.heap_threshold) {
-        return runHeap(allocator, model, scratch, bytes, out, profile, stats);
+        return runHeap(allocator, model, scratch, bytes, out, true, profile, stats);
     }
-    return runIncremental(allocator, model, scratch, bytes, out, profile, stats);
+    return runIncrementalFlat(allocator, model, scratch, bytes, out, profile, stats);
 }
 
 fn runTiny(
@@ -264,6 +318,7 @@ fn runTiny(
     out.appendAssumeCapacity(model.merges[rank].result_id);
 }
 
+/// Selects the role-filter instantiation once per scan, outside its pair loops.
 fn runScan(
     allocator: std.mem.Allocator,
     model: anytype,
@@ -271,6 +326,22 @@ fn runScan(
     bytes: []const u8,
     out: *std.ArrayList(u32),
     comptime profile: bool,
+    stats: *Stats,
+) !void {
+    if (model.pair_rank.operand_filter_enabled) {
+        return runScanImpl(allocator, model, scratch, bytes, out, profile, true, stats);
+    }
+    return runScanImpl(allocator, model, scratch, bytes, out, profile, false, stats);
+}
+
+fn runScanImpl(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    comptime filter_operands: bool,
     stats: *Stats,
 ) !void {
     if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
@@ -325,6 +396,7 @@ fn runScan(
                             scratch.id.items[left_index],
                             scratch.id.items[right_index],
                             profile,
+                            filter_operands,
                             stats,
                         );
                     }
@@ -334,6 +406,7 @@ fn runScan(
                         scratch.id.items[left_index],
                         scratch.id.items[right_index],
                         profile,
+                        filter_operands,
                         stats,
                     );
                 }
@@ -346,18 +419,6 @@ fn runScan(
                                 stats.dense_hit_count += 1;
                                 recordDenseRank(stats, rank);
                             }
-                        } else {
-                            if (rank == no_rank) {
-                                stats.hash_miss_count += 1;
-                            } else {
-                                stats.hash_hit_count += 1;
-                            }
-                        }
-                    } else {
-                        if (rank == no_rank) {
-                            stats.hash_miss_count += 1;
-                        } else {
-                            stats.hash_hit_count += 1;
                         }
                     }
                 }
@@ -459,6 +520,45 @@ fn runIncremental(
     );
 }
 
+fn runIncrementalFlat(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    stats: *Stats,
+) !void {
+    if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
+    try scratch.id.ensureTotalCapacity(allocator, bytes.len);
+    try scratch.rank.ensureTotalCapacity(allocator, bytes.len);
+    scratch.id.items.len = bytes.len;
+    scratch.rank.items.len = bytes.len;
+    if (profile) {
+        try scratch.length.ensureTotalCapacity(allocator, bytes.len);
+        scratch.length.items.len = bytes.len;
+    }
+    if (bytes.len == 0) {
+        // Direct incremental-flat encodes can reuse scratch after a nonempty
+        // token, so the empty result must clear the same traversal state as the
+        // linked and heap kernels.
+        scratch.head = no_piece;
+        scratch.live_count = 0;
+        return;
+    }
+    scratch.live_count = try incrementalFlatCore(
+        allocator,
+        model,
+        if (profile) scratch.length.items else &.{},
+        scratch.id.items,
+        scratch.rank.items,
+        bytes,
+        out,
+        profile,
+        stats,
+    );
+}
+
 fn runSmall(
     allocator: std.mem.Allocator,
     model: anytype,
@@ -469,15 +569,25 @@ fn runSmall(
 ) !void {
     std.debug.assert(bytes.len > 0);
     std.debug.assert(bytes.len <= small_piece_max);
-    var starts: [small_piece_max]u32 = undefined;
-    var lengths: [small_piece_max]u32 = undefined;
     var ids: [small_piece_max]u32 = undefined;
     var ranks: [small_piece_max]u32 = undefined;
-    const live_count = try incrementalCore(
+    const live_count = if (profile) count: {
+        var lengths: [small_piece_max]u32 = undefined;
+        break :count try incrementalFlatCore(
+            allocator,
+            model,
+            lengths[0..bytes.len],
+            ids[0..bytes.len],
+            ranks[0..bytes.len],
+            bytes,
+            out,
+            profile,
+            stats,
+        );
+    } else try incrementalFlatCore(
         allocator,
         model,
-        starts[0..bytes.len],
-        lengths[0..bytes.len],
+        &.{},
         ids[0..bytes.len],
         ranks[0..bytes.len],
         bytes,
@@ -498,6 +608,49 @@ fn incrementalCore(
     bytes: []const u8,
     out: *std.ArrayList(u32),
     comptime profile: bool,
+    stats: *Stats,
+) !usize {
+    if (model.pair_rank.operand_filter_enabled) {
+        return incrementalCoreImpl(
+            allocator,
+            model,
+            starts,
+            lengths,
+            ids,
+            ranks,
+            bytes,
+            out,
+            profile,
+            true,
+            stats,
+        );
+    }
+    return incrementalCoreImpl(
+        allocator,
+        model,
+        starts,
+        lengths,
+        ids,
+        ranks,
+        bytes,
+        out,
+        profile,
+        false,
+        stats,
+    );
+}
+
+fn incrementalCoreImpl(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    starts: []u32,
+    lengths: []u32,
+    ids: []u32,
+    ranks: []u32,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    comptime filter_operands: bool,
     stats: *Stats,
 ) !usize {
     std.debug.assert(bytes.len > 0);
@@ -521,6 +674,7 @@ fn incrementalCore(
             pair_index,
             pair_index + 1,
             profile,
+            filter_operands,
             stats,
         );
     }
@@ -588,6 +742,7 @@ fn incrementalCore(
                 best_index - 1,
                 best_index,
                 profile,
+                filter_operands,
                 stats,
             );
         }
@@ -601,6 +756,7 @@ fn incrementalCore(
                 best_index,
                 best_index + 1,
                 profile,
+                filter_operands,
                 stats,
             );
         }
@@ -621,15 +777,240 @@ fn incrementalCore(
     return live_count;
 }
 
+fn incrementalFlatCore(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    lengths: []u32,
+    ids: []u32,
+    ranks: []u32,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    stats: *Stats,
+) !usize {
+    if (model.pair_rank.operand_filter_enabled) {
+        return incrementalFlatCoreImpl(
+            allocator,
+            model,
+            lengths,
+            ids,
+            ranks,
+            bytes,
+            out,
+            profile,
+            true,
+            stats,
+        );
+    }
+    return incrementalFlatCoreImpl(
+        allocator,
+        model,
+        lengths,
+        ids,
+        ranks,
+        bytes,
+        out,
+        profile,
+        false,
+        stats,
+    );
+}
+
+fn incrementalFlatCoreImpl(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    lengths: []u32,
+    ids: []u32,
+    ranks: []u32,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) !usize {
+    std.debug.assert(bytes.len > 0);
+    std.debug.assert(model.merges.len < no_rank);
+    std.debug.assert(ids.len == bytes.len);
+    std.debug.assert(ranks.len == bytes.len);
+    if (profile) std.debug.assert(lengths.len == bytes.len);
+    for (bytes, 0..) |byte, piece_index| {
+        if (profile) lengths[piece_index] = 1;
+        ids[piece_index] = model.byte_to_id[byte];
+    }
+    var pair_index: usize = 0;
+    while (pair_index + 1 < bytes.len) : (pair_index += 1) {
+        ranks[pair_index] = lookupBytePairRank(
+            model,
+            bytes[pair_index],
+            bytes[pair_index + 1],
+            profile,
+            stats,
+        );
+    }
+    ranks[bytes.len - 1] = no_rank;
+    var live_count = bytes.len;
+
+    var merge_count: usize = 0;
+    while (merge_count < bytes.len) {
+        // Initializing to the rejection sentinel excludes both that sentinel
+        // and no_rank, so only actual merge ranks can become the best candidate.
+        var best_rank: u32 = bitmap_rejected_rank;
+        var best_index: usize = 0;
+        if (profile) stats.pair_candidate_count += live_count - 1;
+        var piece_index: usize = 0;
+        while (piece_index + 1 < live_count) : (piece_index += 1) {
+            const candidate_rank = ranks[piece_index];
+            if (candidate_rank < best_rank) {
+                best_rank = candidate_rank;
+                best_index = piece_index;
+            }
+        }
+        if (best_rank == bitmap_rejected_rank) break;
+        std.debug.assert(best_rank < model.merges.len);
+        std.debug.assert(best_index + 1 < live_count);
+
+        const old_count = live_count;
+        const left_rejected = if (best_index > 0)
+            ranks[best_index - 1] == bitmap_rejected_rank
+        else
+            false;
+        const right_rejected = if (best_index + 2 < old_count)
+            ranks[best_index + 1] == bitmap_rejected_rank
+        else
+            false;
+        const merge = model.merges[best_rank];
+        std.debug.assert(merge.left_id == ids[best_index]);
+        std.debug.assert(merge.right_id == ids[best_index + 1]);
+        if (profile) lengths[best_index] += lengths[best_index + 1];
+        ids[best_index] = merge.result_id;
+
+        const trailing_piece_count = old_count - best_index - 2;
+        std.mem.copyForwards(
+            u32,
+            ids[best_index + 1 ..][0..trailing_piece_count],
+            ids[best_index + 2 ..][0..trailing_piece_count],
+        );
+        if (profile) {
+            std.mem.copyForwards(
+                u32,
+                lengths[best_index + 1 ..][0..trailing_piece_count],
+                lengths[best_index + 2 ..][0..trailing_piece_count],
+            );
+        }
+        const new_count = old_count - 1;
+        live_count = new_count;
+        if (best_index + 3 < old_count) {
+            const trailing_rank_count = old_count - best_index - 3;
+            std.mem.copyForwards(
+                u32,
+                ranks[best_index + 1 ..][0..trailing_rank_count],
+                ranks[best_index + 2 ..][0..trailing_rank_count],
+            );
+        }
+        ranks[new_count - 1] = no_rank;
+        if (best_index > 0) {
+            ranks[best_index - 1] = lookupMergedPairRank(
+                model,
+                ids[best_index - 1],
+                ids[best_index],
+                left_rejected,
+                profile,
+                filter_operands,
+                stats,
+            );
+        }
+        if (best_index + 1 < new_count) {
+            ranks[best_index] = lookupMergedPairRank(
+                model,
+                ids[best_index],
+                ids[best_index + 1],
+                right_rejected,
+                profile,
+                filter_operands,
+                stats,
+            );
+        }
+        merge_count += 1;
+        if (profile) stats.merge_iteration_count += 1;
+        std.debug.assert(live_count + merge_count == bytes.len);
+    }
+    std.debug.assert(merge_count < bytes.len);
+    std.debug.assert(live_count + merge_count == bytes.len);
+
+    if (profile) {
+        for (lengths[0..live_count]) |piece_length| {
+            const histogram_index: usize = if (piece_length <= 17) piece_length else 17;
+            stats.final_piece_lengths[histogram_index] += 1;
+        }
+    }
+    try out.appendSlice(allocator, ids[0..live_count]);
+    return live_count;
+}
+
+fn lookupBytePairRank(
+    model: anytype,
+    last_byte: u8,
+    first_byte: u8,
+    comptime profile: bool,
+    stats: *Stats,
+) u32 {
+    if (!model.boundary_bitmap.mayMerge(last_byte, first_byte)) {
+        if (profile) stats.bitmap_rejected_count += 1;
+        return bitmap_rejected_rank;
+    }
+    const dense_index = @as(usize, last_byte) * 256 + first_byte;
+    const rank = model.dense_pair_rank.ranks[dense_index];
+    if (profile) {
+        if (rank == no_rank) {
+            stats.dense_miss_count += 1;
+        } else {
+            stats.dense_hit_count += 1;
+            recordDenseRank(stats, rank);
+        }
+    }
+    return rank;
+}
+
+fn lookupMergedPairRank(
+    model: anytype,
+    left_id: u32,
+    right_id: u32,
+    permanently_rejected: bool,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) u32 {
+    if (permanently_rejected) {
+        if (profile) stats.bitmap_rejected_count += 1;
+        return bitmap_rejected_rank;
+    }
+    return lookupHashRank(model, left_id, right_id, profile, filter_operands, stats);
+}
+
 fn lookupPairRank(
     model: anytype,
     scratch: *const Scratch,
     bytes: []const u8,
     left_index: usize,
     right_index: usize,
+    comptime flat: bool,
     comptime profile: bool,
+    comptime filter_operands: bool,
     stats: *Stats,
 ) u32 {
+    if (flat) {
+        return lookupPairRankDataFlat(
+            model,
+            scratch.length.items,
+            scratch.id.items,
+            bytes,
+            left_index,
+            right_index,
+            profile,
+            filter_operands,
+            stats,
+        );
+    }
     return lookupPairRankData(
         model,
         scratch.start.items,
@@ -639,6 +1020,7 @@ fn lookupPairRank(
         left_index,
         right_index,
         profile,
+        filter_operands,
         stats,
     );
 }
@@ -652,16 +1034,74 @@ fn lookupPairRankData(
     left_index: usize,
     right_index: usize,
     comptime profile: bool,
+    comptime filter_operands: bool,
     stats: *Stats,
 ) u32 {
     std.debug.assert(starts.len == lengths.len);
     std.debug.assert(starts.len == ids.len);
     std.debug.assert(left_index < starts.len);
     std.debug.assert(right_index < starts.len);
-    const left_start = starts[left_index];
+    return lookupPairRankBytes(
+        model,
+        starts[left_index],
+        lengths[left_index],
+        starts[right_index],
+        lengths[right_index],
+        ids[left_index],
+        ids[right_index],
+        bytes,
+        profile,
+        filter_operands,
+        stats,
+    );
+}
+
+fn lookupPairRankDataFlat(
+    model: anytype,
+    lengths: []const u32,
+    ids: []const u32,
+    bytes: []const u8,
+    left_index: usize,
+    right_index: usize,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) u32 {
+    std.debug.assert(lengths.len == ids.len);
+    std.debug.assert(left_index < lengths.len);
+    std.debug.assert(right_index < lengths.len);
+    const left_start: u32 = @intCast(left_index);
+    const right_start: u32 = @intCast(right_index);
     const left_length = lengths[left_index];
-    const right_start = starts[right_index];
-    const right_length = lengths[right_index];
+    std.debug.assert(left_start + left_length == right_start);
+    return lookupPairRankBytes(
+        model,
+        left_start,
+        left_length,
+        right_start,
+        lengths[right_index],
+        ids[left_index],
+        ids[right_index],
+        bytes,
+        profile,
+        filter_operands,
+        stats,
+    );
+}
+
+fn lookupPairRankBytes(
+    model: anytype,
+    left_start: u32,
+    left_length: u32,
+    right_start: u32,
+    right_length: u32,
+    left_id: u32,
+    right_id: u32,
+    bytes: []const u8,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) u32 {
     std.debug.assert(left_length > 0);
     std.debug.assert(right_length > 0);
     const last_byte = bytes[left_start + left_length - 1];
@@ -686,21 +1126,7 @@ fn lookupPairRankData(
             return rank;
         }
     }
-    rank = lookupHashRank(
-        model,
-        ids[left_index],
-        ids[right_index],
-        profile,
-        stats,
-    );
-    if (profile) {
-        if (rank == no_rank) {
-            stats.hash_miss_count += 1;
-        } else {
-            stats.hash_hit_count += 1;
-        }
-    }
-    return rank;
+    return lookupHashRank(model, left_id, right_id, profile, filter_operands, stats);
 }
 
 fn recordDenseRank(stats: *Stats, rank: u32) void {
@@ -719,40 +1145,107 @@ fn recordDenseRank(stats: *Stats, rank: u32) void {
     stats.dense_rank_buckets[bucket] += 1;
 }
 
+/// Kernel entries select this comptime mode once; false emits the original hash path.
 fn lookupHashRank(
     model: anytype,
     left_id: u32,
     right_id: u32,
     comptime profile: bool,
+    comptime filter_operands: bool,
     stats: *Stats,
 ) u32 {
     if (profile) {
+        // A role rejection never touches the hash table. Account for it here,
+        // where Stats is in scope, so it cannot be misreported as a hash miss.
+        if (filter_operands) {
+            if (model.pair_rank.operandFilterRejects(left_id, right_id)) {
+                stats.operand_filter_rejected_count += 1;
+                return no_rank;
+            }
+        }
         var probe_count: u64 = 0;
-        const rank = model.pair_rank.rankCounted(left_id, right_id, &probe_count);
+        const rank = if (filter_operands)
+            model.pair_rank.rankCounted(left_id, right_id, &probe_count)
+        else
+            model.pair_rank.rankCountedUnfiltered(left_id, right_id, &probe_count);
         if (rank == no_rank) {
+            stats.hash_miss_count += 1;
             stats.hash_miss_probe_count += probe_count;
         } else {
+            stats.hash_hit_count += 1;
             stats.hash_hit_probe_count += probe_count;
         }
         return rank;
     }
-    return model.pair_rank.rank(left_id, right_id);
+    if (filter_operands) return model.pair_rank.rank(left_id, right_id);
+    return model.pair_rank.rankUnfiltered(left_id, right_id);
 }
 
 /// The heap carries both piece indexes and verifies the merge's exact operand
-/// ids on pop. Adjacency alone is insufficient: a live right piece may have
-/// absorbed its neighbor since the candidate was inserted.
+/// ids on pop. In the flat variant an index is also the piece's original byte
+/// start, so the identity start[] array is not initialized or consulted.
 fn runHeap(
     allocator: std.mem.Allocator,
     model: anytype,
     scratch: *Scratch,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime flat: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
+    if (model.pair_rank.operand_filter_enabled) {
+        return runHeapImpl(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            flat,
+            profile,
+            true,
+            stats,
+        );
+    }
+    return runHeapImpl(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        flat,
+        profile,
+        false,
+        stats,
+    );
+}
+
+fn runHeapImpl(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime flat: bool,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) !void {
     if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
-    try scratch.prepare(allocator, bytes.len);
+    if (flat) {
+        try scratch.previous.ensureTotalCapacity(allocator, bytes.len);
+        try scratch.next.ensureTotalCapacity(allocator, bytes.len);
+        try scratch.length.ensureTotalCapacity(allocator, bytes.len);
+        try scratch.id.ensureTotalCapacity(allocator, bytes.len);
+        scratch.previous.items.len = bytes.len;
+        scratch.next.items.len = bytes.len;
+        scratch.length.items.len = bytes.len;
+        scratch.id.items.len = bytes.len;
+        scratch.head = if (bytes.len == 0) no_piece else 0;
+        scratch.live_count = bytes.len;
+    } else {
+        try scratch.prepare(allocator, bytes.len);
+    }
     if (bytes.len == 0) return;
     const candidate_capacity = std.math.mul(usize, bytes.len, 3) catch {
         return error.Unsupported;
@@ -769,7 +1262,7 @@ fn runHeap(
             no_piece
         else
             @intCast(piece_index + 1);
-        scratch.start.items[piece_index] = @intCast(piece_index);
+        if (!flat) scratch.start.items[piece_index] = @intCast(piece_index);
         scratch.length.items[piece_index] = 1;
         scratch.id.items[piece_index] = model.byte_to_id[byte];
     }
@@ -782,7 +1275,9 @@ fn runHeap(
             bytes,
             left_index,
             left_index + 1,
+            flat,
             profile,
+            filter_operands,
             stats,
         );
         if (rank != no_rank) {
@@ -837,7 +1332,9 @@ fn runHeap(
                 bytes,
                 previous,
                 left,
+                flat,
                 profile,
+                filter_operands,
                 stats,
             );
             if (rank != no_rank) {
@@ -855,7 +1352,9 @@ fn runHeap(
                 bytes,
                 left,
                 new_right,
+                flat,
                 profile,
+                filter_operands,
                 stats,
             );
             if (rank != no_rank) {
@@ -955,6 +1454,7 @@ fn heapPop(
 
 const TestPairRank = struct {
     merges: []const model_module.Merge,
+    operand_filter_enabled: bool = false,
 
     pub fn rank(self: *const TestPairRank, left_id: u32, right_id: u32) u32 {
         for (self.merges, 0..) |merge, merge_rank| {
@@ -965,6 +1465,10 @@ const TestPairRank = struct {
         return no_rank;
     }
 
+    pub fn rankUnfiltered(self: *const TestPairRank, left_id: u32, right_id: u32) u32 {
+        return self.rank(left_id, right_id);
+    }
+
     pub fn rankCounted(
         self: *const TestPairRank,
         left_id: u32,
@@ -973,6 +1477,26 @@ const TestPairRank = struct {
     ) u32 {
         probe_count.* = 1;
         return self.rank(left_id, right_id);
+    }
+
+    pub fn rankCountedUnfiltered(
+        self: *const TestPairRank,
+        left_id: u32,
+        right_id: u32,
+        probe_count: *u64,
+    ) u32 {
+        return self.rankCounted(left_id, right_id, probe_count);
+    }
+
+    pub fn operandFilterRejects(
+        self: *const TestPairRank,
+        left_id: u32,
+        right_id: u32,
+    ) bool {
+        _ = self;
+        _ = left_id;
+        _ = right_id;
+        return false;
     }
 };
 
@@ -1084,8 +1608,17 @@ const TestPiece = struct {
 };
 
 fn expectBpe(fixture: *const TestFixture, bytes: []const u8) !void {
+    try expectBpeAlgorithm(fixture, bytes, .adaptive_tiny);
+}
+
+fn expectBpeAlgorithm(
+    fixture: *const TestFixture,
+    bytes: []const u8,
+    algorithm: Algorithm,
+) !void {
     std.debug.assert(bytes.len <= 64);
     var scratch: Scratch = .{};
+    scratch.algorithm = algorithm;
     defer scratch.deinit(std.testing.allocator);
     var actual: std.ArrayList(u32) = .empty;
     defer actual.deinit(std.testing.allocator);
@@ -1128,6 +1661,15 @@ fn expectBpe(fixture: *const TestFixture, bytes: []const u8) !void {
 }
 
 fn expectExhaustive(fixture: *const TestFixture, alphabet: []const u8, length_max: usize) !void {
+    try expectExhaustiveAlgorithms(fixture, alphabet, length_max, &.{.adaptive_tiny});
+}
+
+fn expectExhaustiveAlgorithms(
+    fixture: *const TestFixture,
+    alphabet: []const u8,
+    length_max: usize,
+    algorithms: []const Algorithm,
+) !void {
     var combination_count: usize = 1;
     var length: usize = 0;
     while (length <= length_max) : (length += 1) {
@@ -1138,10 +1680,216 @@ fn expectExhaustive(fixture: *const TestFixture, alphabet: []const u8, length_ma
                 bytes[index] = alphabet[digits % alphabet.len];
                 digits /= alphabet.len;
             }
-            try expectBpe(fixture, bytes[0..length]);
+            for (algorithms) |algorithm| {
+                try expectBpeAlgorithm(fixture, bytes[0..length], algorithm);
+            }
         }
         combination_count *= alphabet.len;
     }
+}
+
+fn expectOperandFilterEquivalence(
+    pair_rank: *model_module.PairRank,
+    pairs: []const [2]u32,
+) !void {
+    for (pairs) |pair| {
+        pair_rank.operand_filter_enabled = false;
+        var expected_probe_count: u64 = 0;
+        const expected = pair_rank.rankCounted(
+            pair[0],
+            pair[1],
+            &expected_probe_count,
+        );
+
+        pair_rank.operand_filter_enabled = true;
+        var actual_probe_count: u64 = 0;
+        const actual = pair_rank.rankCounted(pair[0], pair[1], &actual_probe_count);
+        try std.testing.expectEqual(expected, actual);
+        try std.testing.expectEqual(expected, pair_rank.rank(pair[0], pair[1]));
+        if (pair_rank.operandFilterRejects(pair[0], pair[1])) {
+            try std.testing.expectEqual(@as(u64, 0), actual_probe_count);
+        } else {
+            try std.testing.expectEqual(expected_probe_count, actual_probe_count);
+        }
+    }
+}
+
+test "operand-role filter matches packed wide and legacy rank lookups" {
+    // Id 1 is a possible right operand but never a left operand. Thus (1, 1)
+    // isolates LEFT-role rejection; (0, 0) similarly isolates RIGHT-role
+    // rejection because 0 is a possible left but not a possible right operand.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 0, .right_id = 1, .result_id = 2 },
+        .{ .left_id = 2, .right_id = 3, .result_id = 4 },
+        .{ .left_id = 5, .right_id = 6, .result_id = 7 },
+    };
+    const pair_rank = try model_module.PairRank.build(std.testing.allocator, &merges);
+    defer pair_rank.deinit();
+    try std.testing.expect(pair_rank.packed_layout);
+    for (0..10) |left_id| {
+        for (0..10) |right_id| {
+            const pair = [_][2]u32{.{ @intCast(left_id), @intCast(right_id) }};
+            try expectOperandFilterEquivalence(pair_rank, pair[0..]);
+        }
+    }
+
+    var probe_count: u64 = 0;
+    try std.testing.expect(pair_rank.operandFilterRejects(1, 1));
+    try std.testing.expectEqual(no_rank, pair_rank.rankCounted(1, 1, &probe_count));
+    try std.testing.expectEqual(@as(u64, 0), probe_count);
+    probe_count = 0;
+    try std.testing.expectEqual(no_rank, pair_rank.rankCounted(0, 0, &probe_count));
+    try std.testing.expectEqual(@as(u64, 0), probe_count);
+    probe_count = 0;
+    try std.testing.expectEqual(@as(u32, 1), pair_rank.rankCounted(2, 3, &probe_count));
+    try std.testing.expect(probe_count > 0);
+
+    const wide_id: u32 = (@as(u32, 1) << 18) + 1;
+    const wide_merges = [_]model_module.Merge{
+        .{ .left_id = wide_id, .right_id = 1, .result_id = 2 },
+        .{ .left_id = 2, .right_id = wide_id + 1, .result_id = 4 },
+        .{ .left_id = wide_id + 2, .right_id = 3, .result_id = 7 },
+    };
+    const wide = try model_module.PairRank.build(std.testing.allocator, &wide_merges);
+    defer wide.deinit();
+    try std.testing.expect(!wide.packed_layout);
+    try expectOperandFilterEquivalence(wide, &.{
+        .{ wide_id, 1 },
+        .{ 2, wide_id + 1 },
+        .{ wide_id + 2, 3 },
+        .{ 1, 1 },
+        .{ 0, wide_id },
+        .{ wide_id + 3, 0 },
+        .{ std.math.maxInt(u32), 1 },
+    });
+
+    const legacy = try model_module.PairRank.buildLegacy(std.testing.allocator, &merges);
+    defer legacy.deinit();
+    try std.testing.expect(!legacy.packed_layout);
+    try std.testing.expect(legacy.legacy_hash);
+    try expectOperandFilterEquivalence(legacy, &.{
+        .{ 0, 1 },
+        .{ 2, 3 },
+        .{ 5, 6 },
+        .{ 1, 1 },
+        .{ 0, 0 },
+        .{ 4, 0 },
+        .{ 9, 9 },
+    });
+}
+
+test "operand-role filter covers empty tables and word transitions" {
+    // Ids 63, 64, and 65 place live bits on both sides of the first u64 word
+    // boundary. Exhaustive nearby pairs check both present and absent ranks.
+    const boundary_merges = [_]model_module.Merge{
+        .{ .left_id = 62, .right_id = 63, .result_id = 0 },
+        .{ .left_id = 63, .right_id = 64, .result_id = 0 },
+        .{ .left_id = 64, .right_id = 65, .result_id = 0 },
+        .{ .left_id = 65, .right_id = 62, .result_id = 0 },
+    };
+    const boundary = try model_module.PairRank.build(
+        std.testing.allocator,
+        &boundary_merges,
+    );
+    defer boundary.deinit();
+    for (61..67) |left_id| {
+        for (61..67) |right_id| {
+            const pair = [_][2]u32{.{ @intCast(left_id), @intCast(right_id) }};
+            try expectOperandFilterEquivalence(boundary, pair[0..]);
+        }
+    }
+
+    const empty = try model_module.PairRank.build(std.testing.allocator, &.{});
+    defer empty.deinit();
+    try expectOperandFilterEquivalence(empty, &.{
+        .{ 0, 0 },
+        .{ 63, 64 },
+        .{ 64, 65 },
+        .{ std.math.maxInt(u32), std.math.maxInt(u32) },
+    });
+    var probe_count: u64 = 0;
+    try std.testing.expectEqual(no_rank, empty.rankCounted(0, 0, &probe_count));
+    try std.testing.expectEqual(@as(u64, 0), probe_count);
+}
+
+test "operand-role rejections have separate counters and zero hash probes" {
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 0, .right_id = 1, .result_id = 2 },
+    };
+    const pair_rank = try model_module.PairRank.build(std.testing.allocator, &merges);
+    defer pair_rank.deinit();
+    const HashLookupModel = struct {
+        pair_rank: *const model_module.PairRank,
+    };
+    const hash_model = HashLookupModel{ .pair_rank = pair_rank };
+    var stats: Stats = .{};
+
+    pair_rank.operand_filter_enabled = true;
+    try std.testing.expectEqual(
+        no_rank,
+        lookupHashRank(hash_model, 1, 1, true, true, &stats),
+    );
+    try std.testing.expectEqual(@as(u64, 1), stats.operand_filter_rejected_count);
+    try std.testing.expectEqual(@as(u64, 0), stats.hash_miss_count);
+    try std.testing.expectEqual(@as(u64, 0), stats.hash_miss_probe_count);
+
+    // Forcing the filter off must restore both the hash lookup and its normal
+    // miss accounting, without incrementing the rejection counter again.
+    pair_rank.operand_filter_enabled = false;
+    try std.testing.expectEqual(
+        no_rank,
+        lookupHashRank(hash_model, 1, 1, true, false, &stats),
+    );
+    try std.testing.expectEqual(@as(u64, 1), stats.operand_filter_rejected_count);
+    try std.testing.expectEqual(@as(u64, 1), stats.hash_miss_count);
+    try std.testing.expect(stats.hash_miss_probe_count > 0);
+}
+
+test "operand-role filter defaults off with unchanged ranks and hash accounting" {
+    // Available bitsets must not change construction defaults or lookup costs.
+    // A present pair and a left-role-rejectable absent pair check ordinary hit
+    // and miss probes, identical ranks, and zero rejection accounting.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 0, .right_id = 1, .result_id = 2 },
+    };
+    const pair_rank = try model_module.PairRank.build(std.testing.allocator, &merges);
+    defer pair_rank.deinit();
+    try std.testing.expect(pair_rank.operands.available);
+    try std.testing.expect(!pair_rank.operand_filter_enabled);
+    try std.testing.expect(!pair_rank.operandFilterRejects(1, 1));
+
+    const pairs = [_][2]u32{ .{ 0, 1 }, .{ 1, 1 } };
+    for (pairs) |pair| {
+        var expected_probe_count: u64 = 0;
+        const expected = pair_rank.rankCountedUnfiltered(
+            pair[0],
+            pair[1],
+            &expected_probe_count,
+        );
+        var actual_probe_count: u64 = 0;
+        const actual = pair_rank.rankCounted(pair[0], pair[1], &actual_probe_count);
+        try std.testing.expectEqual(expected, actual);
+        try std.testing.expectEqual(expected_probe_count, actual_probe_count);
+    }
+
+    const HashLookupModel = struct {
+        pair_rank: *const model_module.PairRank,
+    };
+    const hash_model = HashLookupModel{ .pair_rank = pair_rank };
+    var stats: Stats = .{};
+    try std.testing.expectEqual(
+        @as(u32, 0),
+        lookupHashRank(hash_model, 0, 1, true, false, &stats),
+    );
+    try std.testing.expectEqual(
+        no_rank,
+        lookupHashRank(hash_model, 1, 1, true, false, &stats),
+    );
+    try std.testing.expectEqual(@as(u64, 0), stats.operand_filter_rejected_count);
+    try std.testing.expectEqual(@as(u64, 1), stats.hash_hit_count);
+    try std.testing.expectEqual(@as(u64, 1), stats.hash_miss_count);
+    try std.testing.expect(stats.hash_hit_probe_count > 0);
+    try std.testing.expect(stats.hash_miss_probe_count > 0);
 }
 
 test "minimum-rank BPE handles the b-c before a-b ordering trap" {
@@ -1211,8 +1959,20 @@ test "single-byte dense pairs and a 256-byte run terminate exactly" {
     defer scratch.deinit(std.testing.allocator);
     var ids: std.ArrayList(u32) = .empty;
     defer ids.deinit(std.testing.allocator);
-    try run(std.testing.allocator, &fixture.model, &scratch, &bytes, &ids);
-    try std.testing.expectEqualSlices(u32, &.{263}, ids.items);
+    const algorithms = [_]Algorithm{
+        .adaptive_tiny,
+        .adaptive,
+        .incremental,
+        .incremental_flat,
+        .heap,
+        .heap_flat,
+    };
+    for (algorithms) |algorithm| {
+        scratch.algorithm = algorithm;
+        ids.clearRetainingCapacity();
+        try run(std.testing.allocator, &fixture.model, &scratch, &bytes, &ids);
+        try std.testing.expectEqualSlices(u32, &.{263}, ids.items);
+    }
 }
 
 fn expectHeapSamples(fixture: *const TestFixture, alphabet: []const u8, sample_count: usize) !void {
@@ -1229,6 +1989,57 @@ fn expectHeapSamples(fixture: *const TestFixture, alphabet: []const u8, sample_c
         }
         try expectBpe(fixture, bytes[0..length]);
     }
+}
+
+fn expectKernelSamples(
+    fixture: *const TestFixture,
+    alphabet: []const u8,
+    sample_count: usize,
+    algorithms: []const Algorithm,
+) !void {
+    var prng = std.Random.DefaultPrng.init(0x2e4f6a8120261212);
+    const random = prng.random();
+    for (0..sample_count) |_| {
+        var bytes: [64]u8 = undefined;
+        const length = 3 + random.uintLessThan(usize, 62);
+        for (bytes[0..length]) |*byte| {
+            byte.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        }
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(fixture, bytes[0..length], algorithm);
+        }
+    }
+}
+
+test "flat kernels match geometry kernels exhaustively and on randomized inputs" {
+    // Explicitly interleave old and new variants. The stale-content table also
+    // distinguishes an allowed dense miss (c,d) from a permanent bitmap miss:
+    // after b+c merges, that same boundary must use the hash path for bc+d.
+    const algorithms = [_]Algorithm{
+        .incremental,
+        .incremental_flat,
+        .heap,
+        .heap_flat,
+    };
+    const stale_content = [_]model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 256 },
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 257 },
+        .{ .left_id = 256, .right_id = 'd', .result_id = 258 },
+        .{ .left_id = 257, .right_id = 256, .result_id = 259 },
+    };
+    var stale = try TestFixture.init(&stale_content);
+    defer stale.deinit();
+    const abcd = [_]u8{ 'a', 'b', 'c', 'd' };
+    try expectExhaustiveAlgorithms(&stale, &abcd, 5, &algorithms);
+    try expectKernelSamples(&stale, &abcd, 256, &algorithms);
+
+    const disjoint = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 'c', .right_id = 'd', .result_id = 257 },
+    };
+    var split = try TestFixture.init(&disjoint);
+    defer split.deinit();
+    try expectExhaustiveAlgorithms(&split, &abcd, 5, &algorithms);
 }
 
 test "heap kernel shadows exhaustive search on stale-content and disjoint-merge tables" {

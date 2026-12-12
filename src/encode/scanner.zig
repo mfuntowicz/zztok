@@ -66,10 +66,49 @@ const contraction_alternatives = [_][]const u8{
     "'s", "'t", "'re", "'ve", "'m", "'ll", "'d",
 };
 
+const utf8_validation_block_len = 32;
+
 /// Validate without normalizing or changing the input. This is separate from
 /// split because added-token contents must be validated even when they are
 /// removed before the grammar runs.
 pub fn validateUtf8(text: []const u8) error{InvalidUtf8}!void {
+    _ = try validateUtf8WithAsciiProof(text, true);
+}
+
+/// Validate UTF-8 and return whether every byte is ASCII. Vector blocks skip
+/// the common ASCII case; the first block containing a non-ASCII byte and the
+/// final partial block retain the scalar decoder's exact acceptance rules.
+/// Disabling the proof selects the original scalar loop and returns false.
+pub fn validateUtf8WithAsciiProof(
+    text: []const u8,
+    use_ascii_proof: bool,
+) error{InvalidUtf8}!bool {
+    if (!use_ascii_proof) {
+        try validateUtf8Scalar(text);
+        return false;
+    }
+
+    const Block = @Vector(utf8_validation_block_len, u8);
+    var index: usize = 0;
+    var all_ascii = true;
+    while (text.len - index >= utf8_validation_block_len) {
+        const block: Block = text[index..][0..utf8_validation_block_len].*;
+        const non_ascii = block >= @as(Block, @splat(0x80));
+        if (@reduce(.Or, non_ascii)) {
+            all_ascii = false;
+            break;
+        }
+        index += utf8_validation_block_len;
+    }
+    while (index < text.len) {
+        if (text[index] >= 0x80) all_ascii = false;
+        const decoded = try decodeAt(text, index);
+        index += decoded.len;
+    }
+    return all_ascii;
+}
+
+fn validateUtf8Scalar(text: []const u8) error{InvalidUtf8}!void {
     var index: usize = 0;
     while (index < text.len) {
         const decoded = try decodeAt(text, index);
@@ -817,6 +856,141 @@ fn expectExhaustiveCoverage(
             try std.testing.expectEqual(text.len, covered);
         }
         combination_count *= atoms.len;
+    }
+}
+
+fn expectUtf8ValidationMatchesScalar(text: []const u8) !void {
+    var expected_ascii = true;
+    for (text) |byte| {
+        if (byte >= 0x80) {
+            expected_ascii = false;
+            break;
+        }
+    }
+
+    if (validateUtf8Scalar(text)) |_| {
+        try validateUtf8(text);
+        const actual_ascii = try validateUtf8WithAsciiProof(text, true);
+        try std.testing.expectEqual(expected_ascii, actual_ascii);
+        const disabled_proof = try validateUtf8WithAsciiProof(text, false);
+        try std.testing.expect(!disabled_proof);
+    } else |validation_error| {
+        std.debug.assert(validation_error == error.InvalidUtf8);
+        try std.testing.expectError(error.InvalidUtf8, validateUtf8(text));
+        try std.testing.expectError(
+            error.InvalidUtf8,
+            validateUtf8WithAsciiProof(text, true),
+        );
+        try std.testing.expectError(
+            error.InvalidUtf8,
+            validateUtf8WithAsciiProof(text, false),
+        );
+    }
+}
+
+fn expectUtf8ValidationPrefixesMatchScalar(text: []const u8) !void {
+    for (0..text.len + 1) |end| {
+        try expectUtf8ValidationMatchesScalar(text[0..end]);
+    }
+}
+
+test "UTF-8 validation matches scalar across vector block edges" {
+    // Every prefix of a malformed input is compared as well as the full input.
+    // This distinguishes an invalid lead, continuation, and truncated tail at
+    // the same byte positions instead of merely checking that both eventually
+    // return an error somewhere in the input.
+    var ascii_run: [200]u8 = @splat('a');
+    for ([_]usize{ 0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 200 }) |length| {
+        try expectUtf8ValidationMatchesScalar(ascii_run[0..length]);
+    }
+
+    const prefix_lengths = [_]usize{ 0, 15, 16, 17, 31, 32, 33 };
+    const valid_sequences = [_][]const u8{
+        "\u{00E9}",
+        "\u{20AC}",
+        "\u{1F600}",
+    };
+    for (valid_sequences) |sequence| {
+        try expectUtf8ValidationMatchesScalar(sequence);
+        for (prefix_lengths) |prefix_length| {
+            var bytes: [80]u8 = undefined;
+            @memset(bytes[0..prefix_length], 'a');
+            @memcpy(bytes[prefix_length..][0..sequence.len], sequence);
+            const sequence_end = prefix_length + sequence.len;
+            bytes[sequence_end] = 'z';
+            try expectUtf8ValidationMatchesScalar(bytes[0 .. sequence_end + 1]);
+        }
+    }
+
+    const malformed = [_][]const u8{
+        "\xF0\x9F\x92",
+        "\xC0\x80",
+        "\x80",
+        "\xE0\x80\x80",
+        "\xED\xA0\x80",
+        "\xF0\x80\x80\x80",
+        "\xF4\x90\x80\x80",
+        "\xF5\x80\x80\x80",
+        "\xE2\x82",
+        "\xFF",
+    };
+    for (malformed) |sequence| {
+        try expectUtf8ValidationPrefixesMatchScalar(sequence);
+        for (prefix_lengths) |prefix_length| {
+            var bytes: [80]u8 = undefined;
+            @memset(bytes[0..prefix_length], 'a');
+            @memcpy(bytes[prefix_length..][0..sequence.len], sequence);
+            const sequence_end = prefix_length + sequence.len;
+            bytes[sequence_end] = 'z';
+            try expectUtf8ValidationPrefixesMatchScalar(bytes[0 .. sequence_end + 1]);
+        }
+    }
+}
+
+test "UTF-8 validation differential covers randomized bytes and ASCII runs" {
+    // Arbitrary bytes stress rejection while alternating generated ASCII runs
+    // of 1-64 bytes with valid and invalid multibyte atoms guarantees mixed
+    // coverage, including atoms cut by the randomized 0-200 byte length.
+    var prng = std.Random.DefaultPrng.init(0x5a77c0de20261212);
+    const random = prng.random();
+    var bytes: [200]u8 = undefined;
+    for (0..128) |_| {
+        const length = random.uintLessThan(usize, bytes.len + 1);
+        random.bytes(bytes[0..length]);
+        try expectUtf8ValidationMatchesScalar(bytes[0..length]);
+    }
+
+    const atoms = [_][]const u8{
+        "\u{00E9}",
+        "\u{0301}",
+        "\u{4E2D}",
+        "\u{1F600}",
+        "\x80",
+        "\xC0\x80",
+        "\xF0\x9F\x92",
+        "\xED\xA0\x80",
+        "\xF4\x90\x80\x80",
+    };
+    for (0..128) |_| {
+        const target_length = random.uintLessThan(usize, bytes.len + 1);
+        var length: usize = 0;
+        var append_ascii = true;
+        while (length < target_length) {
+            if (append_ascii) {
+                const run_length = 1 + random.uintLessThan(usize, 64);
+                const copy_length = @min(run_length, target_length - length);
+                const byte = random.uintLessThan(u8, 0x80);
+                @memset(bytes[length..][0..copy_length], byte);
+                length += copy_length;
+            } else {
+                const atom = atoms[random.uintLessThan(usize, atoms.len)];
+                const copy_length = @min(atom.len, target_length - length);
+                @memcpy(bytes[length..][0..copy_length], atom[0..copy_length]);
+                length += copy_length;
+            }
+            append_ascii = !append_ascii;
+        }
+        try expectUtf8ValidationMatchesScalar(bytes[0..length]);
     }
 }
 

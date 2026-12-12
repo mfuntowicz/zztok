@@ -48,8 +48,13 @@ const ProfileContext = struct {
     stats: *ProfileStats,
 };
 
-pub fn encodeSlice(worker: anytype, text: []const u8, out: []u32) !SliceOutcome {
-    return encodeSliceImpl(worker, text, out, .none, undefined);
+pub fn encodeSlice(
+    worker: anytype,
+    text: []const u8,
+    out: []u32,
+    use_ascii_proof: bool,
+) !SliceOutcome {
+    return encodeSliceImpl(worker, text, out, .none, undefined, use_ascii_proof);
 }
 
 /// Profile the production path without adding counter or clock traffic to
@@ -62,9 +67,17 @@ pub fn encodeSliceProfiled(
     io: std.Io,
     stats: *ProfileStats,
     comptime fine: bool,
+    use_ascii_proof: bool,
 ) !SliceOutcome {
     const mode: ProfileMode = if (fine) .fine else .coarse;
-    return encodeSliceImpl(worker, text, out, mode, .{ .io = io, .stats = stats });
+    return encodeSliceImpl(
+        worker,
+        text,
+        out,
+        mode,
+        .{ .io = io, .stats = stats },
+        use_ascii_proof,
+    );
 }
 
 fn encodeSliceImpl(
@@ -73,10 +86,11 @@ fn encodeSliceImpl(
     out: []u32,
     comptime mode: ProfileMode,
     context: ProfileContext,
+    use_ascii_proof: bool,
 ) !SliceOutcome {
     const total_start = profileNow(mode, context);
     defer profileRecord(mode, context, .total, total_start);
-    const required = try encodeIntoScratch(worker, text, mode, context);
+    const required = try encodeIntoScratch(worker, text, mode, context, use_ascii_proof);
     if (required > out.len) return .{ .space_left = required };
     const output_start = profileNow(mode, context);
     @memcpy(out[0..required], worker.ids_scratch.items);
@@ -88,14 +102,25 @@ pub fn encodeAppend(
     worker: anytype,
     text: []const u8,
     out: *std.ArrayList(u32),
+    use_ascii_proof: bool,
 ) !void {
-    const required = try encodeIntoScratch(worker, text, .none, undefined);
+    const required = try encodeIntoScratch(
+        worker,
+        text,
+        .none,
+        undefined,
+        use_ascii_proof,
+    );
     std.debug.assert(required == worker.ids_scratch.items.len);
     try out.appendSlice(worker.gpa, worker.ids_scratch.items);
 }
 
-pub fn count(worker: anytype, text: []const u8) !usize {
-    return encodeIntoScratch(worker, text, .none, undefined);
+pub fn count(
+    worker: anytype,
+    text: []const u8,
+    use_ascii_proof: bool,
+) !usize {
+    return encodeIntoScratch(worker, text, .none, undefined, use_ascii_proof);
 }
 
 /// Run the complete encode semantics into worker-owned id scratch. Returning
@@ -106,9 +131,10 @@ fn encodeIntoScratch(
     text: []const u8,
     comptime mode: ProfileMode,
     context: ProfileContext,
+    use_ascii_proof: bool,
 ) !usize {
     const validation_start = profileNow(mode, context);
-    try scanner.validateUtf8(text);
+    const text_is_ascii = try scanner.validateUtf8WithAsciiProof(text, use_ascii_proof);
     profileRecord(mode, context, .validation, validation_start);
     worker.added_events.clearRetainingCapacity();
     worker.ids_scratch.clearRetainingCapacity();
@@ -116,13 +142,36 @@ fn encodeIntoScratch(
     try scanAddedTokens(worker, text);
     profileRecord(mode, context, .added_scan, added_start);
 
+    // Select the normalization path once rather than branching in every gap.
+    const bypass_nfc = text_is_ascii and worker.model.normalizer == .nfc;
+    if (bypass_nfc) {
+        try encodeGaps(worker, text, true, mode, context);
+    } else {
+        try encodeGaps(worker, text, false, mode, context);
+    }
+    return worker.ids_scratch.items.len;
+}
+
+fn encodeGaps(
+    worker: anytype,
+    text: []const u8,
+    comptime bypass_nfc: bool,
+    comptime mode: ProfileMode,
+    context: ProfileContext,
+) !void {
     var gap_start: usize = 0;
     for (worker.added_events.items) |event| {
         std.debug.assert(event.start >= gap_start);
         std.debug.assert(event.end > event.start);
         std.debug.assert(event.end <= text.len);
         if (event.start > gap_start) {
-            try encodeGap(worker, text[gap_start..event.start], mode, context);
+            try encodeGap(
+                worker,
+                text[gap_start..event.start],
+                bypass_nfc,
+                mode,
+                context,
+            );
         }
         const emit_start = profileNowFine(mode, context);
         try worker.ids_scratch.append(worker.gpa, event.id);
@@ -130,9 +179,8 @@ fn encodeIntoScratch(
         gap_start = event.end;
     }
     if (gap_start < text.len) {
-        try encodeGap(worker, text[gap_start..], mode, context);
+        try encodeGap(worker, text[gap_start..], bypass_nfc, mode, context);
     }
-    return worker.ids_scratch.items.len;
 }
 
 fn scanAddedTokens(worker: anytype, text: []const u8) !void {
@@ -378,25 +426,31 @@ fn nextIdentityCodePoint(text: []const u8, byte_offset: *usize) !u21 {
 fn encodeGap(
     worker: anytype,
     gap: []const u8,
+    comptime bypass_nfc: bool,
     comptime mode: ProfileMode,
     context: ProfileContext,
 ) !void {
     std.debug.assert(gap.len > 0);
-    // The arena retains the high-water NFC temporary storage. Resetting it
-    // per gap bounds decomposition scratch without allocator calls once the
-    // largest gap has been seen; cached ids are copied before the next reset.
-    if (!worker.normalization_arena.reset(.retain_capacity)) {
-        const released = worker.normalization_arena.reset(.free_all);
-        std.debug.assert(released);
-    }
-    worker.normalized = .empty;
-    const normalization_allocator = worker.normalization_arena.allocator();
-    switch (worker.model.normalizer) {
-        .nfc => try normalizeNfc(worker, gap, mode, context),
-        .none, .identity => {
-            try worker.normalized.appendSlice(normalization_allocator, gap);
-        },
-    }
+    // Whole-text ASCII validation proves that every gap is unchanged by NFC.
+    // The comptime path reuses those bytes without inspection or arena work.
+    const normalized_bytes = if (comptime bypass_nfc) gap else blk: {
+        // The arena retains the high-water NFC temporary storage. Resetting it
+        // per gap bounds decomposition scratch without allocator calls once the
+        // largest gap has been seen; cached ids are copied before the next reset.
+        if (!worker.normalization_arena.reset(.retain_capacity)) {
+            const released = worker.normalization_arena.reset(.free_all);
+            std.debug.assert(released);
+        }
+        worker.normalized = .empty;
+        const normalization_allocator = worker.normalization_arena.allocator();
+        switch (worker.model.normalizer) {
+            .nfc => try normalizeNfc(worker, gap, mode, context),
+            .none, .identity => {
+                try worker.normalized.appendSlice(normalization_allocator, gap);
+            },
+        }
+        break :blk worker.normalized.items;
+    };
 
     worker.splits.clearRetainingCapacity();
     const grammar: scanner.Grammar = switch (worker.model.grammar) {
@@ -408,7 +462,7 @@ fn encodeGap(
     const scanner_start = profileNow(mode, context);
     try scanner.splitWithGrammar(
         worker.gpa,
-        worker.normalized.items,
+        normalized_bytes,
         grammar,
         &worker.splits,
     );
@@ -416,8 +470,8 @@ fn encodeGap(
     const pre_tokens_start = profileNowCoarse(mode, context);
     for (worker.splits.items) |range| {
         std.debug.assert(range.start < range.end);
-        std.debug.assert(range.end <= worker.normalized.items.len);
-        const bytes = worker.normalized.items[range.start..range.end];
+        std.debug.assert(range.end <= normalized_bytes.len);
+        const bytes = normalized_bytes[range.start..range.end];
         try encodePreToken(worker, bytes, mode, context);
     }
     profileRecordCoarse(mode, context, .pre_tokens, pre_tokens_start);
@@ -599,4 +653,186 @@ fn profileRecordFine(
 ) void {
     if (mode != .fine) return;
     profileRecord(mode, context, stage, started_ns);
+}
+
+const test_model_module = @import("../model/model.zig");
+const test_worker_module = @import("../model/worker.zig");
+
+fn createAsciiProofTestModel(allocator: std.mem.Allocator) !*test_model_module.Model {
+    var vocab_strings: [256]u8 = undefined;
+    var vocab_offsets: [257]u32 = undefined;
+    var byte_to_id: [256]u32 = undefined;
+    for (0..256) |byte_index| {
+        vocab_strings[byte_index] = @intCast(byte_index);
+        vocab_offsets[byte_index] = @intCast(byte_index);
+        byte_to_id[byte_index] = @intCast(byte_index);
+    }
+    vocab_offsets[256] = 256;
+
+    const owned_pool = try allocator.dupe(u8, &vocab_strings);
+    errdefer allocator.free(owned_pool);
+    const owned_offsets = try allocator.dupe(u32, &vocab_offsets);
+    errdefer allocator.free(owned_offsets);
+    const owned_merges = try allocator.alloc(test_model_module.Merge, 0);
+    errdefer allocator.free(owned_merges);
+    const owned_added = try allocator.alloc(test_model_module.AddedToken, 1);
+    errdefer allocator.free(owned_added);
+    const owned_content = try allocator.dupe(u8, "<x>");
+    errdefer allocator.free(owned_content);
+    owned_added[0] = .{
+        .id = 256,
+        .content = owned_content,
+        .special = true,
+    };
+
+    return test_model_module.Model.createOwned(allocator, .{
+        .vocab_strings = owned_pool,
+        .vocab_offsets = owned_offsets,
+        .merges = owned_merges,
+        .byte_to_id = byte_to_id,
+        .added = owned_added,
+        .unicode_version = test_model_module.default_unicode_version,
+    });
+}
+
+fn primeAsciiProofNormalizationScratch(worker: anytype, content: []const u8) !void {
+    worker.normalized.clearRetainingCapacity();
+    try worker.normalized.appendSlice(
+        worker.normalization_arena.allocator(),
+        content,
+    );
+}
+
+fn expectAsciiProofEncodeMatches(worker: anytype, text: []const u8) !void {
+    try std.testing.expect(worker.model.normalizer == .nfc);
+
+    var actual: [512]u32 = undefined;
+    try primeAsciiProofNormalizationScratch(worker, "stale encode-slice proof-on");
+    const actual_count = switch (try encodeSlice(worker, text, &actual, true)) {
+        .ok => |encoded_count| encoded_count,
+        .space_left => return error.TestUnexpectedResult,
+    };
+    var expected: [512]u32 = undefined;
+    try primeAsciiProofNormalizationScratch(worker, "stale encode-slice proof-off");
+    const expected_count = switch (try encodeSlice(worker, text, &expected, false)) {
+        .ok => |encoded_count| encoded_count,
+        .space_left => return error.TestUnexpectedResult,
+    };
+    try std.testing.expectEqualSlices(
+        u32,
+        expected[0..expected_count],
+        actual[0..actual_count],
+    );
+
+    var appended_on: std.ArrayList(u32) = .empty;
+    defer appended_on.deinit(std.testing.allocator);
+    var appended_off: std.ArrayList(u32) = .empty;
+    defer appended_off.deinit(std.testing.allocator);
+    try primeAsciiProofNormalizationScratch(worker, "stale encode-append proof-on");
+    try encodeAppend(worker, text, &appended_on, true);
+    try primeAsciiProofNormalizationScratch(worker, "stale encode-append proof-off");
+    try encodeAppend(worker, text, &appended_off, false);
+    try std.testing.expectEqualSlices(u32, appended_off.items, appended_on.items);
+    try std.testing.expectEqualSlices(u32, expected[0..expected_count], appended_on.items);
+
+    try primeAsciiProofNormalizationScratch(worker, "stale count proof-on");
+    const counted_on = try count(worker, text, true);
+    try primeAsciiProofNormalizationScratch(worker, "stale count proof-off");
+    const counted_off = try count(worker, text, false);
+    try std.testing.expectEqual(expected_count, counted_off);
+    try std.testing.expectEqual(expected_count, counted_on);
+}
+
+test "ASCII proof bypass activation controls normalization scratch" {
+    // Distinct sentinels expose stale scratch reads. Pure ASCII must leave its
+    // sentinel untouched, while mixed input beyond the first validation block
+    // must normalize its final ASCII gap.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    try std.testing.expect(model.normalizer == .nfc);
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    var encoded: std.ArrayList(u32) = .empty;
+    defer encoded.deinit(std.testing.allocator);
+
+    const ascii_sentinel = "stale pure ASCII normalization scratch";
+    try primeAsciiProofNormalizationScratch(&worker, ascii_sentinel);
+    try encodeAppend(&worker, "left<x>right", &encoded, true);
+    try std.testing.expectEqualStrings(ascii_sentinel, worker.normalized.items);
+
+    encoded.clearRetainingCapacity();
+    try primeAsciiProofNormalizationScratch(&worker, "stale mixed normalization scratch");
+    try encodeAppend(
+        &worker,
+        "abcdefghijklmnopqrstuvwxyz0123456789e\u{0301}<x>right",
+        &encoded,
+        true,
+    );
+    try std.testing.expectEqualStrings("right", worker.normalized.items);
+}
+
+test "ASCII proof preserves pure ASCII encode output and added tokens" {
+    // The scalar-proof-off path is the reference for every public encode entry.
+    // Literal added tokens also verify that proof propagation preserves gap IDs.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+
+    for ([_][]const u8{
+        "",
+        "plain ASCII 123\r\n",
+        "<x>",
+        "left<x>right<x>tail",
+    }) |text| {
+        try expectAsciiProofEncodeMatches(&worker, text);
+    }
+    var blocks: [65]u8 = @splat('a');
+    for ([_]usize{ 15, 16, 17, 31, 32, 33, 64, 65 }) |length| {
+        try expectAsciiProofEncodeMatches(&worker, blocks[0..length]);
+    }
+}
+
+test "ASCII proof preserves NFC combining and Hangul encode output" {
+    // Decomposed and precomposed inputs exercise both full normalization and
+    // identity detection; added tokens keep those operations inside each gap.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+
+    for ([_][]const u8{
+        "e\u{0301}",
+        "\u{00E9}",
+        "A\u{030A}\u{0301}",
+        "\u{1E0B}\u{0323}",
+        "\u{1100}\u{1161}",
+        "\u{AC00}",
+        "\u{AC01}",
+        "e<x>\u{0301}",
+        "\u{0301}<x>e",
+        "\u{1100}<x>\u{1161}",
+    }) |text| {
+        try expectAsciiProofEncodeMatches(&worker, text);
+    }
+}
+
+test "ASCII proof remains disabled when any input byte is non-ASCII" {
+    // ASCII-only gaps on either side of non-ASCII bytes must not inherit a
+    // whole-text proof. Their output still has to match the scalar reference.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+
+    for ([_][]const u8{
+        "ascii-before\u{00E9}",
+        "\u{00E9}ascii-after",
+        "left<x>right\u{0301}",
+        "\u{0301}left<x>right",
+        "abcdefghijklmnopqrstuvwxyz0123456789\u{00E9}tail",
+        "abcdefghijklmnopqrstuvwxyz0123456789e\u{0301}tail",
+    }) |text| {
+        try expectAsciiProofEncodeMatches(&worker, text);
+    }
 }

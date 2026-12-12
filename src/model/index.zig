@@ -8,6 +8,15 @@ pub const Merge = extern struct {
     result_id: u32,
 };
 
+/// Rank sentinels must remain unreachable in release builds too. Compiler input
+/// rejects this case as InvalidMerges; direct index construction treats it as a
+/// programmer error rather than allowing no_rank - 1 to become a real rank.
+fn requireRepresentableRanks(merges: []const Merge) void {
+    if (merges.len >= NONE) {
+        @panic("PairRank merge count collides with the no-rank sentinel");
+    }
+}
+
 fn tableCapacity(entry_count: usize) !usize {
     const target_capacity = std.math.mul(usize, entry_count, 2) catch {
         return error.OutOfMemory;
@@ -41,6 +50,75 @@ const packed_rank_shift = 36;
 const packed_id_mask: u64 = (@as(u64, 1) << packed_id_bits) - 1;
 const packed_pair_mask: u64 = (@as(u64, 1) << packed_rank_shift) - 1;
 
+// Cap both role bitsets at 64 MiB total (32 MiB each). Sparser external ids
+// disable the optimization instead of turning a tiny merge table into a huge
+// allocation; rank lookups then use the unfiltered table path.
+const operand_bitsets_bytes_max: usize = 64 * 1024 * 1024;
+const operand_bitset_words_max: usize =
+    operand_bitsets_bytes_max / (2 * @sizeOf(u64));
+
+const OperandBitsets = struct {
+    can_left: []u64,
+    can_right: []u64,
+    available: bool,
+
+    fn build(allocator: std.mem.Allocator, merges: []const Merge) !OperandBitsets {
+        var max_operand_id: u32 = 0;
+        for (merges) |merge| {
+            max_operand_id = @max(max_operand_id, merge.left_id);
+            max_operand_id = @max(max_operand_id, merge.right_id);
+        }
+        // Shifting before adding one is overflow-safe even at maxInt(u32) on
+        // 32-bit targets. Nonempty tables always need at least one word.
+        const word_count: usize = if (merges.len == 0)
+            0
+        else
+            (@as(usize, max_operand_id) >> 6) + 1;
+        if (word_count > operand_bitset_words_max) {
+            return .{
+                .can_left = &.{},
+                .can_right = &.{},
+                .available = false,
+            };
+        }
+        const can_left = try allocator.alloc(u64, word_count);
+        errdefer allocator.free(can_left);
+        const can_right = try allocator.alloc(u64, word_count);
+        errdefer allocator.free(can_right);
+        @memset(can_left, 0);
+        @memset(can_right, 0);
+        for (merges) |merge| {
+            set(can_left, merge.left_id);
+            set(can_right, merge.right_id);
+        }
+        return .{
+            .can_left = can_left,
+            .can_right = can_right,
+            .available = true,
+        };
+    }
+
+    fn set(words: []u64, id: u32) void {
+        const word_index = @as(usize, id) >> 6;
+        const bit_index: u6 = @intCast(id & 63);
+        words[word_index] |= @as(u64, 1) << bit_index;
+    }
+
+    fn contains(words: []const u64, id: u32) bool {
+        const word_index = @as(usize, id) >> 6;
+        if (word_index < words.len) {
+            const bit_index: u6 = @intCast(id & 63);
+            return (words[word_index] & (@as(u64, 1) << bit_index)) != 0;
+        }
+        return false;
+    }
+
+    fn deinit(self: OperandBitsets, allocator: std.mem.Allocator) void {
+        allocator.free(self.can_left);
+        allocator.free(self.can_right);
+    }
+};
+
 /// Fixture ids and ranks fit in 18 bits, so a probe needs one aligned u64 load
 /// instead of touching separate four- and two-megabyte arrays. The original
 /// representation remains as a correctness fallback for wider external models.
@@ -52,9 +130,12 @@ pub const PairRank = struct {
     mask: usize,
     packed_layout: bool,
     legacy_hash: bool,
+    // Explicit opt-in only; encode kernels snapshot this outside their pair loops.
+    operand_filter_enabled: bool,
+    operands: OperandBitsets,
 
     pub fn build(allocator: std.mem.Allocator, merges: []const Merge) !*PairRank {
-        std.debug.assert(merges.len < NONE);
+        requireRepresentableRanks(merges);
         var packed_layout = merges.len < (@as(usize, 1) << packed_id_bits);
         for (merges) |merge| {
             if (merge.left_id > packed_id_mask) packed_layout = false;
@@ -65,6 +146,8 @@ pub const PairRank = struct {
     }
 
     fn buildPacked(allocator: std.mem.Allocator, merges: []const Merge) !*PairRank {
+        const operands = try OperandBitsets.build(allocator, merges);
+        errdefer operands.deinit(allocator);
         const capacity = try tableCapacity(merges.len);
         const entries = try allocator.alloc(u64, capacity);
         errdefer allocator.free(entries);
@@ -102,6 +185,8 @@ pub const PairRank = struct {
             .mask = mask,
             .packed_layout = true,
             .legacy_hash = false,
+            .operand_filter_enabled = false,
+            .operands = operands,
         };
         return self;
     }
@@ -113,6 +198,7 @@ pub const PairRank = struct {
     /// Builds the pre-optimization layout and hash for interleaved baseline
     /// benchmarks. Production model construction never calls this entry point.
     pub fn buildLegacy(allocator: std.mem.Allocator, merges: []const Merge) !*PairRank {
+        requireRepresentableRanks(merges);
         return buildWideImpl(allocator, merges, true);
     }
 
@@ -121,6 +207,8 @@ pub const PairRank = struct {
         merges: []const Merge,
         comptime legacy_hash: bool,
     ) !*PairRank {
+        const operands = try OperandBitsets.build(allocator, merges);
+        errdefer operands.deinit(allocator);
         const capacity = try tableCapacity(merges.len);
         const keys = try allocator.alloc(u64, capacity);
         errdefer allocator.free(keys);
@@ -155,12 +243,32 @@ pub const PairRank = struct {
             .mask = mask,
             .packed_layout = false,
             .legacy_hash = legacy_hash,
+            .operand_filter_enabled = false,
+            .operands = operands,
         };
         return self;
     }
 
+    /// Reports a role rejection without probing the hash table. An unavailable
+    /// or forced-off filter rejects nothing, preserving unfiltered rank results.
+    pub fn operandFilterRejects(
+        self: *const PairRank,
+        left_id: u32,
+        right_id: u32,
+    ) bool {
+        if (!self.operand_filter_enabled) return false;
+        if (!self.operands.available) return false;
+        if (!OperandBitsets.contains(self.operands.can_left, left_id)) return true;
+        return !OperandBitsets.contains(self.operands.can_right, right_id);
+    }
+
     pub fn rank(self: *const PairRank, left_id: u32, right_id: u32) u32 {
-        return self.rankImpl(left_id, right_id, false, undefined);
+        return self.rankImpl(left_id, right_id, true, false, undefined);
+    }
+
+    /// Skips operand-role checks for encode kernels specialized with filtering off.
+    pub fn rankUnfiltered(self: *const PairRank, left_id: u32, right_id: u32) u32 {
+        return self.rankImpl(left_id, right_id, false, false, undefined);
     }
 
     pub fn rankCounted(
@@ -169,16 +277,30 @@ pub const PairRank = struct {
         right_id: u32,
         probe_count: *u64,
     ) u32 {
-        return self.rankImpl(left_id, right_id, true, probe_count);
+        return self.rankImpl(left_id, right_id, true, true, probe_count);
+    }
+
+    /// Counts ordinary hash probes without reading the operand-role bitsets.
+    pub fn rankCountedUnfiltered(
+        self: *const PairRank,
+        left_id: u32,
+        right_id: u32,
+        probe_count: *u64,
+    ) u32 {
+        return self.rankImpl(left_id, right_id, false, true, probe_count);
     }
 
     fn rankImpl(
         self: *const PairRank,
         left_id: u32,
         right_id: u32,
+        comptime filter_operands: bool,
         comptime count_probes: bool,
         probe_count: *u64,
     ) u32 {
+        if (filter_operands) {
+            if (self.operandFilterRejects(left_id, right_id)) return NONE;
+        }
         const key = pairKey(left_id, right_id);
         const wide_mask: u64 = @intCast(self.mask);
         if (self.packed_layout) {
@@ -211,6 +333,7 @@ pub const PairRank = struct {
 
     pub fn deinit(self: *PairRank) void {
         const allocator = self.allocator;
+        self.operands.deinit(allocator);
         if (self.packed_layout) {
             allocator.free(self.entries);
         } else {
@@ -464,6 +587,28 @@ pub const BoundaryBitmap = struct {
         allocator.destroy(self);
     }
 };
+
+test "huge sparse operand ids fall back to unfiltered rank lookup" {
+    // The maximum u32 id also exercises the overflow-safe word-count formula.
+    // Construction must not attempt a roughly one-GiB role-bitset allocation.
+    const sparse_id = std.math.maxInt(u32);
+    const merges = [_]Merge{
+        .{ .left_id = sparse_id, .right_id = 0, .result_id = 1 },
+    };
+    const pair_rank = try PairRank.build(std.testing.allocator, &merges);
+    defer pair_rank.deinit();
+    try std.testing.expect(!pair_rank.operands.available);
+    try std.testing.expect(!pair_rank.operand_filter_enabled);
+    try std.testing.expectEqual(@as(u32, 0), pair_rank.rank(sparse_id, 0));
+    try std.testing.expectEqual(NONE, pair_rank.rank(0, sparse_id));
+
+    // Availability, not just the initial toggle, prevents an accidental manual
+    // re-enable from rejecting every pair against empty fallback storage.
+    pair_rank.operand_filter_enabled = true;
+    try std.testing.expect(!pair_rank.operandFilterRejects(sparse_id, 0));
+    try std.testing.expectEqual(@as(u32, 0), pair_rank.rank(sparse_id, 0));
+    try std.testing.expectEqual(NONE, pair_rank.rank(0, sparse_id));
+}
 
 test "wide PairRank fallback preserves rank zero and absent keys" {
     // An id above the packed 18-bit range forces the original wide layout;

@@ -102,12 +102,15 @@ fn buildData(
     errdefer allocator.free(vocab_offsets);
     const vocab_strings = try allocator.alloc(u8, pool_size);
     errdefer allocator.free(vocab_strings);
+    const inline_vocab = try allocator.alloc(u64, vocab_count);
+    errdefer allocator.free(inline_vocab);
 
     var pool_offset: usize = 0;
     for (0..vocab_count) |id| {
         const entry_index = entry_indexes[id] orelse return error.InvalidVocab;
         const bytes = parsed.vocab[entry_index].bytes;
         vocab_offsets[id] = @intCast(pool_offset);
+        inline_vocab[id] = model_module.packInlineVocabEntry(bytes);
         @memcpy(vocab_strings[pool_offset..][0..bytes.len], bytes);
         pool_offset += bytes.len;
     }
@@ -226,6 +229,7 @@ fn buildData(
             .byte_to_id = byte_to_id,
             .added = added,
             .unicode_version = unicode_version,
+            .inline_vocab = inline_vocab,
             .grammar = parsed.grammar,
             .normalizer = parsed.normalizer,
             .ignore_merges = parsed.ignore_merges,
@@ -269,6 +273,15 @@ test "pinned fixture compiles with verified counts and index ground truth" {
     try std.testing.expectEqual(@as(u32, 26), model.added_len);
     try std.testing.expectEqual(@as(u32, 128), model.max_piece_len);
     try std.testing.expectEqual(default_unicode_version, model.unicode_version);
+    try std.testing.expect(model.inline_vocab != null);
+    const inline_vocab = model.inline_vocab.?;
+    try std.testing.expectEqual(@as(usize, model.vocab_len), inline_vocab.len);
+    for (inline_vocab, 0..) |word, id| {
+        const expected = model_module.packInlineVocabEntry(
+            model.vocabString(@intCast(id)),
+        );
+        try std.testing.expectEqual(expected, word);
+    }
 
     try std.testing.expectEqual(@as(u32, 0), model.pair_rank.rank(220, 220));
     try std.testing.expectEqual(@as(u32, 1), model.pair_rank.rank(256, 256));

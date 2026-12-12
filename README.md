@@ -12,20 +12,27 @@ against the reference oracle.
 1. **Conformance — 49/49 tested model–corpus cells verified.** Every model,
    every tokbench corpus cell, verified by tokbench's FNV-1a id gate —
    24/24 corpora for Qwen3.5-4B and 5/5 headline corpora for each of the
-   other five models. 131-test suite: golden
+   other five models. 150-test suite: golden
    differentials through the engine path (30,382 records), exhaustive model
    verification (every merge, every dense entry, every byte id), adversarial
    cache batteries, zero-allocation steady state, official Unicode 17.0.0
    NormalizationTest (200,340 NFC checks), C ABI smoke.
 2. **Speed vs the oracle.** 2.2–6.7× `hf-tokenizers` on every model
    (tokbench matrix, reps 1, WSL mixed-core scheduling).
-3. **Standing (tokbench, WSL mixed-core scheduling).** Encode: substantial
-   gap to tokie (59.2 MB/s median), **competitive with tiktoken** (21.6;
-   the zztok-vs-tiktoken ordering is within trial noise — we do not claim
-   it). Latency: second-lowest reported p50 (17.3 µs) and p99 (50.1 µs) —
-   point estimates. Decode: 638 MB/s, within ~2% of tokie (649); pipeline
-   leads (878). We do not claim encode leadership; `docs/REPORT.md` states
-   every gap, its measured cause, and the review-pass wording discipline.
+3. **Standing (frozen revision after the review-#3 implementation wave;
+   tokbench, WSL mixed-core scheduling).** Encode median **26.4 MB/s**
+   (+12.8% over the pre-wave 23.4; tokie remains far ahead at 64.2;
+   zztok-vs-tiktoken ordering not claimed — ranges overlap). Decode
+   **825–980 MB/s, first among decode-capable engines measured in both
+   post-wave runs** (tokie 697, tiktoken 675; pipeline's historical 878 is
+   context, not contemporaneous). Latency p50/p99 **15.6–18.2 / 38.4–62.5 µs**
+   across two runs — single-run latency swings ±20% on this host, so no
+   stable rank is claimed. The worker-owned decode scratch ships
+   default-OFF (opt-in `WorkerOptions.decode_scratch_bytes_max`): the
+   ceiling-crossing benchmark measured −51.6% just above a 1 MiB ceiling,
+   so the historical stack→two-pass policy is the default; details and the
+   full 26-item opportunity ranking live in `docs/REPORT.md` §5/§8 and
+   DEV_BOOK §8.
 
 All numbers were measured on an ARM host with **heterogeneous cores**
 (Cortex-X925 + Cortex-A725) under WSL mixed-core scheduling; an

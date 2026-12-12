@@ -14,7 +14,18 @@ const corpus_paths = [_][]const u8{
 };
 const runs_default: usize = 7;
 const runs_max: usize = 15;
-const algorithms = [_]bpe.Algorithm{ .scan, .adaptive_tiny };
+// Review-#3 attribution: interleaved A/B of the geometry-carrying reference
+// kernels (.incremental, .heap) against the geometry-free production kernels
+// (.incremental_flat, .heap_flat), with .scan as the exhaustive floor and
+// .adaptive_tiny as the production default dispatch.
+const algorithms = [_]bpe.Algorithm{
+    .scan,
+    .incremental,
+    .incremental_flat,
+    .heap,
+    .heap_flat,
+    .adaptive_tiny,
+};
 
 const Options = struct {
     run_count: usize = runs_default,
@@ -115,6 +126,11 @@ fn parseOptions(init: std.process.Init) !Options {
     var argument_index: usize = 1;
     while (argument_index < args.len) {
         const argument = args[argument_index];
+        if (std.mem.eql(u8, argument, "--")) {
+            // zig run may pass the separator through as a program argument.
+            argument_index += 1;
+            continue;
+        }
         if (std.mem.eql(u8, argument, "--bpe-only")) {
             options.bpe_only = true;
             argument_index += 1;

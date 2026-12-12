@@ -31,6 +31,62 @@ pub fn countDecodeBytes(model: *const Model, ids: []const u32) DecodeError!usize
 // without allocation or per-thread retained memory; larger documents retain
 // the two-pass fallback rather than imposing an unbounded stack footprint.
 const scratch_capacity: usize = 16 * 1024;
+const inline_store_padding: usize = 8;
+
+/// Worker-owned storage is an implementation detail of the worker decode path.
+/// The ceiling bounds retained decoded bytes; eight additional bytes permit the
+/// final fixed-width inline store without exposing padding to the caller.
+pub const Scratch = struct {
+    bytes: std.ArrayList(u8) = .empty,
+    allocator: std.mem.Allocator,
+    retention_bytes_max: usize,
+
+    pub fn init(allocator: std.mem.Allocator, retention_bytes_max: usize) Scratch {
+        return .{
+            .allocator = allocator,
+            .retention_bytes_max = retention_bytes_max,
+        };
+    }
+
+    pub fn deinit(self: *Scratch) void {
+        self.bytes.deinit(self.allocator);
+        self.* = undefined;
+    }
+
+    pub fn reset(self: *Scratch) void {
+        self.bytes.items.len = 0;
+    }
+
+    fn reserve(self: *Scratch, logical_bytes: usize) bool {
+        if (logical_bytes > self.retention_bytes_max) return false;
+        const minimum_capacity = std.math.add(
+            usize,
+            logical_bytes,
+            inline_store_padding,
+        ) catch return false;
+        if (self.bytes.capacity >= minimum_capacity) return true;
+
+        const capacity_limit = std.math.add(
+            usize,
+            self.retention_bytes_max,
+            inline_store_padding,
+        ) catch std.math.maxInt(usize);
+        const doubled_capacity = std.math.mul(
+            usize,
+            self.bytes.capacity,
+            2,
+        ) catch capacity_limit;
+        const new_capacity = @min(
+            capacity_limit,
+            @max(minimum_capacity, doubled_capacity),
+        );
+        self.bytes.ensureTotalCapacityPrecise(
+            self.allocator,
+            new_capacity,
+        ) catch return false;
+        return true;
+    }
+};
 
 /// Decodes through private scratch, so invalid ids leave the caller untouched
 /// without resolving every id twice. Bytes are returned verbatim, including
@@ -40,21 +96,121 @@ pub fn decodeSlice(
     ids: []const u32,
     out: []u8,
 ) DecodeError!SliceOutcome {
-    var scratch: [scratch_capacity]u8 = undefined;
+    return decodeSliceInternal(model, ids, out, null);
+}
+
+/// Uses retained scratch only after the bounded stack path fills. Allocation
+/// failure and ceiling exhaustion retain the original two-pass behavior.
+pub fn decodeSliceScratch(
+    model: *const Model,
+    ids: []const u32,
+    out: []u8,
+    worker_scratch: *Scratch,
+) DecodeError!SliceOutcome {
+    return decodeSliceInternal(model, ids, out, worker_scratch);
+}
+
+const ResolvedEntry = union(enum) {
+    inline_word: u64,
+    bytes: []const u8,
+
+    fn len(self: ResolvedEntry) usize {
+        return switch (self) {
+            .inline_word => |word| @intCast(word >> 56),
+            .bytes => |bytes| bytes.len,
+        };
+    }
+
+    fn write(self: ResolvedEntry, target: []u8) usize {
+        std.debug.assert(target.len >= inline_store_padding);
+        switch (self) {
+            .inline_word => |word| {
+                std.mem.writeInt(u64, target[0..8], word, .little);
+                return @intCast(word >> 56);
+            },
+            .bytes => |bytes| {
+                std.debug.assert(target.len >= bytes.len);
+                @memcpy(target[0..bytes.len], bytes);
+                return bytes.len;
+            },
+        }
+    }
+};
+
+fn resolveEntry(model: *const Model, id: u32) DecodeError!ResolvedEntry {
+    if (id < model.vocab_len) {
+        if (model.inline_vocab) |entries| {
+            const word = entries[id];
+            if (word >> 56 <= 7) return .{ .inline_word = word };
+        }
+        // The compiler has already inverted byte_to_unicode in the vocab pool.
+        return .{ .bytes = model.vocabString(id) };
+    }
+    if (model.addedById(id)) |added_token| {
+        // Added content is stored as raw UTF-8 and needs no byte-level inverse.
+        return .{ .bytes = added_token.content };
+    }
+    return error.InvalidId;
+}
+
+fn decodeSliceInternal(
+    model: *const Model,
+    ids: []const u32,
+    out: []u8,
+    worker_scratch: ?*Scratch,
+) DecodeError!SliceOutcome {
+    var stack_scratch: [scratch_capacity + inline_store_padding]u8 = undefined;
+    var retained_scratch: ?*Scratch = null;
     var required_bytes: usize = 0;
     for (ids) |id| {
-        const bytes = try entryForId(model, id);
-        const sum = @addWithOverflow(required_bytes, bytes.len);
+        const entry = try resolveEntry(model, id);
+        const entry_bytes = entry.len();
+        const sum = @addWithOverflow(required_bytes, entry_bytes);
         if (sum[1] != 0) return error.Overflow;
-        if (sum[0] > scratch.len) return decodeSliceTwoPass(model, ids, out);
-        @memcpy(scratch[required_bytes..][0..bytes.len], bytes);
+
+        if (retained_scratch == null) {
+            if (sum[0] <= scratch_capacity) {
+                const written = entry.write(stack_scratch[required_bytes..]);
+                std.debug.assert(written == entry_bytes);
+                required_bytes = sum[0];
+                continue;
+            }
+        }
+
+        const scratch = retained_scratch orelse scratch: {
+            const initialized = worker_scratch orelse {
+                return decodeSliceTwoPass(model, ids, out);
+            };
+            initialized.bytes.items.len = 0;
+            if (!initialized.reserve(sum[0])) {
+                return decodeSliceTwoPass(model, ids, out);
+            }
+            @memcpy(
+                initialized.bytes.allocatedSlice()[0..required_bytes],
+                stack_scratch[0..required_bytes],
+            );
+            initialized.bytes.items.len = required_bytes;
+            retained_scratch = initialized;
+            break :scratch initialized;
+        };
+        if (!scratch.reserve(sum[0])) {
+            return decodeSliceTwoPass(model, ids, out);
+        }
+        const written = entry.write(scratch.bytes.allocatedSlice()[required_bytes..]);
+        std.debug.assert(written == entry_bytes);
+        scratch.bytes.items.len = sum[0];
         required_bytes = sum[0];
     }
+
+    const decoded = if (retained_scratch) |scratch|
+        scratch.bytes.items[0..required_bytes]
+    else
+        stack_scratch[0..required_bytes];
     if (required_bytes > out.len) {
         return .{ .space_left = required_bytes };
     }
 
-    @memcpy(out[0..required_bytes], scratch[0..required_bytes]);
+    @memcpy(out[0..required_bytes], decoded);
     return .{ .ok = required_bytes };
 }
 
@@ -95,10 +251,25 @@ fn initTestModel(
     vocab_offsets: []const u32,
     added_by_id: []const AddedToken,
 ) void {
+    initTestModelWithPool(
+        model,
+        &test_vocab_strings,
+        vocab_offsets,
+        added_by_id,
+    );
+}
+
+fn initTestModelWithPool(
+    model: *Model,
+    vocab_strings: []const u8,
+    vocab_offsets: []const u32,
+    added_by_id: []const AddedToken,
+) void {
     // Only decode-owned fields are initialized; runtime indexes are never read.
     model.* = undefined;
-    model.vocab_strings = &test_vocab_strings;
+    model.vocab_strings = vocab_strings;
     model.vocab_offsets = vocab_offsets;
+    model.inline_vocab = null;
     model.vocab_len = @intCast(vocab_offsets.len - 1);
     model.added = added_by_id;
     model.added_by_id = added_by_id;
@@ -115,6 +286,164 @@ const test_added_by_id = [_]AddedToken{.{
 
 fn testModel(model: *Model) void {
     initTestModel(model, &test_vocab_offsets, &test_added_by_id);
+}
+
+test "inline vocabulary decoding is identical to pool decoding" {
+    // Lengths seven and eight select the inline and pool paths respectively.
+    // Added tokens and arbitrary non-UTF-8 bytes must remain exact in both.
+    const pool = "A1234567abcdefgh\x00\xff\x80\xc3\xa9\x20\x7f";
+    const offsets = [_]u32{ 0, 1, 8, 16, 23 };
+    const added_tokens = [_]AddedToken{.{
+        .id = 4,
+        .content = "<added>",
+        .special = true,
+    }};
+    const words = [_]u64{
+        model_module.packInlineVocabEntry(pool[0..1]),
+        model_module.packInlineVocabEntry(pool[1..8]),
+        model_module.packInlineVocabEntry(pool[8..16]),
+        model_module.packInlineVocabEntry(pool[16..23]),
+    };
+    var pool_model: Model = undefined;
+    initTestModelWithPool(&pool_model, pool, &offsets, &added_tokens);
+    pool_model.inline_vocab = null;
+    var inline_model: Model = undefined;
+    initTestModelWithPool(&inline_model, pool, &offsets, &added_tokens);
+    inline_model.inline_vocab = &words;
+
+    const ids = [_]u32{ 0, 1, 2, 3, 4, 1, 3, 2, 0 };
+    var expected: [128]u8 = @splat(0xa5);
+    var actual: [128]u8 = @splat(0xa5);
+    const expected_outcome = try decodeSlice(&pool_model, &ids, &expected);
+    const actual_outcome = try decodeSlice(&inline_model, &ids, &actual);
+    try std.testing.expectEqual(expected_outcome.ok, actual_outcome.ok);
+    try std.testing.expectEqualSlices(
+        u8,
+        expected[0..expected_outcome.ok],
+        actual[0..actual_outcome.ok],
+    );
+    try std.testing.expectEqualSlices(u8, &expected, &actual);
+
+    var short_expected: [3]u8 = @splat(0x5a);
+    var short_actual: [3]u8 = @splat(0x5a);
+    const short_pool = try decodeSlice(&pool_model, &ids, &short_expected);
+    const short_inline = try decodeSlice(&inline_model, &ids, &short_actual);
+    try std.testing.expectEqual(short_pool.space_left, short_inline.space_left);
+    try std.testing.expectEqualSlices(u8, &short_expected, &short_actual);
+}
+
+test "retained decode scratch preserves 16 KiB boundary atomicity" {
+    // Exact-fit input stays on the stack. Every larger case crosses into
+    // retained scratch, including fixed-width inline stores and added tokens.
+    const words = [_]u64{
+        model_module.packInlineVocabEntry("A"),
+        model_module.packInlineVocabEntry(&.{0xc3}),
+        model_module.packInlineVocabEntry(&.{0xa9}),
+        model_module.packInlineVocabEntry(" "),
+        model_module.packInlineVocabEntry(&.{0x82}),
+        model_module.packInlineVocabEntry(&.{0xe2}),
+        model_module.packInlineVocabEntry(&.{0xac}),
+    };
+    var model: Model = undefined;
+    testModel(&model);
+    model.inline_vocab = &words;
+    var scratch: Scratch = .init(std.testing.allocator, 64 * 1024);
+    defer scratch.deinit();
+
+    var ids: [16386]u32 = @splat(0);
+    var canary: [1639 * 10 + 16]u8 = @splat(0xa5);
+    const exact = try decodeSliceScratch(
+        &model,
+        ids[0..16384],
+        canary[0..16384],
+        &scratch,
+    );
+    try std.testing.expectEqual(@as(usize, 16384), exact.ok);
+    try std.testing.expectEqual(@as(usize, 0), scratch.bytes.capacity);
+    for (canary[0..16384]) |byte| try std.testing.expectEqual(@as(u8, 'A'), byte);
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[16384]);
+
+    canary = @splat(0xa5);
+    const crossing = try decodeSliceScratch(
+        &model,
+        ids[0..16385],
+        canary[0..16385],
+        &scratch,
+    );
+    try std.testing.expectEqual(@as(usize, 16385), crossing.ok);
+    for (canary[0..16385]) |byte| try std.testing.expectEqual(@as(u8, 'A'), byte);
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[16385]);
+
+    canary = @splat(0xa5);
+    const short = try decodeSliceScratch(
+        &model,
+        ids[0..16385],
+        canary[0..16384],
+        &scratch,
+    );
+    try std.testing.expectEqual(@as(usize, 16385), short.space_left);
+    for (canary[0..16385]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+
+    ids[16385] = 8;
+    canary = @splat(0xa5);
+    try std.testing.expectError(
+        error.InvalidId,
+        decodeSliceScratch(&model, &ids, canary[0..16386], &scratch),
+    );
+    for (canary[0..16386]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    ids[16385] = 0;
+
+    for (ids[0..1639]) |*id| id.* = 7;
+    canary = @splat(0xa5);
+    const straddle = try decodeSliceScratch(
+        &model,
+        ids[0..1639],
+        canary[0 .. 1639 * 10],
+        &scratch,
+    );
+    try std.testing.expectEqual(@as(usize, 1639 * 10), straddle.ok);
+    const token = "<|im_end|>";
+    for (canary[0 .. 1639 * 10], 0..) |byte, offset| {
+        try std.testing.expectEqual(token[offset % token.len], byte);
+    }
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[1639 * 10]);
+
+    for (ids[0..1639]) |*id| id.* = 0;
+    canary = @splat(0xa5);
+    const zero = try decodeSliceScratch(
+        &model,
+        ids[0..16385],
+        canary[0..0],
+        &scratch,
+    );
+    try std.testing.expectEqual(@as(usize, 16385), zero.space_left);
+    try std.testing.expectEqual(@as(u8, 0xa5), canary[0]);
+}
+
+test "decode scratch ceiling exhaustion uses the original fallback" {
+    // Zero disables retention and an exact 16 KiB ceiling rejects 16 KiB + 1.
+    // The last ceiling first allocates, then exhausts on the following token.
+    var model: Model = undefined;
+    testModel(&model);
+    const ids: [16386]u32 = @splat(0);
+    for ([_]usize{ 0, scratch_capacity, scratch_capacity + 1 }) |ceiling| {
+        var scratch: Scratch = .init(std.testing.allocator, ceiling);
+        defer scratch.deinit();
+        var output: [16386]u8 = @splat(0xa5);
+        const outcome = try decodeSliceScratch(&model, &ids, &output, &scratch);
+        try std.testing.expectEqual(@as(usize, ids.len), outcome.ok);
+        if (ceiling + 1 == ids.len) {
+            try std.testing.expect(scratch.bytes.capacity > 0);
+        } else {
+            try std.testing.expectEqual(@as(usize, 0), scratch.bytes.capacity);
+        }
+        for (output) |byte| try std.testing.expectEqual(@as(u8, 'A'), byte);
+
+        output = @splat(0xa5);
+        const zero = try decodeSliceScratch(&model, &ids, output[0..0], &scratch);
+        try std.testing.expectEqual(@as(usize, ids.len), zero.space_left);
+        try std.testing.expectEqual(@as(u8, 0xa5), output[0]);
+    }
 }
 
 test "decode copies vocab and added ids without allocating" {

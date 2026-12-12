@@ -1074,6 +1074,107 @@ independently; run the cache-trace diagnosis in parallel; then the scanner
 redundancies and incremental geometry — the code-supported opportunities
 that do not depend on the unverified tokie explanation.
 
+### 2026-12-12 — Implementation wave: review-#3 items 1/2/4/6/7/8 landed, verified, frozen
+
+The user asked for items 1/2/4/6/7/8 of the review-#3 ranking to be
+implemented, each validated with gpt-6.3-astra, then the remaining items
+re-suggested. Orchestration: three parallel edit-only agents with disjoint
+file ownership (DecodeScratchInline: items 1+4 in decode.zig/worker.zig/
+model.zig/compile.zig; KernelGeometryFilter: items 2+6+8 in bpe.zig/
+index.zig; ScannerAsciiProof: item 7 in scanner.zig/encode.zig), orchestrator
+verification at each phase, model review of every item.
+
+**Wave 1 (implementation + integration).** Three agents landed ~1,400 diff
+lines. Orchestrator integration fixes: abi.zig's partial-Model test needed
+`inline_vocab = null` + a ceiling-0 scratch init; Zig has NO default function
+parameters — the scanner agent's `use_ascii_proof: bool = true` params were
+invalid syntax, made required with explicit `true` at the three worker.zig
+call sites; a test local shadowing the `ascii` module import; and a decode
+differential test built inconsistent pool offsets vs the hardcoded 7-byte
+test pool (fix-up dispatched to the owning agent: `initTestModelWithPool`).
+Suite 144/144 direct (protocol-mode WSL flake recurred — the misleading
+exit-0-with-"failed-command" pattern is now routine; direct runs are the
+gate). Conformance: 24/24 qwen + 5x5/5 others. Measurements: encode median
+25.2 (+7.7%), decode 818.9 (+28.4%), latency 15.6-era 15.3/37.6.
+
+**Model validation (6 parallel @advisor reviews).** Verdicts: items 1/2/4/8
+KEEP; item 6 KEEP-WITH-FIX (bitset memory unbounded — ~1 GiB near u32-max
+operand ids + 32-bit overflow; test coverage gaps; isolation required before
+default-on was justified); item 7 KEEP-WITH-FIX (test ordering could mask
+stale scratch reads; a vector-loop bound could overflow usize). Fix-up wave
+(KernelFixup + ScannerFixup): 64 MiB bitset ceiling with overflow-safe word
+counts, wide/legacy/boundary/empty-table filter equivalence tests, dedicated
+`operand_filter_rejected_count` + `operandFilterRejects`, release-safe
+sentinel guard, empty-input scratch bookkeeping, `text.len - index >=`
+bound, bypass-activation tests; new tools/bench_operand_filter.zig. Two
+slice-vs-pointer type errors fixed inline during verification. Suite 148/148.
+
+**Isolated attribution (the reviewer's repeated demand).** bench_decode
+(2-pass vs current, 10 KiB chunks): +79..+185% — labelled a forced-two-pass
+comparison, not a production speedup. bench_bpe extended to six interleaved
+algorithms: incremental_flat +2.4/+25.3/+3.7% (consistent positive),
+heap_flat mixed (english -10.9%), adaptive_tiny (production) fastest
+everywhere. Operand-filter A/B across THREE runs: throughput signs flip at
+random per cell (noise-dominated on this host) while the counters are
+deterministic — CJK workloads lose 41-51% of hash probes; latin/code cells
+~1-4% fewer lookups (near-zero benefit). Proof A/B (two runs): english
+consistently +1.5..+3.2%, agentic-swe consistently negative (-3.6..-10.6%),
+others flip.
+
+**Follow-up verdicts.** Item 6 -> default OFF, explicit opt-in, hot-loop
+specialization (deepseek/english was negative in ALL three filter runs).
+Item 7 -> hoist the verdict: dispatch ONCE after whole-text validation into
+two comptime-specialized gap paths (`encodeGaps(bypass_nfc)`), no per-gap
+branch, no first-block gating. Item 1 -> keep the ceiling BUT run the
+ceiling-crossing benchmark before closing. Items 2/4/8 -> keep as-is (with
+recording corrections: +28.4% decode is items 1+4 JOINTLY).
+
+**Named-change wave.** KernelFilterDefaultOff (per-kernel comptime
+`filter_operands` dispatch; disabled path = original hash path, zero per-pair
+branch/bitset loads; default false) + ScannerVerdictHoist (comptime
+`bypass_nfc` two-path dispatch; scanner.zig unchanged). Suite 149/149.
+Trials 16-18: encode median 27.7 (+18.4%), decode 979.8, latency 15.6/38.4 —
+the named changes BEAT the filter-on interim.
+
+**The ceiling benchmark falsified the ceiling.** tools/bench_ceiling.zig
+(policies pinned explicitly): just above 1 MiB, retained staging stages ~1 MiB,
+discards it, restarts two-pass — **-51.6%** (566 vs 1170 MB/s); at 2 MiB
+-33.4%; and just BELOW the ceiling retention is still -5.3% (ArrayList growth
+overhead eats the saved resolution pass). The reviewer's reserved question
+resolved: **option (d) — default `decode_scratch_bytes_max = 0`** (retention
+disabled by default, mechanism kept as opt-in; growth-through rejected:
+unbounded retention; growth tuning rejected: hypothesis; lower ceiling
+rejected: relocates the cliff). tokbench was never affected (10 KiB docs use
+the 16 KiB stack path); the +28.4%/+53.6% decode numbers are stack-path +
+item 4, ceiling-independent. DecodeCeilingDefaultOff landed the reversal
+(default literal 0, obsolete constant removed, zero-path verified stack->
+two-pass with no staging, reset test made explicit, default==zero coverage
+added). Suite **150/150**.
+
+**Frozen revision (the numbers we publish).** Conformance re-verified:
+qwen 24/24, gpt2/llama-3/deepseek-v4/bert/t5 5/5 each. Encode trials 19-21:
+26.1/21.4/26.7 (median 26.1; pooled with the identical-encode-code trials
+16-18: median **26.4**, range 21.4-27.7, **+12.8%** over the 23.4 baseline;
+tiktoken 20.4, tokie 64.2). Decode: 825.5 verified — first among
+decode-capable engines in the run (tokie 696.6, tiktoken 675.3); the two
+post-change runs give 825-980 (+29..+54% over 638); pipeline's historical
+878 is context, not a contemporaneous result. Latency: 18.2/62.5 p50/p99
+frozen-run vs 15.6/38.4 nc-run vs 17.3/50.1 baseline — single-run latency
+swings ±20% on this host; we publish the RANGE and claim no stable latency
+rank (p50 landed 2nd-3rd by 1 µs margins across the two runs; p99 2nd in
+both). Item 6 ships default-OFF (opt-in via WorkerOptions; C ABI untouched).
+
+**Process notes worth keeping:** `zig run` passes program args only after
+`--` and may pass the separator through (bench parsers now skip it);
+bench_bpe enforces runs >= 5, odd, <= 15; Zig 0.17 has no `**` array
+repetition (use `@splat`) and no `{d:+.1}` placeholder (sign flag); passing
+a Worker BY VALUE into `anytype` pipeline entries breaks const-ness of
+internal scratch calls (pass `&worker`); the tokbench driver's `--models`
+default is cwd-relative (`data/models`) — trials must run from
+vendor/tokbench; the protocol-mode flake now also reports exit 0 with a
+"failed command" line — the cached-binary direct run is the only truthful
+gate on this host.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

@@ -165,6 +165,53 @@ snapshot below.)
   24.1/72.9 > kitoken 27.6/68.1 > wordchipper 53.2/179 > oracle
   104.4/381 > fastokens 1163/2863.
 
+### Post-review-#3 implementation wave — frozen-revision numbers
+
+Review #3 ranked 26 performance opportunities; items 1/2/4/6/7/8 were
+implemented (parallel edit-only agents, disjoint file ownership), each
+validated by gpt-6.3-astra, with the reviewer's named changes applied
+(item 6 default-OFF opt-in + hot-loop specialization; item 7 verdict-hoisted
+comptime dispatch; item 1 ceiling defaulted to 0 after the ceiling-crossing
+benchmark falsified 1 MiB retention — see below). Suite 150/150 direct;
+conformance re-verified at the frozen revision: qwen 24/24, gpt2/llama-3/
+deepseek-v4/bert/t5 5/5 each. Every trial cell below FNV-1a verified.
+
+| Metric | Pre-wave baseline | Frozen revision | Change |
+|---|---:|---:|---:|
+| Encode median (6 trials, reps 5) | 23.4 MB/s | **26.4 MB/s** (range 21.4–27.7) | **+12.8%** |
+| Decode | 638 MB/s | **825–980 MB/s** (2 verified runs) | **+29..+54%** |
+| Latency p50/p99 | 17.3/50.1 µs | **15.6–18.2 / 38.4–62.5 µs** (2 runs) | range; see note |
+
+- Encode: tokie remains far ahead (64.2 median this wave, range 54–73);
+  zztok 26.4 vs tiktoken 20.4–21.6 — 1.08–1.28× across runs with
+  partially overlapping ranges; we state "competitive-to-ahead of
+  tiktoken, ordering not claimed."
+- Decode: **first among decode-capable engines measured in both post-wave
+  runs** (frozen run: zztok 825.5 > tokie 696.6 > tiktoken 675.3 >
+  fastokens 103.2 > oracle 46.7; kitoken/wordchipper expose no decode).
+  Pipeline's historical 878 MB/s is context, not a contemporaneous result
+  (it was not run in these trials; it encodes nothing for qwen35-4b).
+- Latency: single-run p50/p99 swing ±20% on this heterogeneous host; we
+  publish the two-run RANGE and claim no stable rank (p50 landed 2nd–3rd
+  by ~1 µs margins; p99 2nd in both runs; tokie leads both).
+- The +18.4%/+53.6% figures from the interim (pre-ceiling-reversal) build
+  are recorded in DEV_BOOK §8; the frozen-revision protocol numbers above
+  are what we publish.
+
+### The ceiling experiment (item 1, published per review requirement)
+
+The retained decode scratch (worker-owned, opt-in via
+`WorkerOptions.decode_scratch_bytes_max`) was benchmarked at decoded-output
+sizes straddling its 1 MiB default (tools/bench_ceiling.zig, policies
+pinned): just ABOVE the ceiling, staging ~1 MiB then discarding + two-pass
+restart cost **-51.6%** vs the historical policy (566 vs 1170 MB/s); at
+2 MiB **-33.4%**; and just BELOW the ceiling, growth overhead still made
+retention **-5.3%**. The default was therefore reversed to 0 (historical
+stack→two-pass behavior; the 16 KiB stack single-pass path is unchanged).
+Retention remains available as an explicit opt-in for workloads that
+measure a benefit. tokbench decode (10 KiB documents) never touched the
+ceiling — its gains are the stack path + inline vocabulary entries.
+
 ### Competitor coverage notes
 
 - `pipeline` (tk-encode v1): BUILDS but encodes NOTHING for qwen35-4b —
@@ -202,19 +249,28 @@ Final list:
    direct 5/5 (127/127). Suite is sound; WSL host protocol execution is
    not. Mitigation: component gates run direct; full suite re-run on
    failure.
-2. **Decode large-output path** — single-pass decode engages ≤16 KiB
-   (stack scratch); tokbench's MB-scale chunks take the two-pass
-   fail-closed path (every id resolved twice; the staged prefix is
-   discarded at the crossing). A worker-owned heap scratch (zero
-   steady-state allocation, high-water-mark growth) is the identified
-   lever; review #3 budgets it +8–30% at 70% realisation (our earlier
-   +25–40% was optimistic) and notes matching pipeline's 878 MB/s needs
-   +37.6% — still a HYPOTHESIS, unmeasured.
-3. **Encode gap to tokie (~2.5×)** — structural: tokie's pretoken cache
-   hits on the bench's repeated 512 B documents; our miss path pays full
-   scan+probe+merge per pretoken. Two fusion attempts measured no
-   improvement. Closing the gap needs cache behavior that survives
-   document rotation — future work, not a trick.
+2. **Decode large-output path — MEASURED, default reversed.** The
+   worker-owned retained scratch (item 1) was benchmarked straddling its
+   1 MiB ceiling (§5 ceiling experiment): -51.6% just above the ceiling,
+   -33.4% at 2 MiB, -5.3% even just below (growth overhead). Default is
+   now 0 (historical stack→two-pass; the 16 KiB stack single-pass path is
+   unchanged). Retention remains opt-in via `WorkerOptions.
+   decode_scratch_bytes_max` for workloads that measure a benefit;
+   stage-and-resume (continue instead of restart) is noted future work.
+3. **Encode gap to tokie (~2.4×: 64.2 vs 26.4 this wave)** — the
+   cache-rotation explanation does NOT close arithmetically (review #3:
+   reaching tokie through BPE avoidance alone would require eliminating
+   ≈96% of current BPE time at the 63% profile share); diagnosis
+   (cache-off/cold/rotation/clustered runs, hit distributions for both
+   engines) precedes any implementation. Two fusion attempts and the
+   operand-filter throughput A/B both measured no demonstrable win on
+   this host.
+3a. **Operand-role filter ships default-OFF** (review pass verdict:
+   deepseek/english negative in all three isolated A/B runs; CJK probe
+   elimination -41..-51% is deterministic but throughput was
+   noise-dominated). Opt-in via the PairRank flag; the disabled path is
+   the original hash path with zero per-pair overhead (comptime
+   specialization per kernel invocation).
 4. **Pre-publication verification battery (review #2 checklist)** —
    COMPLETE, all five items green or proven already-covered (evidence and
    per-item status in DEV_BOOK §8): shadow-heap differential (four-symbol
@@ -231,35 +287,31 @@ Final list:
 
 ## 8. Next bottleneck
 
-Updated by review #3 (code-level performance review, gpt-6.3-astra; full
-26-item ranking in DEV_BOOK §8):
+Updated after the implementation wave (items 1/2/4/6/7/8 landed and
+frozen; full cycle record in DEV_BOOK §8):
 
-1. **Decode scratch (rank 1, +8–30%, 70% realisation):** the two-pass
-   fallback resolves every id twice and discards the staged 16 KiB prefix;
-   a worker-owned growable scratch removes the redundant pass. Budget
-   correction from review: matching pipeline's 878 MB/s needs +37.6%, so
-   even a realized win may leave decode at 2nd, not 1st.
-2. **Encode gap diagnosis before implementation (rank 5/lever b):** the
-   "tokie wins via pretoken cache on repeated docs" theory does not close
-   arithmetically — with BPE at 63% of time, reaching 59.2 MB/s from 23.4
-   through BPE avoidance alone would require eliminating ≈96% of current
-   BPE time. Diagnose (cache-off/cold/rotation/clustered runs, hit
-   distributions for both engines) before building cache-policy work;
-   implementation parked pending evidence.
-3. **Code-supported kernel work (ranks 2–3, 55–60%):** incremental-BPE
-   geometry elimination (surviving boundaries keep original byte adjacency;
-   starts/lengths leave the production kernel) and Qwen match-entry
-   specialization (first-byte contraction guard, consuming already-
-   classified scalars). Review #3 also lists 13 accidental-work findings
-   (dead `start[i]=i` init, duplicate NFC verdicts, arena copies for
-   identity normalization, per-gap deepseek allocations, cache-line
-   alignment invariant) — see DEV_BOOK §8.
-
-Latency remains per-pretoken-setup-dominated with tokie 2.1× ahead. The
-heterogeneous-host confirmation protocol (§5) is the measurement-side
-priority before any cross-host claim is published. Recommended order:
-decode scratch independently; cache-trace diagnosis in parallel; then the
-scanner/geometry work.
+1. **Encode remains the gap family:** tokie 64.2 vs zztok 26.4 this wave.
+   The wave's kernel work (geometry-free incremental/heap kernels, +2.4 to
+   +25.3% isolated on incremental_flat) plus the ASCII-proof hoist moved
+   the median +12.8%; the remaining gap is per review #3's arithmetic NOT
+   explainable by BPE avoidance alone — run the diagnosis (cache-off/cold/
+   rotation/clustered runs, hit distributions for both engines) before any
+   cache-policy implementation.
+2. **Remaining review-#3 items:** rank 3 (Qwen match-entry specialization,
+   60%, +2–8%/+4–13% latency) is the highest-ranked unlanded code-supported
+   item; rank 5 (cost-aware cache admission) stays diagnosis-gated; ranks
+   9–26 stand as ranked (see DEV_BOOK §8 / the review transcript). The
+   accidental-work findings partially landed with the wave (dead
+   start[i]=i init removed via heap_flat; duplicate NFC verdict hoisted;
+   encodeGap arena copy bypassed for proven-ASCII); the deepseek per-gap
+   split allocations (rank 26) and cache-line alignment invariant (rank 22)
+   remain open.
+3. **Latency:** no stable rank claimable on this host (±20% single-run
+   swings; p50 15.6–18.2 across two post-wave runs). The heterogeneous-host
+   confirmation protocol (§5) precedes any cross-host or rank claim.
+4. **Item 6 opt-in evidence:** if a CJK-heavy deployment wants the operand
+   filter on by default, it needs a workload-specific measurement campaign
+   (the isolated A/B was noise-dominated on this host).
 
 ## 9. Commands actually run (abridged — full log in bench/logs/, git history)
 
