@@ -1,5 +1,6 @@
 const std = @import("std");
 const sentencepiece = @import("../sentencepiece/root.zig");
+const added_filter = @import("../encode/added_filter.zig");
 const viterbi = @import("viterbi.zig");
 
 test {
@@ -15,9 +16,14 @@ const first_extra_id: u32 = 32000;
 pub const Model = struct {
     vocabulary: viterbi.Vocabulary,
     chars_map: sentencepiece.CharsMap,
+    added_tokens: []added_filter.Token,
+    added_matcher: added_filter.Matcher(added_filter.Token),
+    use_added_first_byte_skip: bool,
     allocator: std.mem.Allocator,
 
     pub fn deinit(self: *Model) void {
+        self.added_matcher.deinit(self.allocator);
+        self.allocator.free(self.added_tokens);
         self.chars_map.deinit();
         self.vocabulary.deinit();
         self.* = undefined;
@@ -310,11 +316,46 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
     errdefer vocabulary.deinit();
     try validateAdded(root, &vocabulary);
 
+    const added_tokens = try allocator.alloc(
+        added_filter.Token,
+        expected_added_len,
+    );
+    errdefer allocator.free(added_tokens);
+    for (added_tokens, 0..) |*token, added_index| {
+        const id = addedIdAt(added_index);
+        token.* = .{
+            .id = id,
+            .content = vocabulary.string(id),
+        };
+    }
+    std.sort.pdq(added_filter.Token, added_tokens, {}, addedMatcherLessThan);
+    var added_matcher = try added_filter.Matcher(added_filter.Token).init(
+        allocator,
+        added_tokens,
+    );
+    errdefer added_matcher.deinit(allocator);
+
     return .{
         .vocabulary = vocabulary,
         .chars_map = chars_map,
+        .added_tokens = added_tokens,
+        .added_matcher = added_matcher,
+        .use_added_first_byte_skip = true,
         .allocator = allocator,
     };
+}
+
+fn addedMatcherLessThan(
+    _: void,
+    left: added_filter.Token,
+    right: added_filter.Token,
+) bool {
+    if (left.content.len != right.content.len) {
+        return left.content.len > right.content.len;
+    }
+    const order = std.mem.order(u8, left.content, right.content);
+    if (order != .eq) return order == .lt;
+    return left.id < right.id;
 }
 
 const AddedMatch = struct {
@@ -377,6 +418,11 @@ fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32)) !vo
 /// normalization boundaries around each raw added-token match.
 pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
     if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    if (model.use_added_first_byte_skip) {
+        if (text.len <= std.math.maxInt(u32)) {
+            return encodeFiltered(model, text, out);
+        }
+    }
     var gap_start: usize = 0;
     var index: usize = 0;
     while (index < text.len) {
@@ -388,6 +434,20 @@ pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !
         } else {
             index += 1;
         }
+    }
+    if (gap_start < text.len) try encodeGap(model, text[gap_start..], out);
+}
+
+fn encodeFiltered(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
+    var gap_start: usize = 0;
+    var search_start: usize = 0;
+    while (model.added_matcher.nextMatch(text, search_start)) |match| {
+        if (match.start > gap_start) {
+            try encodeGap(model, text[gap_start..match.start], out);
+        }
+        try out.append(model.allocator, match.id);
+        search_start = match.end;
+        gap_start = match.end;
     }
     if (gap_start < text.len) try encodeGap(model, text[gap_start..], out);
 }

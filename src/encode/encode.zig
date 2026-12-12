@@ -10,7 +10,6 @@ const scanner = @import("scanner.zig");
 const added = @import("added.zig");
 const bpe = @import("bpe.zig");
 const nfc = @import("../unicode/nfc.zig");
-const model_module = @import("../model/model.zig");
 const nfc_tables = @import("../unicode/nfc_tables.zig");
 
 pub const SliceOutcome = union(enum) {
@@ -137,74 +136,20 @@ fn encodeIntoScratch(
 }
 
 fn scanAddedTokens(worker: anytype, text: []const u8) !void {
-    const tokens = worker.model.added;
     if (worker.use_added_first_byte_skip) {
-        if (singleFirstByte(tokens)) |first_byte| {
-            try scanAddedSingleFirstByte(
-                worker.gpa,
-                tokens,
-                text,
-                first_byte,
-                &worker.added_events,
-            );
-            return;
-        }
+        try worker.added_matcher.scan(
+            worker.gpa,
+            text,
+            &worker.added_events,
+        );
+        return;
     }
     try added.scan(
         worker.gpa,
-        tokens,
+        worker.model.added,
         text,
         &worker.added_events,
     );
-}
-
-fn singleFirstByte(tokens: []const model_module.AddedToken) ?u8 {
-    if (tokens.len == 0) return null;
-    std.debug.assert(tokens[0].content.len > 0);
-    const first_byte = tokens[0].content[0];
-    for (tokens) |token| {
-        std.debug.assert(token.content.len > 0);
-        if (token.content[0] != first_byte) return null;
-    }
-    return first_byte;
-}
-
-/// Find only positions that can start any literal, then apply the original
-/// longest-first, non-overlapping policy. The fallback remains byte-for-byte
-/// identical for models whose added tokens have different initial bytes.
-fn scanAddedSingleFirstByte(
-    allocator: std.mem.Allocator,
-    tokens: []const model_module.AddedToken,
-    text: []const u8,
-    first_byte: u8,
-    out: *std.ArrayList(added.Event),
-) !void {
-    if (text.len > std.math.maxInt(u32)) return error.Unsupported;
-    var search_start: usize = 0;
-    while (search_start < text.len) {
-        const match_start = std.mem.findScalarPos(
-            u8,
-            text,
-            search_start,
-            first_byte,
-        ) orelse break;
-        var matched = false;
-        for (tokens) |token| {
-            const content = token.content;
-            if (content.len > text.len - match_start) continue;
-            if (std.mem.eql(u8, content, text[match_start..][0..content.len])) {
-                try out.append(allocator, .{
-                    .start = @intCast(match_start),
-                    .end = @intCast(match_start + content.len),
-                    .id = token.id,
-                });
-                search_start = match_start + content.len;
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) search_start = match_start + 1;
-    }
 }
 
 const identity_pending_max = 64;

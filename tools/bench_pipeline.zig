@@ -6,7 +6,7 @@ const zztok = @import("zztok");
 
 const runs_default: usize = 5;
 const runs_max: usize = 15;
-const model_path = "models/qwen35-4b/tokenizer.json";
+const model_path_default = "models/qwen35-4b/tokenizer.json";
 
 const CorpusSpec = struct {
     name: []const u8,
@@ -27,6 +27,7 @@ const AbMode = enum {
 };
 
 const Options = struct {
+    model_path: []const u8 = model_path_default,
     run_count: usize = runs_default,
     cache_capacity: usize = 0,
     corpus_filter: ?[]const u8 = null,
@@ -58,7 +59,7 @@ fn run(init: std.process.Init) !void {
     }
     const source = try std.Io.Dir.cwd().readFileAlloc(
         io,
-        model_path,
+        options.model_path,
         gpa,
         .limited(32 * 1024 * 1024),
     );
@@ -68,7 +69,7 @@ fn run(init: std.process.Init) !void {
 
     std.debug.print(
         "pipeline model={s} cache={d} runs={d} clock_ns={d:.1}\n",
-        .{ model_path, options.cache_capacity, options.run_count, try clockCostNs(io) },
+        .{ options.model_path, options.cache_capacity, options.run_count, try clockCostNs(io) },
     );
     for (corpus_specs) |spec| {
         if (options.corpus_filter) |name| {
@@ -84,6 +85,13 @@ fn parseOptions(init: std.process.Init) !Options {
     var argument_index: usize = 1;
     while (argument_index < args.len) {
         const argument = args[argument_index];
+        if (std.mem.eql(u8, argument, "--model")) {
+            argument_index += 1;
+            if (argument_index >= args.len) return error.InvalidArguments;
+            options.model_path = args[argument_index];
+            argument_index += 1;
+            continue;
+        }
         if (std.mem.eql(u8, argument, "--runs")) {
             argument_index += 1;
             if (argument_index >= args.len) return error.InvalidArguments;

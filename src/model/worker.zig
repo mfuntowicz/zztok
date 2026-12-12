@@ -205,6 +205,7 @@ pub const Worker = struct {
     normalization_arena: std.heap.ArenaAllocator,
     normalized: std.ArrayList(u8),
     splits: std.ArrayList(scanner.Split),
+    added_matcher: added.Matcher,
     added_events: std.ArrayList(added.Event),
     ids_scratch: std.ArrayList(u32),
     bpe_scratch: bpe.Scratch,
@@ -238,6 +239,8 @@ pub const Worker = struct {
         if (options.cache_capacity > 0) {
             cache = try PieceCache.init(allocator, options.cache_capacity);
         }
+        errdefer if (cache) |*initialized_cache| initialized_cache.deinit();
+        const added_matcher = try added.Matcher.init(allocator, model.added);
         return .{
             .model = model,
             .gpa = allocator,
@@ -245,6 +248,7 @@ pub const Worker = struct {
             .normalization_arena = std.heap.ArenaAllocator.init(allocator),
             .normalized = .empty,
             .splits = .empty,
+            .added_matcher = added_matcher,
             .added_events = .empty,
             .ids_scratch = .empty,
             .bpe_scratch = .{},
@@ -254,6 +258,7 @@ pub const Worker = struct {
 
     pub fn deinit(self: *Worker) void {
         if (self.cache) |*cache| cache.deinit();
+        self.added_matcher.deinit(self.gpa);
         self.bpe_scratch.deinit(self.gpa);
         self.ids_scratch.deinit(self.gpa);
         self.added_events.deinit(self.gpa);

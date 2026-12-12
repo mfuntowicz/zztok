@@ -61,6 +61,11 @@ pub const Vocabulary = struct {
     scores: []const f64,
     nodes: []const TrieNode,
     edges: []const TrieEdge,
+    root_edges: [256]u32,
+    /// Diagnostic force-off switches; production defaults to both fast paths.
+    use_small_word_scratch: bool,
+    use_root_index: bool,
+    use_reverse_emit: bool,
     unk_id: u32,
     min_score: f64,
     max_piece_bytes: u32,
@@ -141,12 +146,23 @@ pub const Vocabulary = struct {
         const owned_nodes = try nodes.toOwnedSlice(allocator);
         errdefer allocator.free(owned_nodes);
         const owned_edges = try edges.toOwnedSlice(allocator);
+        var root_edges: [256]u32 = @splat(none);
+        var root_edge_index = owned_nodes[0].first_edge;
+        while (root_edge_index != none) {
+            const edge = owned_edges[root_edge_index];
+            root_edges[edge.byte] = root_edge_index;
+            root_edge_index = edge.next;
+        }
         return .{
             .strings = strings,
             .offsets = offsets,
             .scores = scores,
             .nodes = owned_nodes,
             .edges = owned_edges,
+            .root_edges = root_edges,
+            .use_small_word_scratch = true,
+            .use_root_index = true,
+            .use_reverse_emit = true,
             .unk_id = unk_id,
             .min_score = min_score,
             .max_piece_bytes = max_piece_bytes,
@@ -176,6 +192,17 @@ pub const Vocabulary = struct {
         return self.strings[start..end];
     }
 
+    fn findVocabularyEdge(self: *const Vocabulary, node: u32, byte: u8) ?TrieEdge {
+        if (self.use_root_index) {
+            if (node == 0) {
+                const edge_index = self.root_edges[byte];
+                if (edge_index == none) return null;
+                return self.edges[edge_index];
+            }
+        }
+        return findEdge(self.nodes, self.edges, node, byte);
+    }
+
     fn enumerate(
         self: *const Vocabulary,
         bytes: []const u8,
@@ -188,7 +215,7 @@ pub const Vocabulary = struct {
         var has_scalar_candidate = false;
         while (end < bytes.len) {
             if (end - start >= self.max_piece_bytes) break;
-            const edge = findEdge(self.nodes, self.edges, node_index, bytes[end]) orelse break;
+            const edge = self.findVocabularyEdge(node_index, bytes[end]) orelse break;
             node_index = edge.target;
             end += 1;
             const token_id = self.nodes[node_index].terminal_id;
@@ -214,8 +241,14 @@ pub const Vocabulary = struct {
         if (bytes.len > std.math.maxInt(u32)) return error.InputTooLong;
         if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
 
-        const path = try allocator.alloc(PathNode, bytes.len + 1);
-        defer allocator.free(path);
+        const stack_bytes_max = 64;
+        var stack_path: [stack_bytes_max + 1]PathNode = undefined;
+        const use_stack = self.use_small_word_scratch and bytes.len <= stack_bytes_max;
+        const path = if (use_stack)
+            stack_path[0 .. bytes.len + 1]
+        else
+            try allocator.alloc(PathNode, bytes.len + 1);
+        defer if (!use_stack) allocator.free(path);
         for (path) |*node| {
             node.* = .{
                 .score = -std.math.inf(f64),
@@ -245,8 +278,69 @@ pub const Vocabulary = struct {
         }
 
         if (path[bytes.len].predecessor == none) return error.NoViterbiPath;
-        const arcs = try allocator.alloc(Arc, bytes.len);
-        defer allocator.free(arcs);
+        if (self.use_reverse_emit) {
+            return self.emitReverse(allocator, path, bytes.len, out);
+        }
+        return self.emitArcs(allocator, path, bytes, use_stack, out);
+    }
+
+    /// Backtrack directly into the output and reverse one small id span. This
+    /// avoids a second temporary allocation; adjacent unknown arcs still fuse.
+    fn emitReverse(
+        self: *const Vocabulary,
+        allocator: std.mem.Allocator,
+        path: []const PathNode,
+        byte_len: usize,
+        out: *std.ArrayList(u32),
+    ) !void {
+        const output_start = out.items.len;
+        var end = byte_len;
+        var previous_unknown = false;
+        while (end > 0) {
+            const node = path[end];
+            if (node.predecessor == none) {
+                out.items.len = output_start;
+                return error.NoViterbiPath;
+            }
+            if (node.predecessor >= end) {
+                out.items.len = output_start;
+                return error.NoViterbiPath;
+            }
+            if (node.unknown) {
+                if (!previous_unknown) try out.append(allocator, self.unk_id);
+            } else {
+                std.debug.assert(node.token_id < self.len());
+                try out.append(allocator, node.token_id);
+            }
+            previous_unknown = node.unknown;
+            end = node.predecessor;
+        }
+
+        var left = output_start;
+        var right = out.items.len;
+        while (left < right) {
+            right -= 1;
+            if (left >= right) break;
+            std.mem.swap(u32, &out.items[left], &out.items[right]);
+            left += 1;
+        }
+    }
+
+    fn emitArcs(
+        self: *const Vocabulary,
+        allocator: std.mem.Allocator,
+        path: []const PathNode,
+        bytes: []const u8,
+        use_stack: bool,
+        out: *std.ArrayList(u32),
+    ) !void {
+        const stack_bytes_max = 64;
+        var stack_arcs: [stack_bytes_max]Arc = undefined;
+        const arcs = if (use_stack)
+            stack_arcs[0..bytes.len]
+        else
+            try allocator.alloc(Arc, bytes.len);
+        defer if (!use_stack) allocator.free(arcs);
         var arc_count: usize = 0;
         var end = bytes.len;
         while (end > 0) {
