@@ -891,6 +891,51 @@ with the pathology work). Verdict: environmental protocol flake on this WSL
 host; the suite itself is sound. Every component gate was independently
 verified by the orchestrator at each landing.
 
+### 2026-12-12 — Final state: the numbers we stand behind
+
+Seven independent encode trials (reps 5, 5 headline corpora, WSL mixed-
+core scheduling, every cell FNV-1a verified):
+
+| family | ranking (MB/s medians) | zztok place |
+|---|---|---|
+| encode | tokie 58.5 (32–70) > **zztok 22.8** (19.3–26.8) > tiktoken 21.0 > kitoken 14.1 > wordchipper 10.8 > fastokens 8.3 > oracle 4.8 | **2nd of 7** |
+| decode | pipeline 878 > tokie 649 > **zztok 638** > tiktoken 606 > fastokens 86 > oracle 42 | **3rd** |
+| latency p50 | tokie 8.3 > **zztok 17.3** > tiktoken 18.5 > kitoken 23.4 > wordchipper 42.9 > oracle 88.7 > fastokens 977 | **2nd** |
+
+What the numbers say, honestly:
+
+1. **Conformance is the headline.** Six models, every cell verified by
+   tokbench's id gate; 2.2–6.7× the oracle on every model; 127-test suite
+   plus the differential/property/adversarial battery. That is the claim
+   we make first and loudest.
+2. **Encode leadership goes to tokie** — a cache-driven engine whose
+   medians swing 32–70 MB/s across trials (our zztok swings ±15%). We
+   tried two fusion experiments to close the 2.6× gap; both measured at
+   −1%/−1.4% and were reverted. The remaining gap is structural: tokie's
+   pretoken cache hits on repeated 512 B docs, and our miss path pays the
+   full scan+cache-probe+merge cost per pretoken. Closing it means a
+   cache that survives the bench's document rotation — an honest future
+   work item, not a trick.
+3. **Decode's gap is one identified lever.** Our single-pass decode
+   engages ≤16 KiB (stack scratch); tokbench feeds MB-scale chunks, which
+   fall back to the two-pass fail-closed path. A worker-owned heap scratch
+   (zero steady-state allocation, high-water-mark growth) extends single-
+   pass to large outputs — estimated +25–40% on the decode family, enough
+   to challenge pipeline's 878.
+4. **The host is heterogeneous.** Same binary: 23.0 MB/s pinned to X925
+   P-cores vs 8.4 MB/s pinned to A725 E-cores — 2.7×. Every tokbench
+   number in this repo was measured under WSL mixed-core scheduling and
+   says so. A leaderboard comparison without this disclosure is
+   meaningless.
+5. **Process notes worth keeping:** two bash traps cost us trial JSONs
+   (`$t_encode` parses as one variable; a loop writing one fixed filename
+   overwrote trials 2–5 — summary lines were logged, so the medians
+   survived); a track agent that completed all edits and gates then hung
+   before reporting (killed, orchestrator verified gates directly and took
+   over — gates are the deliverable, not the report); `zig build test`
+   protocol mode flakes on this WSL host (3 fails / 2 passes; the exact
+   failing binary+seed passes direct 5/5 — environmental, suite sound).
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
