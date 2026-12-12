@@ -2,8 +2,15 @@ const std = @import("std");
 const categories = @import("../unicode/cat_tables.zig");
 const deepseek_categories = @import("grammars/deepseek_tables.zig");
 const specs = @import("grammars/specs.zig");
+const ascii = @import("../simd/ascii.zig");
+const scanner_simd = @import("scanner_simd.zig");
 
 pub const Grammar = specs.Grammar;
+
+pub const SplitOptions = struct {
+    /// Disable this per call for scalar differential checks or backend ablation.
+    use_simd: bool = true,
+};
 
 pub const Split = struct {
     start: u32,
@@ -89,13 +96,51 @@ pub fn splitWithGrammar(
     grammar: Grammar,
     out: *std.ArrayList(Split),
 ) !void {
+    try splitWithGrammarOptions(allocator, text, grammar, out, .{});
+}
+
+/// Select scalar or ASCII-accelerated scanning without changing the frozen
+/// entry points used by encode.zig and model integration.
+pub fn splitWithGrammarOptions(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    grammar: Grammar,
+    out: *std.ArrayList(Split),
+    options: SplitOptions,
+) !void {
     if (text.len > std.math.maxInt(u32)) return error.Unsupported;
 
     switch (grammar) {
-        .qwen => try splitFullyMatched(allocator, text, .qwen, 0, out),
-        .gpt2 => try splitFullyMatched(allocator, text, .gpt2, 0, out),
-        .llama3 => try splitFullyMatched(allocator, text, .llama3, 0, out),
-        .deepseek_v4 => try splitDeepseek(allocator, text, out),
+        .qwen => try splitFullyMatched(
+            allocator,
+            text,
+            .qwen,
+            0,
+            out,
+            options.use_simd,
+        ),
+        .gpt2 => try splitFullyMatched(
+            allocator,
+            text,
+            .gpt2,
+            0,
+            out,
+            options.use_simd,
+        ),
+        .llama3 => try splitFullyMatched(
+            allocator,
+            text,
+            .llama3,
+            0,
+            out,
+            options.use_simd,
+        ),
+        .deepseek_v4 => try splitDeepseek(
+            allocator,
+            text,
+            out,
+            options.use_simd,
+        ),
     }
 }
 
@@ -106,10 +151,18 @@ fn splitDeepseek(
     allocator: std.mem.Allocator,
     text: []const u8,
     out: *std.ArrayList(Split),
+    use_simd: bool,
 ) !void {
     var digit_splits: std.ArrayList(Split) = .empty;
     defer digit_splits.deinit(allocator);
-    try splitIsolated(allocator, text, .deepseek_digits, 0, &digit_splits);
+    try splitIsolated(
+        allocator,
+        text,
+        .deepseek_digits,
+        0,
+        &digit_splits,
+        use_simd,
+    );
 
     var cjk_splits: std.ArrayList(Split) = .empty;
     defer cjk_splits.deinit(allocator);
@@ -122,6 +175,7 @@ fn splitDeepseek(
             .deepseek_cjk,
             base_offset,
             &cjk_splits,
+            use_simd,
         );
     }
 
@@ -134,6 +188,7 @@ fn splitDeepseek(
             .deepseek_general,
             base_offset,
             out,
+            use_simd,
         );
     }
 }
@@ -146,11 +201,12 @@ fn splitFullyMatched(
     stage: Stage,
     base_offset: usize,
     out: *std.ArrayList(Split),
+    use_simd: bool,
 ) !void {
     var index: usize = 0;
     while (index < text.len) {
         const start = index;
-        const match_end = (try matchAt(stage, text, index)) orelse
+        const match_end = (try matchAt(stage, text, index, use_simd)) orelse
             return error.Unsupported;
         std.debug.assert(match_end > start);
         std.debug.assert(match_end <= text.len);
@@ -168,11 +224,12 @@ fn splitIsolated(
     stage: Stage,
     base_offset: usize,
     out: *std.ArrayList(Split),
+    use_simd: bool,
 ) !void {
     var index: usize = 0;
     var gap_start: usize = 0;
     while (index < text.len) {
-        if (try matchAt(stage, text, index)) |match_end| {
+        if (try matchAt(stage, text, index, use_simd)) |match_end| {
             std.debug.assert(match_end > index);
             std.debug.assert(match_end <= text.len);
             if (gap_start < index) {
@@ -207,49 +264,49 @@ fn appendRange(
     });
 }
 
-fn matchAt(stage: Stage, text: []const u8, index: usize) !?usize {
+fn matchAt(stage: Stage, text: []const u8, index: usize, use_simd: bool) !?usize {
     return switch (stage) {
-        .qwen => matchQwen(text, index),
-        .gpt2 => matchGpt2(text, index),
-        .llama3 => matchLlama3(text, index),
-        .deepseek_digits => numberRunEnd(text, index, .triple),
+        .qwen => matchQwen(text, index, use_simd),
+        .gpt2 => matchGpt2(text, index, use_simd),
+        .llama3 => matchLlama3(text, index, use_simd),
+        .deepseek_digits => numberRunEnd(text, index, .triple, use_simd),
         .deepseek_cjk => cjkRunEnd(text, index),
-        .deepseek_general => matchDeepseekGeneral(text, index),
+        .deepseek_general => matchDeepseekGeneral(text, index, use_simd),
     };
 }
 
-fn matchQwen(text: []const u8, index: usize) !?usize {
+fn matchQwen(text: []const u8, index: usize, use_simd: bool) !?usize {
     var end = contractionEnd(text, index, .ascii_and_long_s);
-    if (end == null) end = try letterRunEnd(text, index, .qwen);
-    if (end == null) end = try numberRunEnd(text, index, .single);
-    if (end == null) end = try punctuationEnd(text, index, .qwen);
-    if (end == null) end = try whiteSpaceEnd(text, index, true);
+    if (end == null) end = try letterRunEnd(text, index, .qwen, use_simd);
+    if (end == null) end = try numberRunEnd(text, index, .single, use_simd);
+    if (end == null) end = try punctuationEnd(text, index, .qwen, use_simd);
+    if (end == null) end = try whiteSpaceEnd(text, index, true, use_simd);
     return end;
 }
 
-fn matchGpt2(text: []const u8, index: usize) !?usize {
+fn matchGpt2(text: []const u8, index: usize, use_simd: bool) !?usize {
     var end = contractionEnd(text, index, .sensitive);
-    if (end == null) end = try letterRunEnd(text, index, .gpt2);
-    if (end == null) end = try numberRunEnd(text, index, .gpt2);
-    if (end == null) end = try punctuationEnd(text, index, .gpt2);
-    if (end == null) end = try whiteSpaceEnd(text, index, false);
+    if (end == null) end = try letterRunEnd(text, index, .gpt2, use_simd);
+    if (end == null) end = try numberRunEnd(text, index, .gpt2, use_simd);
+    if (end == null) end = try punctuationEnd(text, index, .gpt2, use_simd);
+    if (end == null) end = try whiteSpaceEnd(text, index, false, use_simd);
     return end;
 }
 
-fn matchLlama3(text: []const u8, index: usize) !?usize {
+fn matchLlama3(text: []const u8, index: usize, use_simd: bool) !?usize {
     var end = contractionEnd(text, index, .ascii_and_long_s);
-    if (end == null) end = try letterRunEnd(text, index, .llama3);
-    if (end == null) end = try numberRunEnd(text, index, .triple);
-    if (end == null) end = try punctuationEnd(text, index, .llama3);
-    if (end == null) end = try whiteSpaceEnd(text, index, true);
+    if (end == null) end = try letterRunEnd(text, index, .llama3, use_simd);
+    if (end == null) end = try numberRunEnd(text, index, .triple, use_simd);
+    if (end == null) end = try punctuationEnd(text, index, .llama3, use_simd);
+    if (end == null) end = try whiteSpaceEnd(text, index, true, use_simd);
     return end;
 }
 
-fn matchDeepseekGeneral(text: []const u8, index: usize) !?usize {
-    var end = asciiPunctuationWordEnd(text, index);
-    if (end == null) end = try letterRunEnd(text, index, .deepseek);
-    if (end == null) end = try punctuationEnd(text, index, .deepseek);
-    if (end == null) end = try whiteSpaceEnd(text, index, true);
+fn matchDeepseekGeneral(text: []const u8, index: usize, use_simd: bool) !?usize {
+    var end = asciiPunctuationWordEnd(text, index, use_simd);
+    if (end == null) end = try letterRunEnd(text, index, .deepseek, use_simd);
+    if (end == null) end = try punctuationEnd(text, index, .deepseek, use_simd);
+    if (end == null) end = try whiteSpaceEnd(text, index, true, use_simd);
     return end;
 }
 
@@ -376,6 +433,7 @@ fn letterRunEnd(
     text: []const u8,
     index: usize,
     grammar: LetterGrammar,
+    use_simd: bool,
 ) !?usize {
     const first = try decodeAt(text, index);
     var cursor = index;
@@ -392,9 +450,19 @@ fn letterRunEnd(
         cursor = prefix_end;
     }
 
+    const ascii_class: scanner_simd.RunClass = switch (grammar) {
+        .qwen, .deepseek => .letter_or_mark,
+        .gpt2, .llama3 => .letter,
+    };
     var steps: usize = 0;
     while (cursor < text.len) : (steps += 1) {
         std.debug.assert(steps <= text.len);
+        if (use_simd) {
+            if (text[cursor] < 0x80) {
+                cursor = scanner_simd.runEnd(text, cursor, text.len, ascii_class);
+                if (cursor == text.len) break;
+            }
+        }
         const decoded = try decodeAt(text, cursor);
         if (!isLetterTarget(decoded.code_point, grammar)) break;
         cursor += decoded.len;
@@ -406,6 +474,7 @@ fn numberRunEnd(
     text: []const u8,
     index: usize,
     grammar: NumberGrammar,
+    use_simd: bool,
 ) !?usize {
     var cursor = index;
     var decoded = try decodeAt(text, cursor);
@@ -426,6 +495,19 @@ fn numberRunEnd(
     var count: usize = 0;
     while (cursor < text.len) {
         if (count == count_max) break;
+        if (use_simd) {
+            if (text[cursor] < 0x80) {
+                // The cap counts scalars. ASCII digits are one byte, so the
+                // same cap safely bounds each classified range.
+                const remaining = count_max - count;
+                const limit = @min(text.len, cursor + remaining);
+                const next = scanner_simd.runEnd(text, cursor, limit, .number);
+                count += next - cursor;
+                cursor = next;
+                if (count == count_max) break;
+                if (cursor == text.len) break;
+            }
+        }
         decoded = try decodeAt(text, cursor);
         if (!categories.isNumber(decoded.code_point)) break;
         cursor += decoded.len;
@@ -452,6 +534,7 @@ fn punctuationEnd(
     text: []const u8,
     index: usize,
     grammar: PunctuationGrammar,
+    use_simd: bool,
 ) !?usize {
     const first = try decodeAt(text, index);
     var cursor = index;
@@ -468,6 +551,16 @@ fn punctuationEnd(
     var steps: usize = 0;
     while (cursor < text.len) : (steps += 1) {
         std.debug.assert(steps <= text.len);
+        if (use_simd) {
+            // DeepSeek P/S is not punct_like. For the other grammars the
+            // classifier's ASCII complement is exact because ASCII has no marks.
+            if (grammar != .deepseek) {
+                if (text[cursor] < 0x80) {
+                    cursor = scanner_simd.runEnd(text, cursor, text.len, .punct_like);
+                    if (cursor == text.len) break;
+                }
+            }
+        }
         decoded = try decodeAt(text, cursor);
         if (!isPunctuationTarget(decoded.code_point, grammar)) break;
         cursor += decoded.len;
@@ -478,6 +571,12 @@ fn punctuationEnd(
     if (grammar != .gpt2) {
         while (cursor < text.len) : (steps += 1) {
             std.debug.assert(steps <= text.len);
+            if (use_simd) {
+                if (text[cursor] < 0x80) {
+                    cursor = scanner_simd.runEnd(text, cursor, text.len, .cr_lf);
+                    if (cursor == text.len) break;
+                }
+            }
             decoded = try decodeAt(text, cursor);
             if (decoded.code_point != '\r') {
                 if (decoded.code_point != '\n') break;
@@ -492,8 +591,9 @@ fn whiteSpaceEnd(
     text: []const u8,
     index: usize,
     has_newline_alternative: bool,
+    use_simd: bool,
 ) !?usize {
-    const run = try whiteSpaceRun(text, index);
+    const run = try whiteSpaceRun(text, index, use_simd);
     if (run.end == index) return null;
 
     if (has_newline_alternative) {
@@ -517,13 +617,33 @@ fn whiteSpaceEnd(
     return run.end;
 }
 
-fn whiteSpaceRun(text: []const u8, index: usize) !WhiteSpaceRun {
+fn whiteSpaceRun(text: []const u8, index: usize, use_simd: bool) !WhiteSpaceRun {
     var cursor = index;
     var last_start = index;
     var last_newline_end: ?usize = null;
     var steps: usize = 0;
     while (cursor < text.len) : (steps += 1) {
         std.debug.assert(steps <= text.len);
+        if (use_simd) {
+            if (text[cursor] < 0x80) {
+                const classified = ascii.classifyAsciiRun(text, cursor, text.len);
+                const count = ascii.runEnd(classified.classes.white_space, 0);
+                std.debug.assert(count <= classified.asciiPrefixLen());
+                if (count > 0) {
+                    // Mask off later lanes before finding the final newline.
+                    // Updating last_start per block preserves run-minus-last-
+                    // scalar semantics even when that scalar straddles a block.
+                    const members = scanner_simd.prefixMask(count);
+                    const newlines = classified.classes.cr_lf & members;
+                    if (ascii.lastSet(newlines)) |lane| {
+                        last_newline_end = cursor + lane + 1;
+                    }
+                    cursor += count;
+                    last_start = cursor - 1;
+                    if (count == classified.len) continue;
+                }
+            }
+        }
         const decoded = try decodeAt(text, cursor);
         if (!categories.isWhiteSpace(decoded.code_point)) break;
         last_start = cursor;
@@ -586,11 +706,14 @@ fn isAsciiLetter(byte: u8) bool {
     return false;
 }
 
-fn asciiPunctuationWordEnd(text: []const u8, index: usize) ?usize {
+fn asciiPunctuationWordEnd(text: []const u8, index: usize, use_simd: bool) ?usize {
     if (!isDeepseekAsciiPunctuation(text[index])) return null;
     var cursor = index + 1;
     if (cursor == text.len) return null;
     if (!isAsciiLetter(text[cursor])) return null;
+    if (use_simd) {
+        return scanner_simd.runEnd(text, cursor, text.len, .letter);
+    }
     while (cursor < text.len) {
         if (!isAsciiLetter(text[cursor])) break;
         cursor += 1;
@@ -624,6 +747,28 @@ fn expectGrammarSplitTexts(
     try std.testing.expectEqual(text.len, covered);
 }
 
+fn expectSameSplits(grammar: Grammar, text: []const u8) !void {
+    var scalar_splits: std.ArrayList(Split) = .empty;
+    defer scalar_splits.deinit(std.testing.allocator);
+    var simd_splits: std.ArrayList(Split) = .empty;
+    defer simd_splits.deinit(std.testing.allocator);
+    try splitWithGrammarOptions(
+        std.testing.allocator,
+        text,
+        grammar,
+        &scalar_splits,
+        .{ .use_simd = false },
+    );
+    try splitWithGrammarOptions(
+        std.testing.allocator,
+        text,
+        grammar,
+        &simd_splits,
+        .{ .use_simd = true },
+    );
+    try std.testing.expectEqualSlices(Split, scalar_splits.items, simd_splits.items);
+}
+
 fn expectExhaustiveCoverage(
     grammar: Grammar,
     atoms: []const []const u8,
@@ -631,6 +776,8 @@ fn expectExhaustiveCoverage(
 ) !void {
     var splits: std.ArrayList(Split) = .empty;
     defer splits.deinit(std.testing.allocator);
+    var scalar_splits: std.ArrayList(Split) = .empty;
+    defer scalar_splits.deinit(std.testing.allocator);
 
     var combination_count: usize = 1;
     var length: usize = 0;
@@ -650,7 +797,16 @@ fn expectExhaustiveCoverage(
             }
             const text = encoded[0..encoded_len];
             splits.clearRetainingCapacity();
+            scalar_splits.clearRetainingCapacity();
             try splitWithGrammar(std.testing.allocator, text, grammar, &splits);
+            try splitWithGrammarOptions(
+                std.testing.allocator,
+                text,
+                grammar,
+                &scalar_splits,
+                .{ .use_simd = false },
+            );
+            try std.testing.expectEqualSlices(Split, scalar_splits.items, splits.items);
             var covered: usize = 0;
             for (splits.items) |range| {
                 try std.testing.expectEqual(@as(u32, @intCast(covered)), range.start);
@@ -1077,6 +1233,62 @@ test "DeepSeek covers every exhaustive short staged-grammar string" {
         "\u{4E00}", "\u{30A0}", "\u{30FF}",
     };
     try expectExhaustiveCoverage(.deepseek_v4, &atoms, 3);
+}
+
+test "SIMD matches scalar across block edges and multibyte whitespace tails" {
+    // Vary the ASCII run length across several block boundaries. A final NBSP
+    // exercises scalar fallback before A6 retains the complete final scalar.
+    const grammars = [_]Grammar{ .qwen, .gpt2, .llama3, .deepseek_v4 };
+    var bytes: [128]u8 = undefined;
+    for (grammars) |grammar| {
+        for (1..49) |space_count| {
+            var len: usize = 0;
+            bytes[len] = 'a';
+            len += 1;
+            @memset(bytes[len..][0..space_count], ' ');
+            len += space_count;
+            @memcpy(bytes[len..][0..2], "\u{00A0}");
+            len += 2;
+            bytes[len] = 'b';
+            len += 1;
+            try expectSameSplits(grammar, bytes[0..len]);
+        }
+
+        const mixed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" ++
+            "0123456789012345678901234567890!!!...é\u{0301}tail";
+        try expectSameSplits(grammar, mixed);
+        const newlines = "a \r\t\n \r\t\n \r\t\n \r\t\n \r\t\n  b";
+        try expectSameSplits(grammar, newlines);
+        try expectSameSplits(grammar, "a                                   ");
+    }
+}
+
+test "golden edge scanner inputs are scalar and SIMD equivalent" {
+    // Decode every input_hex row rather than comparing ids, which cannot see
+    // all pre-token boundaries. The fixture remains the differential source.
+    const fixture = @embedFile("../../tests/fixtures/golden-edges/scanner.jsonl");
+    const key = "\"input_hex\":\"";
+    var lines = std.mem.splitScalar(u8, fixture, '\n');
+    var record_count: usize = 0;
+    while (lines.next()) |line| {
+        if (line.len == 0) continue;
+        const key_start = std.mem.indexOf(u8, line, key) orelse
+            return error.MissingInputHex;
+        const hex_start = key_start + key.len;
+        const hex_len = std.mem.indexOfScalar(u8, line[hex_start..], '"') orelse
+            return error.InvalidFixture;
+        const hex = line[hex_start..][0..hex_len];
+        if (hex.len % 2 != 0) return error.InvalidFixture;
+        const byte_count = hex.len / 2;
+        var bytes: [1024]u8 = undefined;
+        if (byte_count > bytes.len) return error.FixtureTooLong;
+        for (0..byte_count) |index| {
+            bytes[index] = try std.fmt.parseInt(u8, hex[index * 2 ..][0..2], 16);
+        }
+        try expectSameSplits(.qwen, bytes[0..byte_count]);
+        record_count += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 41), record_count);
 }
 
 test "new grammars reject malformed UTF-8" {
