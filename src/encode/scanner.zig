@@ -1266,7 +1266,13 @@ test "SIMD matches scalar across block edges and multibyte whitespace tails" {
 test "golden edge scanner inputs are scalar and SIMD equivalent" {
     // Decode every input_hex row rather than comparing ids, which cannot see
     // all pre-token boundaries. The fixture remains the differential source.
-    const fixture = @embedFile("../../tests/fixtures/golden-edges/scanner.jsonl");
+    const fixture = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "tests/fixtures/golden-edges/scanner.jsonl",
+        std.testing.allocator,
+        .limited(1024 * 1024),
+    );
+    defer std.testing.allocator.free(fixture);
     const key = "\"input_hex\":\"";
     var lines = std.mem.splitScalar(u8, fixture, '\n');
     var record_count: usize = 0;
