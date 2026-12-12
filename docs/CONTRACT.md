@@ -50,6 +50,14 @@ TigerStyle rules (mandatory):
 - 4-space indent, ≤100 columns, `zig fmt` at integration (orchestrator runs
   it once per phase; subagents edit only).
 - Zero dependencies beyond the Zig toolchain. Tooling as `tools/*.zig`.
+- **Module-path rule (bit three times — frozen here):** with a compilation
+  rooted at `src/root.zig` (module path = the `src/` tree), every Zig SOURCE
+  import must resolve inside `src/`. `tests/` files may be entry points of
+  their own runs (temp-root recipe) and may load fixtures via runtime file
+  I/O from anywhere, but they must never be imported from `src/`, and
+  `src/` files must never be imported from `tests/` without the repo-root
+  temp-root launcher. Tools under `tools/` run via a repo-root launcher file
+  (module path = repo root, so `../src/...` and `tools/...` both resolve).
 
 ## 2. Module layout and interfaces (frozen signatures)
 
