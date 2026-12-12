@@ -433,23 +433,12 @@ fn encodeGap(
     std.debug.assert(gap.len > 0);
     // Whole-text ASCII validation proves that every gap is unchanged by NFC.
     // The comptime path reuses those bytes without inspection or arena work.
-    const normalized_bytes = if (comptime bypass_nfc) gap else blk: {
-        // The arena retains the high-water NFC temporary storage. Resetting it
-        // per gap bounds decomposition scratch without allocator calls once the
-        // largest gap has been seen; cached ids are copied before the next reset.
-        if (!worker.normalization_arena.reset(.retain_capacity)) {
-            const released = worker.normalization_arena.reset(.free_all);
-            std.debug.assert(released);
-        }
-        worker.normalized = .empty;
-        const normalization_allocator = worker.normalization_arena.allocator();
-        switch (worker.model.normalizer) {
-            .nfc => try normalizeNfc(worker, gap, mode, context),
-            .none, .identity => {
-                try worker.normalized.appendSlice(normalization_allocator, gap);
-            },
-        }
-        break :blk worker.normalized.items;
+    // Other identity paths borrow the gap too; only changed NFC needs storage.
+    const normalized_bytes = if (comptime bypass_nfc) gap else switch (
+        worker.model.normalizer
+    ) {
+        .nfc => try normalizeNfc(worker, gap, mode, context),
+        .none, .identity => gap,
     };
 
     worker.splits.clearRetainingCapacity();
@@ -489,6 +478,14 @@ fn encodePreToken(
             try worker.ids_scratch.append(worker.gpa, id);
             return;
         }
+    } else if (bytes.len == 1) {
+        const id = worker.single_byte_ids[bytes[0]];
+        if (id != std.math.maxInt(u32)) {
+            const emit_start = profileNowFine(mode, context);
+            try worker.ids_scratch.append(worker.gpa, id);
+            profileRecordFine(mode, context, .id_emit, emit_start);
+            return;
+        }
     }
     if (worker.cache) |*cache| {
         const lookup_start = profileNowFine(mode, context);
@@ -496,7 +493,11 @@ fn encodePreToken(
         profileRecordFine(mode, context, .cache_lookup, lookup_start);
         if (cached) |cached_ids| {
             const emit_start = profileNowFine(mode, context);
-            try worker.ids_scratch.appendSlice(worker.gpa, cached_ids);
+            if (cached_ids.len == 1) {
+                try worker.ids_scratch.append(worker.gpa, cached_ids[0]);
+            } else {
+                try worker.ids_scratch.appendSlice(worker.gpa, cached_ids);
+            }
             profileRecordFine(mode, context, .id_emit, emit_start);
             return;
         }
@@ -519,34 +520,43 @@ fn encodePreToken(
     }
 }
 
+fn resetNormalizationScratch(worker: anytype) void {
+    // The arena retains the high-water NFC temporary storage. Reset only when
+    // changed bytes need that storage; borrowed gaps leave prior scratch intact.
+    if (!worker.normalization_arena.reset(.retain_capacity)) {
+        const released = worker.normalization_arena.reset(.free_all);
+        std.debug.assert(released);
+    }
+    worker.normalized = .empty;
+}
+
 fn normalizeNfc(
     worker: anytype,
     gap: []const u8,
     comptime mode: ProfileMode,
     context: ProfileContext,
-) !void {
-    const allocator = worker.normalization_arena.allocator();
+) ![]const u8 {
     const verdict_start = profileNow(mode, context);
     const is_nfc = if (worker.use_nfc_identity_check)
         isNfcIdentity(gap)
     else
         nfc.isNfcQuickCheck(gap);
     profileRecord(mode, context, .nfc_verdict, verdict_start);
-    if (is_nfc) {
-        const normalize_start = profileNow(mode, context);
-        try worker.normalized.appendSlice(allocator, gap);
-        profileRecord(mode, context, .nfc_normalize, normalize_start);
-        return;
-    }
+    if (is_nfc) return gap;
     if (worker.use_nfc_identity_check) {
         if (worker.use_nfc_islands) {
-            try normalizeNfcSegments(worker, gap, mode, context);
-            return;
+            return normalizeNfcSegments(worker, gap, mode, context);
         }
     }
     const normalize_start = profileNow(mode, context);
-    try nfc.nfc(allocator, gap, &worker.normalized);
+    resetNormalizationScratch(worker);
+    try nfc.nfc(
+        worker.normalization_arena.allocator(),
+        gap,
+        &worker.normalized,
+    );
     profileRecord(mode, context, .nfc_normalize, normalize_start);
+    return worker.normalized.items;
 }
 
 /// An ASCII scalar cannot compose as the second code point, so a boundary
@@ -558,7 +568,9 @@ fn normalizeNfcSegments(
     gap: []const u8,
     comptime mode: ProfileMode,
     context: ProfileContext,
-) !void {
+) ![]const u8 {
+    std.debug.assert(gap.len > 0);
+    var materialized = false;
     var segment_start: usize = 0;
     var byte_offset: usize = 0;
     var previous_non_ascii = false;
@@ -568,7 +580,9 @@ fn normalizeNfcSegments(
             if (previous_non_ascii) {
                 try normalizeNfcSegment(
                     worker,
+                    gap[0..segment_start],
                     gap[segment_start..byte_offset],
+                    &materialized,
                     mode,
                     context,
                 );
@@ -582,13 +596,24 @@ fn normalizeNfcSegments(
         previous_non_ascii = true;
     }
     if (segment_start < gap.len) {
-        try normalizeNfcSegment(worker, gap[segment_start..], mode, context);
+        try normalizeNfcSegment(
+            worker,
+            gap[0..segment_start],
+            gap[segment_start..],
+            &materialized,
+            mode,
+            context,
+        );
     }
+    if (!materialized) return gap;
+    return worker.normalized.items;
 }
 
 fn normalizeNfcSegment(
     worker: anytype,
+    unchanged_prefix: []const u8,
     segment: []const u8,
+    materialized: *bool,
     comptime mode: ProfileMode,
     context: ProfileContext,
 ) !void {
@@ -596,12 +621,28 @@ fn normalizeNfcSegment(
     const verdict_start = profileNow(mode, context);
     const is_nfc = isNfcIdentity(segment);
     profileRecord(mode, context, .nfc_verdict, verdict_start);
+    if (is_nfc and !materialized.*) return;
+
     const normalize_start = profileNow(mode, context);
-    const allocator = worker.normalization_arena.allocator();
     if (is_nfc) {
-        try worker.normalized.appendSlice(allocator, segment);
+        try worker.normalized.appendSlice(
+            worker.normalization_arena.allocator(),
+            segment,
+        );
     } else {
-        try nfc.nfc(allocator, segment, &worker.normalized);
+        if (!materialized.*) {
+            resetNormalizationScratch(worker);
+            try worker.normalized.appendSlice(
+                worker.normalization_arena.allocator(),
+                unchanged_prefix,
+            );
+            materialized.* = true;
+        }
+        try nfc.nfc(
+            worker.normalization_arena.allocator(),
+            segment,
+            &worker.normalized,
+        );
     }
     profileRecord(mode, context, .nfc_normalize, normalize_start);
 }
@@ -658,14 +699,20 @@ fn profileRecordFine(
 const test_model_module = @import("../model/model.zig");
 const test_worker_module = @import("../model/worker.zig");
 
-fn createAsciiProofTestModel(allocator: std.mem.Allocator) !*test_model_module.Model {
+fn createByteTableTestModel(
+    allocator: std.mem.Allocator,
+    byte_to_id: [256]u32,
+) !*test_model_module.Model {
     var vocab_strings: [256]u8 = undefined;
     var vocab_offsets: [257]u32 = undefined;
-    var byte_to_id: [256]u32 = undefined;
+    var seen_ids: [256]bool = @splat(false);
     for (0..256) |byte_index| {
-        vocab_strings[byte_index] = @intCast(byte_index);
+        const id = byte_to_id[byte_index];
+        std.debug.assert(id < 256);
+        std.debug.assert(!seen_ids[id]);
+        seen_ids[id] = true;
+        vocab_strings[id] = @intCast(byte_index);
         vocab_offsets[byte_index] = @intCast(byte_index);
-        byte_to_id[byte_index] = @intCast(byte_index);
     }
     vocab_offsets[256] = 256;
 
@@ -693,6 +740,12 @@ fn createAsciiProofTestModel(allocator: std.mem.Allocator) !*test_model_module.M
         .added = owned_added,
         .unicode_version = test_model_module.default_unicode_version,
     });
+}
+
+fn createAsciiProofTestModel(allocator: std.mem.Allocator) !*test_model_module.Model {
+    var byte_to_id: [256]u32 = undefined;
+    for (0..256) |byte_index| byte_to_id[byte_index] = @intCast(byte_index);
+    return createByteTableTestModel(allocator, byte_to_id);
 }
 
 fn primeAsciiProofNormalizationScratch(worker: anytype, content: []const u8) !void {
@@ -744,9 +797,8 @@ fn expectAsciiProofEncodeMatches(worker: anytype, text: []const u8) !void {
 }
 
 test "ASCII proof bypass activation controls normalization scratch" {
-    // Distinct sentinels expose stale scratch reads. Pure ASCII must leave its
-    // sentinel untouched, while mixed input beyond the first validation block
-    // must normalize its final ASCII gap.
+    // Distinct sentinels expose stale scratch reads. Pure ASCII and identity
+    // gaps borrow their input, while a decomposed gap materializes NFC bytes.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
     try std.testing.expect(model.normalizer == .nfc);
@@ -768,7 +820,10 @@ test "ASCII proof bypass activation controls normalization scratch" {
         &encoded,
         true,
     );
-    try std.testing.expectEqualStrings("right", worker.normalized.items);
+    try std.testing.expectEqualStrings(
+        "abcdefghijklmnopqrstuvwxyz0123456789\u{00E9}",
+        worker.normalized.items,
+    );
 }
 
 test "ASCII proof preserves pure ASCII encode output and added tokens" {
@@ -834,5 +889,136 @@ test "ASCII proof remains disabled when any input byte is non-ASCII" {
         "abcdefghijklmnopqrstuvwxyz0123456789e\u{0301}tail",
     }) |text| {
         try expectAsciiProofEncodeMatches(&worker, text);
+    }
+}
+
+test "single-byte fast path matches BPE with permuted byte ids" {
+    // Reversing the vocabulary permutation makes an accidental byte-equals-id
+    // table fail for every non-palindromic byte. Direct BPE is the reference,
+    // and cache counters prove that the fast path performs no cache traffic.
+    var byte_to_id: [256]u32 = undefined;
+    for (0..256) |byte_index| {
+        byte_to_id[byte_index] = @intCast(255 - byte_index);
+    }
+    const model = try createByteTableTestModel(std.testing.allocator, byte_to_id);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 4 });
+    defer worker.deinit();
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var stats: test_worker_module.CacheStats = .{};
+    worker.setCacheStats(&stats);
+
+    for (0..256) |byte_index| {
+        const bytes = [1]u8{@intCast(byte_index)};
+        expected.clearRetainingCapacity();
+        try bpe.encode(
+            std.testing.allocator,
+            model,
+            &worker.bpe_scratch,
+            &bytes,
+            &expected,
+        );
+        worker.ids_scratch.clearRetainingCapacity();
+        try encodePreToken(&worker, &bytes, .none, undefined);
+        try std.testing.expectEqualSlices(u32, expected.items, worker.ids_scratch.items);
+    }
+    try std.testing.expectEqual(@as(u64, 0), stats.lookups);
+    try std.testing.expectEqual(@as(u64, 0), stats.insertions);
+
+    // With no merges, ignore_merges is an independent exact-index reference for
+    // complete encode calls, including added-token boundaries and Unicode NFC.
+    var actual_ids: std.ArrayList(u32) = .empty;
+    defer actual_ids.deinit(std.testing.allocator);
+    var reference_ids: std.ArrayList(u32) = .empty;
+    defer reference_ids.deinit(std.testing.allocator);
+    for ([_][]const u8{
+        "a",
+        "\x7f",
+        "ascii fixture text\n",
+        "\u{00E9}",
+        "e\u{0301}",
+        "left<x>right",
+    }) |text| {
+        model.ignore_merges = false;
+        actual_ids.clearRetainingCapacity();
+        try encodeAppend(&worker, text, &actual_ids, false);
+        model.ignore_merges = true;
+        reference_ids.clearRetainingCapacity();
+        try encodeAppend(&worker, text, &reference_ids, false);
+        try std.testing.expectEqualSlices(u32, reference_ids.items, actual_ids.items);
+    }
+}
+
+test "NFC identity and no-op normalizers borrow input gaps" {
+    // Identity NFC, .none, and .identity must all leave the sentinel untouched.
+    // The direct NFC call additionally proves that the returned slice aliases
+    // its input rather than merely having equal contents.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    const text = "already NFC \u{00E9} \u{4E16}\u{754C}";
+    const sentinel = "stale borrowed normalization scratch";
+    var expected_ids: std.ArrayList(u32) = .empty;
+    defer expected_ids.deinit(std.testing.allocator);
+    for (text) |byte| try expected_ids.append(std.testing.allocator, byte);
+    var actual_ids: std.ArrayList(u32) = .empty;
+    defer actual_ids.deinit(std.testing.allocator);
+
+    for ([_]test_model_module.Normalizer{ .nfc, .none, .identity }) |normalizer| {
+        model.normalizer = normalizer;
+        try primeAsciiProofNormalizationScratch(&worker, sentinel);
+        actual_ids.clearRetainingCapacity();
+        try encodeAppend(&worker, text, &actual_ids, false);
+        try std.testing.expectEqualSlices(u32, expected_ids.items, actual_ids.items);
+        try std.testing.expectEqualStrings(sentinel, worker.normalized.items);
+        if (normalizer == .nfc) {
+            const borrowed = try normalizeNfc(&worker, text, .none, undefined);
+            try std.testing.expect(borrowed.ptr == text.ptr);
+            try std.testing.expectEqualStrings(text, borrowed);
+        }
+    }
+}
+
+test "NFC borrowing matches full normalization reference" {
+    // Full NFC supplies both normalized-byte and encode-id references. Cases
+    // cover identity, composition, canonical reordering, islands, and Hangul.
+    const model = try createAsciiProofTestModel(std.testing.allocator);
+    defer model.deinit();
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    var reference_normalized: std.ArrayList(u8) = .empty;
+    defer reference_normalized.deinit(std.testing.allocator);
+    var reference_ids: std.ArrayList(u32) = .empty;
+    defer reference_ids.deinit(std.testing.allocator);
+    var actual_ids: std.ArrayList(u32) = .empty;
+    defer actual_ids.deinit(std.testing.allocator);
+
+    for ([_][]const u8{
+        "plain \u{00E9} and \u{4E16}\u{754C}",
+        "e\u{0301}",
+        "A\u{030A}\u{0301}",
+        "\u{1E0B}\u{0323}",
+        "prefix \u{00E9}\u{0323} middle e\u{0301} suffix",
+        "\u{1100}\u{1161}",
+    }) |text| {
+        reference_normalized.clearRetainingCapacity();
+        try nfc.nfc(std.testing.allocator, text, &reference_normalized);
+        reference_ids.clearRetainingCapacity();
+        try encodeAppend(
+            &worker,
+            reference_normalized.items,
+            &reference_ids,
+            false,
+        );
+        actual_ids.clearRetainingCapacity();
+        try encodeAppend(&worker, text, &actual_ids, false);
+        try std.testing.expectEqualSlices(u32, reference_ids.items, actual_ids.items);
+        const actual_normalized = try normalizeNfc(&worker, text, .none, undefined);
+        try std.testing.expectEqualStrings(
+            reference_normalized.items,
+            actual_normalized,
+        );
     }
 }

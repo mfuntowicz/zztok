@@ -69,24 +69,79 @@ fn asBool(value: std.json.Value) !bool {
 
 fn asU32(value: std.json.Value) !u32 {
     return switch (value) {
-        .integer => |integer| {
-            if (integer < 0) return error.UnsupportedPipeline;
-            if (integer > std.math.maxInt(u32)) return error.UnsupportedPipeline;
-            return @intCast(integer);
+        .number_string => |bytes| std.fmt.parseInt(u32, bytes, 10) catch {
+            return error.UnsupportedPipeline;
         },
         else => error.UnsupportedPipeline,
     };
 }
 
+/// serde_json's default float parser first rounds the decimal significand to
+/// f64 and then divides by a power of ten. That is observably different from a
+/// correctly-rounded decimal-to-f64 conversion for 8,334 scores in this model.
 fn asScore(value: std.json.Value) !f64 {
-    return switch (value) {
-        .float => |score| score,
-        .integer => |score| @floatFromInt(score),
-        .number_string => |bytes| std.fmt.parseFloat(f64, bytes) catch {
-            return error.InvalidVocab;
-        },
-        else => error.InvalidVocab,
+    const bytes = switch (value) {
+        .number_string => |bytes| bytes,
+        else => return error.InvalidVocab,
     };
+    if (bytes.len == 0) return error.InvalidVocab;
+
+    var index: usize = 0;
+    const positive = bytes[0] != '-';
+    if (!positive) {
+        index = 1;
+        if (index == bytes.len) return error.InvalidVocab;
+    }
+
+    var significand: u64 = 0;
+    var integer_digits: usize = 0;
+    var fraction_digits: u32 = 0;
+    var decimal = false;
+    while (index < bytes.len) : (index += 1) {
+        const byte = bytes[index];
+        if (byte >= '0' and byte <= '9') {
+            const digit: u64 = byte - '0';
+            if (significand > (std.math.maxInt(u64) - digit) / 10) {
+                return error.InvalidVocab;
+            }
+            significand = significand * 10 + digit;
+            if (decimal) {
+                fraction_digits += 1;
+            } else {
+                integer_digits += 1;
+            }
+        } else if (byte == '.' and !decimal) {
+            decimal = true;
+        } else {
+            // The pinned vocabulary contains only ordinary decimal scores.
+            return error.InvalidVocab;
+        }
+    }
+    if (integer_digits == 0) return error.InvalidVocab;
+    if (decimal and fraction_digits == 0) return error.InvalidVocab;
+
+    const scale: f64 = switch (fraction_digits) {
+        0 => 1e0,
+        1 => 1e1,
+        2 => 1e2,
+        3 => 1e3,
+        4 => 1e4,
+        5 => 1e5,
+        6 => 1e6,
+        7 => 1e7,
+        8 => 1e8,
+        9 => 1e9,
+        10 => 1e10,
+        11 => 1e11,
+        12 => 1e12,
+        13 => 1e13,
+        14 => 1e14,
+        15 => 1e15,
+        16 => 1e16,
+        else => return error.InvalidVocab,
+    };
+    const magnitude = @as(f64, @floatFromInt(significand)) / scale;
+    return if (positive) magnitude else -magnitude;
 }
 
 fn required(object: std.json.ObjectMap, key: []const u8) !std.json.Value {
@@ -256,7 +311,12 @@ fn validateAdded(root: std.json.ObjectMap, vocabulary: *const viterbi.Vocabulary
 /// no `type` or `byte_fallback`; exact-key validation deliberately accepts that
 /// representation while rejecting BPE/WordPiece and altered pipeline options.
 pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
-    var parsed = std.json.parseFromSlice(std.json.Value, allocator, json, .{}) catch |err| {
+    var parsed = std.json.parseFromSlice(
+        std.json.Value,
+        allocator,
+        json,
+        .{ .parse_numbers = false },
+    ) catch |err| {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
             else => error.InvalidJson,
@@ -560,6 +620,8 @@ test "T5 unit probes cover Viterbi unknowns whitespace specials and decode" {
         .{ .input = "<pad></s><unk><extra_id_0>", .ids = &.{ 0, 1, 2, 32099 } },
         .{ .input = "ＡＢＣ １２３", .ids = &.{ 14213, 3, 14574 } },
         .{ .input = "cafe\u{0301} re\u{0301}sume\u{0301}", .ids = &.{ 11949, 1417, 4078, 154 } },
+        .{ .input = "-------", .ids = &.{ 3, 14817, 14817, 18 } },
+        .{ .input = "----------", .ids = &.{ 3, 14817, 14817, 18, 14817 } },
     };
     var actual: std.ArrayList(u32) = .empty;
     defer actual.deinit(std.testing.allocator);

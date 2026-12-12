@@ -18,6 +18,8 @@ pub const Algorithm = enum {
     heap_flat,
     adaptive,
     adaptive_tiny,
+    tiny_local,
+    tiny_local_mask,
 };
 
 /// Counters are opt-in per pre-token and compiled out of the timed path. Hash
@@ -49,8 +51,24 @@ const Candidate = struct {
     right: u32,
 };
 
+const tiny_local_max = 24;
+const tiny_ascii_dimension = 128;
+
+/// The initial ASCII lookup carries the merge result as well as its rank, so a
+/// two-byte merge does not need a second dependent load from the merge table.
+const TinyPair = extern struct {
+    rank: u32,
+    result_id: u32,
+};
+
+const TinyPairTable = struct {
+    entries: [tiny_ascii_dimension * tiny_ascii_dimension]TinyPair,
+};
+
 comptime {
     std.debug.assert(@sizeOf(Candidate) == 12);
+    std.debug.assert(@sizeOf(TinyPair) == 8);
+    std.debug.assert(@sizeOf(TinyPairTable) == 128 * 1024);
 }
 
 /// Structure-of-arrays scratch keeps the hot pair scan to integer loads. All
@@ -63,10 +81,13 @@ pub const Scratch = struct {
     id: std.ArrayList(u32) = .empty,
     rank: std.ArrayList(u32) = .empty,
     candidates: std.ArrayList(Candidate) = .empty,
+    tiny_pairs: ?*TinyPairTable = null,
+    tiny_pair_model: ?*const anyopaque = null,
     head: u32 = no_piece,
     live_count: usize = 0,
     algorithm: Algorithm = .adaptive_tiny,
     heap_threshold: u32 = 16,
+    tiny_local_threshold: u32 = tiny_local_max,
     statistics: ?*Stats = null,
 
     pub fn deinit(self: *Scratch, allocator: std.mem.Allocator) void {
@@ -77,6 +98,7 @@ pub const Scratch = struct {
         self.id.deinit(allocator);
         self.rank.deinit(allocator);
         self.candidates.deinit(allocator);
+        if (self.tiny_pairs) |table| allocator.destroy(table);
         self.* = undefined;
     }
 
@@ -117,7 +139,43 @@ fn run(
     bytes: []const u8,
     out: *std.ArrayList(u32),
 ) !void {
-    if (scratch.statistics) |stats| {
+    // The production default has one specialized, statistics-free call path.
+    // Every other configuration retains the diagnostic dispatch below.
+    if (scratch.statistics == null) {
+        if (scratch.algorithm == .adaptive_tiny) {
+            return runAdaptiveTiny(
+                allocator,
+                model,
+                scratch,
+                bytes,
+                out,
+                false,
+                undefined,
+            );
+        }
+        return runConfigurable(allocator, model, scratch, bytes, out, false, undefined);
+    }
+    return runConfigurable(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        true,
+        scratch.statistics.?,
+    );
+}
+
+fn runConfigurable(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    stats: *Stats,
+) !void {
+    if (profile) {
         stats.pre_token_count += 1;
         stats.input_byte_count += bytes.len;
         if (bytes.len <= std.math.maxInt(u32)) {
@@ -126,68 +184,17 @@ fn run(
                 @as(u32, @intCast(bytes.len)),
             );
         }
-        switch (scratch.algorithm) {
-            .scan => try runScan(allocator, model, scratch, bytes, out, true, stats),
-            .incremental => try runIncremental(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                stats,
-            ),
-            .incremental_flat => try runIncrementalFlat(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                stats,
-            ),
-            .heap => try runHeap(allocator, model, scratch, bytes, out, false, true, stats),
-            .heap_flat => try runHeap(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                true,
-                stats,
-            ),
-            .adaptive => try runAdaptive(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                stats,
-            ),
-            .adaptive_tiny => try runAdaptiveTiny(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                stats,
-            ),
-        }
-        return;
     }
     switch (scratch.algorithm) {
-        .scan => try runScan(allocator, model, scratch, bytes, out, false, undefined),
+        .scan => try runScan(allocator, model, scratch, bytes, out, profile, stats),
         .incremental => try runIncremental(
             allocator,
             model,
             scratch,
             bytes,
             out,
-            false,
-            undefined,
+            profile,
+            stats,
         ),
         .incremental_flat => try runIncrementalFlat(
             allocator,
@@ -195,19 +202,10 @@ fn run(
             scratch,
             bytes,
             out,
-            false,
-            undefined,
+            profile,
+            stats,
         ),
-        .heap => try runHeap(
-            allocator,
-            model,
-            scratch,
-            bytes,
-            out,
-            false,
-            false,
-            undefined,
-        ),
+        .heap => try runHeap(allocator, model, scratch, bytes, out, false, profile, stats),
         .heap_flat => try runHeap(
             allocator,
             model,
@@ -215,8 +213,8 @@ fn run(
             bytes,
             out,
             true,
-            false,
-            undefined,
+            profile,
+            stats,
         ),
         .adaptive => try runAdaptive(
             allocator,
@@ -224,8 +222,8 @@ fn run(
             scratch,
             bytes,
             out,
-            false,
-            undefined,
+            profile,
+            stats,
         ),
         .adaptive_tiny => try runAdaptiveTiny(
             allocator,
@@ -233,8 +231,26 @@ fn run(
             scratch,
             bytes,
             out,
-            false,
-            undefined,
+            profile,
+            stats,
+        ),
+        .tiny_local => try runTinyLocal(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            profile,
+            stats,
+        ),
+        .tiny_local_mask => try runTinyLocalMask(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            profile,
+            stats,
         ),
     }
 }
@@ -253,6 +269,510 @@ fn runAdaptiveTiny(
         return runSmall(allocator, model, bytes, out, profile, stats);
     }
     return runAdaptive(allocator, model, scratch, bytes, out, profile, stats);
+}
+
+fn runTinyLocal(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    stats: *Stats,
+) !void {
+    return runTinyLocalDispatch(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        true,
+        profile,
+        stats,
+    );
+}
+
+fn runTinyLocalMask(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime profile: bool,
+    stats: *Stats,
+) !void {
+    return runTinyLocalDispatch(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        false,
+        profile,
+        stats,
+    );
+}
+
+fn runTinyLocalDispatch(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime compact_shifting: bool,
+    comptime profile: bool,
+    stats: *Stats,
+) !void {
+    std.debug.assert(scratch.tiny_local_threshold <= tiny_local_max);
+    if (bytes.len == 0) {
+        scratch.head = no_piece;
+        scratch.live_count = 0;
+        return;
+    }
+    if (bytes.len > @as(usize, scratch.tiny_local_threshold)) {
+        return runAdaptive(allocator, model, scratch, bytes, out, profile, stats);
+    }
+    if (bytes.len == 1) {
+        try out.ensureUnusedCapacity(allocator, 1);
+        out.appendAssumeCapacity(model.byte_to_id[bytes[0]]);
+        scratch.head = 0;
+        scratch.live_count = 1;
+        if (profile) stats.final_piece_lengths[1] += 1;
+        return;
+    }
+
+    const table = try tinyPairTable(allocator, model, scratch);
+    if (model.pair_rank.operand_filter_enabled) {
+        return runTinyLocalImpl(
+            allocator,
+            model,
+            scratch,
+            table,
+            bytes,
+            out,
+            compact_shifting,
+            profile,
+            true,
+            stats,
+        );
+    }
+    return runTinyLocalImpl(
+        allocator,
+        model,
+        scratch,
+        table,
+        bytes,
+        out,
+        compact_shifting,
+        profile,
+        false,
+        stats,
+    );
+}
+
+/// Builds the ASCII table once per model and scratch owner. Byte ids are read
+/// from the model rather than assumed to equal the input byte values.
+fn tinyPairTable(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+) !*const TinyPairTable {
+    const model_identity: *const anyopaque = @ptrCast(model);
+    if (scratch.tiny_pairs) |table| {
+        const identity = scratch.tiny_pair_model orelse unreachable;
+        if (identity == model_identity) return table;
+    }
+
+    const table = try allocator.create(TinyPairTable);
+    errdefer allocator.destroy(table);
+    for (0..tiny_ascii_dimension) |left_index| {
+        for (0..tiny_ascii_dimension) |right_index| {
+            const left_byte: u8 = @intCast(left_index);
+            const right_byte: u8 = @intCast(right_index);
+            var pair: TinyPair = .{
+                .rank = bitmap_rejected_rank,
+                .result_id = no_piece,
+            };
+            if (model.boundary_bitmap.mayMerge(left_byte, right_byte)) {
+                const rank = model.pair_rank.rankUnfiltered(
+                    model.byte_to_id[left_byte],
+                    model.byte_to_id[right_byte],
+                );
+                pair = tinyPairFromRank(model, rank);
+            }
+            table.entries[left_index * tiny_ascii_dimension + right_index] = pair;
+        }
+    }
+
+    if (scratch.tiny_pairs) |old_table| allocator.destroy(old_table);
+    scratch.tiny_pairs = table;
+    scratch.tiny_pair_model = model_identity;
+    return table;
+}
+
+fn tinyPairFromRank(model: anytype, rank: u32) TinyPair {
+    if (rank == no_rank) return .{ .rank = rank, .result_id = no_piece };
+    if (rank == bitmap_rejected_rank) {
+        return .{ .rank = rank, .result_id = no_piece };
+    }
+    std.debug.assert(rank < model.merges.len);
+    return .{ .rank = rank, .result_id = model.merges[rank].result_id };
+}
+
+fn lookupTinyInitialPair(
+    model: anytype,
+    table: *const TinyPairTable,
+    left_byte: u8,
+    right_byte: u8,
+    comptime profile: bool,
+    stats: *Stats,
+) TinyPair {
+    if (left_byte < tiny_ascii_dimension) {
+        if (right_byte < tiny_ascii_dimension) {
+            const pair = table.entries[
+                @as(usize, left_byte) * tiny_ascii_dimension + right_byte
+            ];
+            if (profile) {
+                if (pair.rank == bitmap_rejected_rank) {
+                    stats.bitmap_rejected_count += 1;
+                } else if (pair.rank == no_rank) {
+                    stats.dense_miss_count += 1;
+                } else {
+                    stats.dense_hit_count += 1;
+                    recordDenseRank(stats, pair.rank);
+                }
+            }
+            return pair;
+        }
+    }
+    return tinyPairFromRank(
+        model,
+        lookupBytePairRank(model, left_byte, right_byte, profile, stats),
+    );
+}
+
+fn lookupTinyMergedPair(
+    model: anytype,
+    left_id: u32,
+    right_id: u32,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) TinyPair {
+    const rank = lookupHashRank(
+        model,
+        left_id,
+        right_id,
+        profile,
+        filter_operands,
+        stats,
+    );
+    return tinyPairFromRank(model, rank);
+}
+
+fn runTinyLocalImpl(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    table: *const TinyPairTable,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+    comptime compact_shifting: bool,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) !void {
+    std.debug.assert(bytes.len > 1);
+    std.debug.assert(bytes.len <= tiny_local_max);
+    var ids: [tiny_local_max]u32 = undefined;
+    var ranks: [tiny_local_max]u32 = undefined;
+    var results: [tiny_local_max]u32 = undefined;
+    var lengths: [tiny_local_max]u32 = undefined;
+
+    for (bytes, 0..) |byte, piece_index| {
+        ids[piece_index] = model.byte_to_id[byte];
+        if (profile) lengths[piece_index] = 1;
+    }
+    for (0..bytes.len - 1) |pair_index| {
+        const pair = lookupTinyInitialPair(
+            model,
+            table,
+            bytes[pair_index],
+            bytes[pair_index + 1],
+            profile,
+            stats,
+        );
+        ranks[pair_index] = pair.rank;
+        results[pair_index] = pair.result_id;
+    }
+    ranks[bytes.len - 1] = no_rank;
+    results[bytes.len - 1] = no_piece;
+
+    var live_count: usize = undefined;
+    var live_mask: u32 = 0;
+    if (compact_shifting) {
+        live_count = tinyLocalShiftCore(
+            model,
+            ids[0..bytes.len],
+            ranks[0..bytes.len],
+            results[0..bytes.len],
+            if (profile) lengths[0..bytes.len] else &.{},
+            bytes.len,
+            profile,
+            filter_operands,
+            stats,
+        );
+    } else {
+        live_mask = tinyLocalMaskCore(
+            model,
+            ids[0..bytes.len],
+            ranks[0..bytes.len],
+            results[0..bytes.len],
+            if (profile) lengths[0..bytes.len] else &.{},
+            bytes.len,
+            profile,
+            filter_operands,
+            stats,
+        );
+        live_count = @popCount(live_mask);
+    }
+    std.debug.assert(live_count > 0);
+    scratch.head = 0;
+    scratch.live_count = live_count;
+
+    try out.ensureUnusedCapacity(allocator, live_count);
+    if (compact_shifting) {
+        for (ids[0..live_count]) |id| out.appendAssumeCapacity(id);
+        if (profile) {
+            for (lengths[0..live_count]) |piece_length| {
+                const histogram_index: usize = if (piece_length <= 17) piece_length else 17;
+                stats.final_piece_lengths[histogram_index] += 1;
+            }
+        }
+    } else {
+        var remaining = live_mask;
+        while (remaining != 0) {
+            const piece_index: usize = @ctz(remaining);
+            out.appendAssumeCapacity(ids[piece_index]);
+            if (profile) {
+                const piece_length = lengths[piece_index];
+                const histogram_index: usize = if (piece_length <= 17) piece_length else 17;
+                stats.final_piece_lengths[histogram_index] += 1;
+            }
+            remaining &= remaining - 1;
+        }
+    }
+}
+
+fn tinyLocalShiftCore(
+    model: anytype,
+    ids: []u32,
+    ranks: []u32,
+    results: []u32,
+    lengths: []u32,
+    byte_count: usize,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) usize {
+    std.debug.assert(byte_count > 1);
+    std.debug.assert(ids.len == byte_count);
+    std.debug.assert(ranks.len == byte_count);
+    std.debug.assert(results.len == byte_count);
+    if (profile) std.debug.assert(lengths.len == byte_count);
+
+    var live_count = byte_count;
+    var merge_count: usize = 0;
+    while (merge_count < byte_count) {
+        var best_rank: u32 = bitmap_rejected_rank;
+        var best_index: usize = 0;
+        if (profile) stats.pair_candidate_count += live_count - 1;
+        for (0..live_count - 1) |piece_index| {
+            const candidate_rank = ranks[piece_index];
+            if (candidate_rank < best_rank) {
+                best_rank = candidate_rank;
+                best_index = piece_index;
+            }
+        }
+        if (best_rank == bitmap_rejected_rank) break;
+        std.debug.assert(best_rank < model.merges.len);
+        std.debug.assert(best_index + 1 < live_count);
+
+        const old_count = live_count;
+        const merge = model.merges[best_rank];
+        std.debug.assert(merge.left_id == ids[best_index]);
+        std.debug.assert(merge.right_id == ids[best_index + 1]);
+        std.debug.assert(results[best_index] == merge.result_id);
+        ids[best_index] = results[best_index];
+        if (profile) lengths[best_index] += lengths[best_index + 1];
+
+        const trailing_piece_count = old_count - best_index - 2;
+        std.mem.copyForwards(
+            u32,
+            ids[best_index + 1 ..][0..trailing_piece_count],
+            ids[best_index + 2 ..][0..trailing_piece_count],
+        );
+        if (profile) {
+            std.mem.copyForwards(
+                u32,
+                lengths[best_index + 1 ..][0..trailing_piece_count],
+                lengths[best_index + 2 ..][0..trailing_piece_count],
+            );
+        }
+        const new_count = old_count - 1;
+        live_count = new_count;
+        if (best_index + 3 < old_count) {
+            const trailing_pair_count = old_count - best_index - 3;
+            std.mem.copyForwards(
+                u32,
+                ranks[best_index + 1 ..][0..trailing_pair_count],
+                ranks[best_index + 2 ..][0..trailing_pair_count],
+            );
+            std.mem.copyForwards(
+                u32,
+                results[best_index + 1 ..][0..trailing_pair_count],
+                results[best_index + 2 ..][0..trailing_pair_count],
+            );
+        }
+        ranks[new_count - 1] = no_rank;
+        results[new_count - 1] = no_piece;
+        if (best_index > 0) {
+            const pair = lookupTinyMergedPair(
+                model,
+                ids[best_index - 1],
+                ids[best_index],
+                profile,
+                filter_operands,
+                stats,
+            );
+            ranks[best_index - 1] = pair.rank;
+            results[best_index - 1] = pair.result_id;
+        }
+        if (best_index + 1 < new_count) {
+            const pair = lookupTinyMergedPair(
+                model,
+                ids[best_index],
+                ids[best_index + 1],
+                profile,
+                filter_operands,
+                stats,
+            );
+            ranks[best_index] = pair.rank;
+            results[best_index] = pair.result_id;
+        }
+        merge_count += 1;
+        if (profile) stats.merge_iteration_count += 1;
+        std.debug.assert(live_count + merge_count == byte_count);
+    }
+    std.debug.assert(merge_count < byte_count);
+    std.debug.assert(live_count + merge_count == byte_count);
+    return live_count;
+}
+
+fn tinyLocalMaskCore(
+    model: anytype,
+    ids: []u32,
+    ranks: []u32,
+    results: []u32,
+    lengths: []u32,
+    byte_count: usize,
+    comptime profile: bool,
+    comptime filter_operands: bool,
+    stats: *Stats,
+) u32 {
+    std.debug.assert(byte_count > 1);
+    std.debug.assert(byte_count <= tiny_local_max);
+    std.debug.assert(ids.len == byte_count);
+    std.debug.assert(ranks.len == byte_count);
+    std.debug.assert(results.len == byte_count);
+    if (profile) std.debug.assert(lengths.len == byte_count);
+
+    var live_mask = (@as(u32, 1) << @intCast(byte_count)) - 1;
+    var live_count = byte_count;
+    var merge_count: usize = 0;
+    while (merge_count < byte_count) {
+        var best_rank: u32 = bitmap_rejected_rank;
+        var best_index: usize = 0;
+        if (profile) stats.pair_candidate_count += live_count - 1;
+        for (0..byte_count) |piece_index| {
+            const piece_bit = @as(u32, 1) << @intCast(piece_index);
+            if ((live_mask & piece_bit) == 0) continue;
+            const candidate_rank = ranks[piece_index];
+            if (candidate_rank < best_rank) {
+                best_rank = candidate_rank;
+                best_index = piece_index;
+            }
+        }
+        if (best_rank == bitmap_rejected_rank) break;
+        std.debug.assert(best_rank < model.merges.len);
+
+        const right_index = tinyNextLive(live_mask, best_index) orelse unreachable;
+        const previous_index = tinyPreviousLive(live_mask, best_index);
+        const new_right = tinyNextLive(live_mask, right_index);
+        const merge = model.merges[best_rank];
+        std.debug.assert(merge.left_id == ids[best_index]);
+        std.debug.assert(merge.right_id == ids[right_index]);
+        std.debug.assert(results[best_index] == merge.result_id);
+        ids[best_index] = results[best_index];
+        if (profile) lengths[best_index] += lengths[right_index];
+
+        const right_bit = @as(u32, 1) << @intCast(right_index);
+        live_mask &= ~right_bit;
+        live_count -= 1;
+        ranks[right_index] = no_rank;
+        results[right_index] = no_piece;
+        if (previous_index) |previous| {
+            const pair = lookupTinyMergedPair(
+                model,
+                ids[previous],
+                ids[best_index],
+                profile,
+                filter_operands,
+                stats,
+            );
+            ranks[previous] = pair.rank;
+            results[previous] = pair.result_id;
+        }
+        if (new_right) |next| {
+            const pair = lookupTinyMergedPair(
+                model,
+                ids[best_index],
+                ids[next],
+                profile,
+                filter_operands,
+                stats,
+            );
+            ranks[best_index] = pair.rank;
+            results[best_index] = pair.result_id;
+        } else {
+            ranks[best_index] = no_rank;
+            results[best_index] = no_piece;
+        }
+        merge_count += 1;
+        if (profile) stats.merge_iteration_count += 1;
+        std.debug.assert(live_count + merge_count == byte_count);
+    }
+    std.debug.assert(merge_count < byte_count);
+    std.debug.assert(live_count + merge_count == byte_count);
+    std.debug.assert(@popCount(live_mask) == live_count);
+    return live_mask;
+}
+
+fn tinyNextLive(live_mask: u32, left_index: usize) ?usize {
+    std.debug.assert(left_index < tiny_local_max);
+    const shift: u5 = @intCast(left_index + 1);
+    const remaining = live_mask & (~@as(u32, 0) << shift);
+    if (remaining == 0) return null;
+    return @ctz(remaining);
+}
+
+fn tinyPreviousLive(live_mask: u32, right_index: usize) ?usize {
+    std.debug.assert(right_index < tiny_local_max);
+    if (right_index == 0) return null;
+    const shift: u5 = @intCast(right_index);
+    const remaining = live_mask & ((@as(u32, 1) << shift) - 1);
+    if (remaining == 0) return null;
+    return @as(usize, 31) - @clz(remaining);
 }
 
 fn runAdaptive(
@@ -1558,6 +2078,14 @@ const TestFixture = struct {
         try offsets.append(std.testing.allocator, @intCast(pool.items.len));
 
         for (merges) |merge| {
+            // Reserve before taking slices into the pool. Appending the left
+            // operand may otherwise reallocate and invalidate the right slice.
+            const left_length = offsets.items[merge.left_id + 1] - offsets.items[merge.left_id];
+            const right_length = offsets.items[merge.right_id + 1] - offsets.items[merge.right_id];
+            try pool.ensureUnusedCapacity(
+                std.testing.allocator,
+                left_length + right_length,
+            );
             const left = testVocabString(pool.items, offsets.items, merge.left_id);
             const right = testVocabString(pool.items, offsets.items, merge.right_id);
             boundary.set(left[left.len - 1], right[0]);
@@ -1608,7 +2136,14 @@ const TestPiece = struct {
 };
 
 fn expectBpe(fixture: *const TestFixture, bytes: []const u8) !void {
-    try expectBpeAlgorithm(fixture, bytes, .adaptive_tiny);
+    const algorithms = [_]Algorithm{
+        .adaptive_tiny,
+        .tiny_local,
+        .tiny_local_mask,
+    };
+    for (algorithms) |algorithm| {
+        try expectBpeAlgorithm(fixture, bytes, algorithm);
+    }
 }
 
 fn expectBpeAlgorithm(
@@ -1661,7 +2196,12 @@ fn expectBpeAlgorithm(
 }
 
 fn expectExhaustive(fixture: *const TestFixture, alphabet: []const u8, length_max: usize) !void {
-    try expectExhaustiveAlgorithms(fixture, alphabet, length_max, &.{.adaptive_tiny});
+    const algorithms = [_]Algorithm{
+        .adaptive_tiny,
+        .tiny_local,
+        .tiny_local_mask,
+    };
+    try expectExhaustiveAlgorithms(fixture, alphabet, length_max, &algorithms);
 }
 
 fn expectExhaustiveAlgorithms(
@@ -1966,6 +2506,8 @@ test "single-byte dense pairs and a 256-byte run terminate exactly" {
         .incremental_flat,
         .heap,
         .heap_flat,
+        .tiny_local,
+        .tiny_local_mask,
     };
     for (algorithms) |algorithm| {
         scratch.algorithm = algorithm;
@@ -2011,7 +2553,7 @@ fn expectKernelSamples(
     }
 }
 
-test "flat kernels match geometry kernels exhaustively and on randomized inputs" {
+test "flat and tiny kernels match geometry kernels exhaustively and on randomized inputs" {
     // Explicitly interleave old and new variants. The stale-content table also
     // distinguishes an allowed dense miss (c,d) from a permanent bitmap miss:
     // after b+c merges, that same boundary must use the hash path for bc+d.
@@ -2020,6 +2562,8 @@ test "flat kernels match geometry kernels exhaustively and on randomized inputs"
         .incremental_flat,
         .heap,
         .heap_flat,
+        .tiny_local,
+        .tiny_local_mask,
     };
     const stale_content = [_]model_module.Merge{
         .{ .left_id = 'b', .right_id = 'c', .result_id = 256 },
@@ -2092,5 +2636,145 @@ test "heap kernel shadows exhaustive search on stale-content and disjoint-merge 
     for (&[_]usize{ 15, 16, 17, 18, 31, 32, 33 }) |length| {
         var bytes: [33]u8 = @splat('a');
         try expectBpe(&repeated_fixture, bytes[0..length]);
+    }
+}
+
+test "tiny local kernels match reference on adversarial cutoff inputs" {
+    // Exercise singleton bytes, fully mergeable chains, equal-rank ties,
+    // non-ASCII initial pairs, and merges at both sides of the local cutoff.
+    const algorithms = [_]Algorithm{ .tiny_local, .tiny_local_mask };
+    var singleton = try TestFixture.init(&.{});
+    defer singleton.deinit();
+    var singleton_bytes: [64]u8 = undefined;
+    for (&singleton_bytes, 0..) |*byte, index| {
+        byte.* = @intCast((index * 37) % 251);
+    }
+    for (1..9) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&singleton, singleton_bytes[0..length], algorithm);
+        }
+    }
+    for (&[_]usize{ 16, 24, 25, 64 }) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&singleton, singleton_bytes[0..length], algorithm);
+        }
+    }
+
+    var chain_merges: [tiny_local_max]model_module.Merge = undefined;
+    for (&chain_merges, 0..) |*merge, rank| {
+        merge.* = .{
+            .left_id = if (rank == 0) 'a' else @intCast(255 + rank),
+            .right_id = @intCast('a' + rank + 1),
+            .result_id = @intCast(256 + rank),
+        };
+    }
+    var chain = try TestFixture.init(&chain_merges);
+    defer chain.deinit();
+    var chain_bytes: [64]u8 = undefined;
+    for (&chain_bytes, 0..) |*byte, index| byte.* = @intCast('a' + index);
+    for (1..27) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&chain, chain_bytes[0..length], algorithm);
+        }
+    }
+    for (&[_]usize{ 32, 64 }) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&chain, chain_bytes[0..length], algorithm);
+        }
+    }
+
+    const repeated_merges = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'a', .result_id = 256 },
+    };
+    var repeated = try TestFixture.init(&repeated_merges);
+    defer repeated.deinit();
+    const repeated_bytes: [64]u8 = @splat('a');
+    for (1..9) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&repeated, repeated_bytes[0..length], algorithm);
+        }
+    }
+    for (&[_]usize{ 16, 24, 25, 64 }) |length| {
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&repeated, repeated_bytes[0..length], algorithm);
+        }
+    }
+
+    const non_ascii_merges = [_]model_module.Merge{
+        .{ .left_id = 0x80, .right_id = 0xff, .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'a', .result_id = 257 },
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 258 },
+        .{ .left_id = 0x7f, .right_id = 0x80, .result_id = 259 },
+    };
+    var non_ascii = try TestFixture.init(&non_ascii_merges);
+    defer non_ascii.deinit();
+    const alphabet = [_]u8{ 0x7f, 0x80, 0xff, 'a', 'b' };
+    try expectExhaustiveAlgorithms(&non_ascii, &alphabet, 4, &algorithms);
+
+    const late_merges = [_]model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 256 },
+    };
+    var late = try TestFixture.init(&late_merges);
+    defer late.deinit();
+    for (&[_]usize{ 16, 23, 24, 25, 26 }) |length| {
+        var bytes: [64]u8 = @splat('x');
+        bytes[length - 2] = 'b';
+        bytes[length - 1] = 'c';
+        for (algorithms) |algorithm| {
+            try expectBpeAlgorithm(&late, bytes[0..length], algorithm);
+        }
+    }
+
+    var stats: Stats = .{};
+    var scratch: Scratch = .{
+        .algorithm = .tiny_local,
+        .statistics = &stats,
+    };
+    defer scratch.deinit(std.testing.allocator);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    try run(std.testing.allocator, &chain.model, &scratch, chain_bytes[0..4], &ids);
+    try std.testing.expectEqualSlices(u32, &.{258}, ids.items);
+    try std.testing.expectEqual(@as(u64, 1), stats.pre_token_count);
+    try std.testing.expectEqual(@as(u64, 3), stats.merge_iteration_count);
+}
+
+test "tiny ASCII table resolves the model's actual byte ids" {
+    // Swapping the ids for a and b catches accidental byte-as-id indexing.
+    // The scan kernel supplies an independent execution path through the same
+    // remapped dense, boundary, and merge tables.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'a', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+    };
+    var fixture = try TestFixture.init(&merges);
+    defer fixture.deinit();
+    fixture.model.byte_to_id['a'] = 'b';
+    fixture.model.byte_to_id['b'] = 'a';
+    const dense = @constCast(fixture.model.dense_pair_rank);
+    const boundary = @constCast(fixture.model.boundary_bitmap);
+    @memset(dense.ranks[0..], no_rank);
+    @memset(boundary.words[0..], 0);
+    dense.ranks[@as(usize, 'a') * 256 + 'b'] = 0;
+    boundary.set('a', 'b');
+    boundary.set('b', 'c');
+
+    const algorithms = [_]Algorithm{
+        .scan,
+        .tiny_local,
+        .tiny_local_mask,
+    };
+    var scratch: Scratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    for (algorithms) |algorithm| {
+        scratch.algorithm = algorithm;
+        ids.clearRetainingCapacity();
+        try run(std.testing.allocator, &fixture.model, &scratch, "abc", &ids);
+        try std.testing.expectEqualSlices(u32, &.{257}, ids.items);
+        ids.clearRetainingCapacity();
+        try run(std.testing.allocator, &fixture.model, &scratch, "ba", &ids);
+        try std.testing.expectEqualSlices(u32, &.{ 'a', 'b' }, ids.items);
     }
 }

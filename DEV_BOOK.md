@@ -1175,6 +1175,58 @@ vendor/tokbench; the protocol-mode flake now also reports exit 0 with a
 "failed command" line — the cached-binary direct run is the only truthful
 gate on this host.
 
+### 2026-12-12/13 - Encode wave 1: advisor-audited optimization + the t5 score-ULP bug
+
+Goal: close the encode gap to tokie (gate: zztok >= tokie at threads=1 and
+threads=8; baseline 25.5 vs 65.9 MB/s). Method: advisor audit
+(openai-codex/gpt-6.3-astra via @advisor) ranked 11 paths; three parallel
+edit-only agents implemented #2 (Qwen ASCII scanner fast path), #5
+(one-byte pretoken path + 64B-aligned PieceCache + scalar one-ID cache-hit),
+#9 (NFC borrow), #1 (tiny_local kernels) + #7 (threshold sweep) + #8
+(comptime specialization) on disjoint files; orchestrator verified the union.
+
+Results (tokbench english, reps 5, 7 trials, all engines oracle-verified):
+- zztok encode T1 median 44.35 MB/s (39.9-50.4) vs 25.5 baseline (+74%);
+  tokie median 68.32 (47.9-73.5, volatile). Gate NOT met: ~1.54x behind.
+- Stage attribution (fixtures/english.txt, cache=0): scanner 72.4 -> 16.2 ms
+  (4.5x); pre_tokens loop now 83.9% of encode (113.5 ms); total 171 -> 135 ms.
+- 1-byte fast path: 172,311 of 1,087,271 pretokens bypass BPE entirely.
+- #1 tiny_local REJECTED by evidence: production miss-trace replay
+  (914,960 pretokens / 5.07 MB, tools/bench_bpe_kernels.zig capture+replay)
+  shows 113-121 ms vs adaptive_tiny 96.4 / incremental_flat 95.5. The audit's
+  own measurement prerequisite did its job: the hypothesis died on data.
+- #7 threshold sweep (8..64 x 2 kernels): 89.5-96.4 ms noise band; defaults
+  stay adaptive_tiny @ heap_threshold 16.
+
+t5-base conformance bug (pre-existing, found by the wave-1 matrix):
+agentic-swe/chinese/math-latex failed verification with IDENTICAL token
+counts but different IDs. Bisect (wave-1 changes stashed) proved the failure
+predates the wave — and matrix2's own JSON shows the same hashes, meaning
+the old "all six models 5/5 verified" claim trusted the driver's summary
+column (measured cells), not the per-corpus `verified` field. Lesson: the
+driver's X/Y column is coverage, not conformance; read the JSON field.
+Root cause: 1-ULP score divergence — Zig std.fmt.parseFloat is correctly
+rounded; the oracle's serde_json parses decimal significands to f64 then
+divides by a power of ten. 8,334 T5 vocab scores shifted by 1 ULP, flipping
+Viterbi near-tie decisions. Minimal repro: "-------" encodes
+[3,18,14817,14817] in zztok vs [3,14817,14817,18] in the oracle. Fix in
+src/unigram/unigram.zig: preserve JSON number strings and replicate the
+oracle conversion; 7-/10-hyphen regression probes added. Post-fix: t5 5/5
+verified with matching hashes; all 1,915,619 agentic-swe IDs match; qwen
+and gpt2 unchanged 5/5.
+
+Also: repo converted to SHA-256 object format (GitHub endpoint rejected
+SHA-1 pushes); the 117.65 MB oracle artifact
+oracle/fixtures-rs/reachability.jsonl stripped from history (kept locally,
+gitignored, regenerable by the oracle harness) to satisfy the 100 MB limit;
+history rewritten pre-push, no collaborators affected. Pushed to
+github.com:mfuntowicz/zztok (main).
+
+Blog angle: "The token count matched. The IDs did not." — a whole-corpus
+conformance failure whose cause is one ULP in a JSON number parser, caught
+only because the matrix gate reads the verified field and not the summary
+column.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

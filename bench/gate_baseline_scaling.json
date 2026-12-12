@@ -1,0 +1,184 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024000,
+    "total_characters": 1019948,
+    "corpus": "english",
+    "model": "qwen35-4b",
+    "reps": 3,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 235836,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 3084.232348,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "f5dbd41534997ad5",
+      "verified": null,
+      "scaling": [
+        {
+          "threads": 1,
+          "mbps": 32.314904000805896,
+          "efficiency_pct": 100.0,
+          "padding": "off",
+          "parallelism": "independent-instances"
+        },
+        {
+          "threads": 2,
+          "mbps": 55.60992471012467,
+          "efficiency_pct": 86.0437721070405,
+          "padding": "off",
+          "parallelism": "independent-instances"
+        },
+        {
+          "threads": 4,
+          "mbps": 104.97962881373535,
+          "efficiency_pct": 81.21610759784191,
+          "padding": "off",
+          "parallelism": "independent-instances"
+        },
+        {
+          "threads": 8,
+          "mbps": 137.9716470982373,
+          "efficiency_pct": 53.369974074035795,
+          "padding": "off",
+          "parallelism": "independent-instances"
+        }
+      ],
+      "padding_unsupported": [
+        "longest"
+      ]
+    },
+    {
+      "tokenizer_name": "tokie",
+      "total_tokens_produced": 235836,
+      "mean_execution_time_seconds": 0.0,
+      "engine_version": "0.1.4",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 507.98088900000005,
+      "mbps": 0.0,
+      "ns_per_byte": 0.0,
+      "ids_hash": "f5dbd41534997ad5",
+      "verified": null,
+      "scaling": [
+        {
+          "threads": 0,
+          "mbps": 345.38032346544367,
+          "efficiency_pct": 0.0,
+          "padding": "off",
+          "parallelism": "native-threads"
+        },
+        {
+          "threads": 0,
+          "mbps": 315.5696996714019,
+          "efficiency_pct": 0.0,
+          "padding": "longest",
+          "parallelism": "native-threads"
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "qwen35-4b",
+        "reps": 3,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3084.232348,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": null,
+          "scaling": [
+            {
+              "threads": 1,
+              "mbps": 32.314904000805896,
+              "efficiency_pct": 100.0,
+              "padding": "off",
+              "parallelism": "independent-instances"
+            },
+            {
+              "threads": 2,
+              "mbps": 55.60992471012467,
+              "efficiency_pct": 86.0437721070405,
+              "padding": "off",
+              "parallelism": "independent-instances"
+            },
+            {
+              "threads": 4,
+              "mbps": 104.97962881373535,
+              "efficiency_pct": 81.21610759784191,
+              "padding": "off",
+              "parallelism": "independent-instances"
+            },
+            {
+              "threads": 8,
+              "mbps": 137.9716470982373,
+              "efficiency_pct": 53.369974074035795,
+              "padding": "off",
+              "parallelism": "independent-instances"
+            }
+          ],
+          "padding_unsupported": [
+            "longest"
+          ]
+        },
+        {
+          "tokenizer_name": "tokie",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.0,
+          "engine_version": "0.1.4",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 507.98088900000005,
+          "mbps": 0.0,
+          "ns_per_byte": 0.0,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": null,
+          "scaling": [
+            {
+              "threads": 0,
+              "mbps": 345.38032346544367,
+              "efficiency_pct": 0.0,
+              "padding": "off",
+              "parallelism": "native-threads"
+            },
+            {
+              "threads": 0,
+              "mbps": 315.5696996714019,
+              "efficiency_pct": 0.0,
+              "padding": "longest",
+              "parallelism": "native-threads"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

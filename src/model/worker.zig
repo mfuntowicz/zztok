@@ -35,6 +35,8 @@ pub const EncodeError = error{
 pub const cache_key_bytes_max: usize = 16;
 pub const cache_id_count_max: usize = 8;
 
+const cache_entry_alignment = 64;
+
 const CacheEntry = struct {
     ids: [cache_id_count_max]u32 = @splat(0),
     key: [cache_key_bytes_max]u8 = @splat(0),
@@ -46,7 +48,7 @@ const CacheEntry = struct {
 
 // One probe touches exactly one cache line, and storage is bounded at init.
 comptime {
-    std.debug.assert(@sizeOf(CacheEntry) == 64);
+    std.debug.assert(@sizeOf(CacheEntry) == cache_entry_alignment);
 }
 
 /// Optional counters are collected only by the benchmark's diagnostic passes.
@@ -71,7 +73,7 @@ pub const CacheStats = struct {
 /// wins, and a hit is copied to output before the next lookup can replace it.
 pub const PieceCache = struct {
     allocator: std.mem.Allocator,
-    entries: []CacheEntry,
+    entries: []align(cache_entry_alignment) CacheEntry,
     stats: ?*CacheStats = null,
     pending_hash: u64 = 0,
     pending_key_address: ?[*]const u8 = null,
@@ -79,7 +81,12 @@ pub const PieceCache = struct {
 
     pub fn init(allocator: std.mem.Allocator, capacity: usize) !PieceCache {
         std.debug.assert(capacity > 0);
-        const entries = try allocator.alloc(CacheEntry, capacity);
+        const entries = try allocator.alignedAlloc(
+            CacheEntry,
+            .fromByteUnits(cache_entry_alignment),
+            capacity,
+        );
+        std.debug.assert(@intFromPtr(entries.ptr) % cache_entry_alignment == 0);
         @memset(entries, .{});
         return .{
             .allocator = allocator,
@@ -218,6 +225,8 @@ pub const Worker = struct {
     decode_scratch: decode_pipeline.Scratch,
     bpe_scratch: bpe.Scratch,
     cache: ?PieceCache,
+    /// Exact one-byte vocabulary ids avoid hashing and BPE setup in the encoder.
+    single_byte_ids: [256]u32,
     /// Force-off switch for the literal matcher's first-byte candidate search.
     use_added_first_byte_skip: bool = true,
     /// Force-off switch for the allocation-free NFC identity proof.
@@ -249,6 +258,14 @@ pub const Worker = struct {
         }
         errdefer if (cache) |*initialized_cache| initialized_cache.deinit();
         const added_matcher = try added.Matcher.init(allocator, model.added);
+        var single_byte_ids: [256]u32 = @splat(std.math.maxInt(u32));
+        if (!model.ignore_merges) {
+            for (0..single_byte_ids.len) |byte_index| {
+                const byte = [1]u8{@intCast(byte_index)};
+                single_byte_ids[byte_index] =
+                    model.bytes_to_id.get(&byte) orelse std.math.maxInt(u32);
+            }
+        }
         return .{
             .model = model,
             .gpa = allocator,
@@ -262,6 +279,7 @@ pub const Worker = struct {
             .decode_scratch = .init(allocator, options.decode_scratch_bytes_max),
             .bpe_scratch = .{},
             .cache = cache,
+            .single_byte_ids = single_byte_ids,
         };
     }
 
@@ -466,6 +484,23 @@ fn expectEncodeIds(worker: *Worker, text: []const u8, expected: []const u32) !vo
         .ok => |count| try std.testing.expectEqualSlices(u32, expected, output[0..count]),
     }
     try std.testing.expectEqual(expected.len, try worker.count(text));
+}
+
+test "piece cache storage is cache-line aligned" {
+    // Every 64-byte entry must start on a 64-byte boundary so one probe cannot
+    // straddle two cache lines merely because the base allocation was underaligned.
+    var cache = try PieceCache.init(std.testing.allocator, 3);
+    defer cache.deinit();
+    try std.testing.expectEqual(
+        @as(usize, 0),
+        @intFromPtr(cache.entries.ptr) % cache_entry_alignment,
+    );
+    for (cache.entries) |*entry| {
+        try std.testing.expectEqual(
+            @as(usize, 0),
+            @intFromPtr(entry) % cache_entry_alignment,
+        );
+    }
 }
 
 test "piece cache verifies hits, reports counters, and overwrites a slot" {

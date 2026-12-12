@@ -258,6 +258,7 @@ fn benchmarkCorpus(
             io,
             &stats,
             false,
+            true,
         )) {
             .ok => |count| count,
             .space_left => return error.OutputTooSmall,
@@ -305,6 +306,7 @@ fn benchmarkCorpus(
             output,
             io,
             &stats,
+            true,
             true,
         )) {
             .ok => |count| count,
