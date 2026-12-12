@@ -260,6 +260,32 @@ and before final ranking claims.
   git init + baseline commit.
 - Dispatched T1..T6 in parallel (edit-only subagents; orchestrator verifies
   and integrates per phase rules).
+- Dispatch detail: six `task` subagents (Kimi-K3.1-Pro:max), one message,
+  shared context carrying the mission + the frozen-contract reading list +
+  the Zig 0.17 API pitfall list. Only T1 (oracle) and T2 (unicode tables)
+  may run data-generation commands (their deliverables ARE generated data);
+  everyone else is strictly edit-only. Orchestrator owns root.zig wiring,
+  build.zig, DEV_BOOK.md, docs/qwen35.md, and every gate.
+- Coordination rule given to tracks: relative imports only (no package
+  name), frozen signatures implemented verbatim with concerns reported,
+  never reinterpret the contract unilaterally.
+
+### 2026-12-12 — P1 model inspection closed
+- Full jq verification of the merge structure beyond the obvious:
+  **0 duplicate merge pairs** (no rank ties possible), **0 merge results
+  missing from vocab** (the `(left_id, right_id, result_id)` triple
+  representation is exact), **0 merges with ≠2 space-separated parts**
+  (space-split is unambiguous: no byte-level char is U+0020 — space maps
+  to `Ġ`), **0 merge sides outside vocab**. This de-risks the compiler:
+  the BPE pair space is fully captured by the rank table.
+- Wrote docs/qwen35.md (inspection report per the brief's §1.1 checklist:
+  pipeline order, grammar notes, BPE facts, added-token inventory,
+  raw-JSON-vs-oracle-vs-wrapper differences, Unicode pinning policy,
+  ASCII NFC-bypass safety analysis) + models/qwen35-4b/MANIFEST.json +
+  MANIFEST.sha256 (offline verification).
+- Key design consequence recorded: `byte_fallback=false` + complete 256
+  byte symbols ⇒ every byte is a token; the kernel never needs an unk path
+  on valid UTF-8 input.
 
 ## 7. Blockers and overcomers
 
