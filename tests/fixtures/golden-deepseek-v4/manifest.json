@@ -1,0 +1,64 @@
+{
+  "added_tokens": 1283,
+  "counts": {
+    "added_tokens": {
+      "decoded_bytes": 48778,
+      "empty_inputs": 0,
+      "input_bytes": 48778,
+      "records": 1483,
+      "tokens": 2814
+    },
+    "core_grammar": {
+      "decoded_bytes": 4296,
+      "empty_inputs": 1,
+      "input_bytes": 4296,
+      "records": 1339,
+      "tokens": 2897
+    },
+    "corpus_sample": {
+      "decoded_bytes": 131072,
+      "empty_inputs": 0,
+      "input_bytes": 131072,
+      "records": 40,
+      "tokens": 30045
+    },
+    "pathological": {
+      "decoded_bytes": 13267,
+      "empty_inputs": 0,
+      "input_bytes": 13267,
+      "records": 15,
+      "tokens": 6966
+    },
+    "vocab_sample": {
+      "decoded_bytes": 10624,
+      "empty_inputs": 0,
+      "input_bytes": 10624,
+      "records": 600,
+      "tokens": 1435
+    }
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "files": {
+    "added_tokens": "added_tokens.jsonl",
+    "core_grammar": "core_grammar.jsonl",
+    "corpus_sample": "corpus_sample.jsonl",
+    "pathological": "pathological.jsonl",
+    "vocab_sample": "vocab_sample.jsonl"
+  },
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "merge_entries": 127741,
+  "model": "deepseek-v4",
+  "model_sha256": "8f9f37ca37fdc4f5fd36d5cf4d3b0e8392edb4e894fd10cc0d70b4957c8633cf",
+  "model_source": "vendor/tokbench/data/models/deepseek-v4/tokenizer.json",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1",
+  "oracle_dependency": "tokenizers = { version = \"=0.23.1\", default-features = false, features = [\"onig\"] }",
+  "tree_bytes": 1431598,
+  "vocab_entries": 128000
+}

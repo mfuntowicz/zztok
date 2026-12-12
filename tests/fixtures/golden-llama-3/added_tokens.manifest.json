@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "decoded_bytes": 16163,
+    "empty_inputs": 0,
+    "input_bytes": 16163,
+    "records": 456,
+    "tokens": 1369
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "model": "llama-3",
+  "model_sha256": "76e48799b099d43365bd24ccd8ecc5aedac831718da780552f03b0a6eb4412aa",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Every added token appears alone and is checked to produce exactly its declared id.",
+    "The 200 deterministic extra samples cycle through embedded, adjacent, partial, case-variant, and repeated contexts."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

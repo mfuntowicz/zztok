@@ -388,6 +388,14 @@ all (the `-no-cache` ablation must show less heap).
 
 ### 2.8 Decode (src/decode/decode.zig)
 
+RESOLVED (integration): the vocab pool stores ALREADY-INVERTED raw token
+bytes — the compiler inverts byte-level-unicode strings to bytes at compile
+time. Decode appends `vocabString(id)` directly; `byte_inverse` remains a
+Model field for CLI/introspection only. This keeps BytesToId hash keys
+(raw piece bytes) consistent with the pool on the encode side. The sketch
+below shows the logical steps; the byte-inverse conversion happens at
+compile time, not decode time.
+
 ```
 for id in ids:
   if id < vocab_len: string = vocabString(id)
@@ -511,6 +519,54 @@ written).
   the orchestrator's gate, not the agent's); apply script produces a buildable
   patched tokbench worktree (orchestrator runs end-to-end).
 
+## 6. Multi-model scope (user rescope, 2026-12-12)
+
+zztok must support EVERY model in tokbench's matrix: qwen35-4b (primary),
+gpt2, llama-3, deepseek-v4, bert-base-uncased, t5-base.
+
+Fixtures: `vendor/tokbench/data/models/<name>/tokenizer.json`, fetched from
+`hf-internal-testing/tokenizers-test-data` @
+`d6602dc1b50ec5ebf37c4ba0787d5e166c538222` (per-file SHA-256 recorded in
+`docs/models/<name>.md`).
+
+### Family dispatch
+
+- **bpe_byte_level** — qwen35-4b, gpt2, llama-3, deepseek-v4. Shares the
+  T3/T4 core (vocab pool, merge indexes, BPE kernel, ByteLevel decode);
+  per-model grammar + normalizer + added-token config selected at compile
+  time by pipeline fingerprint.
+- **wordpiece** — bert-base-uncased. New `src/wordpiece/` module
+  (BertNormalizer, BertPreTokenizer, WordPiece greedy longest-match with
+  `##` continuation, WordPiece decode, TemplateProcessing under no-specials).
+- **unigram_sentencepiece** — t5-base. New `src/unigram/` +
+  `src/sentencepiece/` modules (Precompiled chars-map normalizer,
+  WhitespaceSplit + Metaspace pretokenizers, Unigram Viterbi decode-side
+  semantics per oracle, TemplateProcessing, Metaspace decoder).
+
+### Grammar registry (replaces the single-Grammar enum)
+
+The compiler matches the pipeline config against a registry of known
+fingerprints; anything unknown stays `UnsupportedPipeline` (fail closed).
+Registry entries:
+
+| fingerprint id | model | pipeline |
+|---|---|---|
+| `gpt2_split_byte_level` | qwen35-4b | NFC + Split(GPT-2/Qwen grammar) + ByteLevel |
+| `gpt2_plain_byte_level` | gpt2 | ByteLevel-only pretokenizer (no Split!) — true behavior per oracle probes |
+| `llama3_split_byte_level` | llama-3 | no normalizer + Split(`\p{N}{1,3}` digit-group grammar) + ByteLevel; postproc Sequence[ByteLevel(add_prefix_space=true, use_regex=true), TemplateProcessing] |
+| `deepseek_v4_triple_split` | deepseek-v4 | empty normalizer Sequence + Split×3 sequential + ByteLevel; 1283 added tokens (id-space quirk per docs) |
+| `bert_wordpiece` | bert-base-uncased | BertNormalizer + BertPreTokenizer + WordPiece + TemplateProcessing |
+| `t5_unigram_sentencepiece` | t5-base | Precompiled chars-map + WhitespaceSplit + Metaspace + Unigram + TemplateProcessing + Metaspace decoder |
+
+Authoritative per-model semantics: `docs/models/<name>.md` (inspection
+tracks) + golden fixtures under `tests/fixtures/golden-<name>/`. The
+differential gate is per-model identical to qwen35-4b's: every id equal to
+the hf-tokenizers 0.23.1 oracle.
+
+tokbench policy applies uniformly to all models: encode
+`add_special_tokens=false` (TemplateProcessing inserts nothing), decode
+`skip_special_tokens=false`.
+
 ## 5. Integration rules
 
 - Subagents EDIT ONLY: no builds, no tests, no formatters, no cargo/zig
@@ -521,3 +577,5 @@ written).
   reinterpret.
 - Golden fixtures and corpora are data, not code: T1 owns them; T4/T5 consume
   by path.
+- M1/M2 (model inspection tracks) own docs/models/*, oracle/fixtures-bpe-models/,
+  oracle/fixtures-nlmodels/, and tests/fixtures/golden-<name>/ trees.

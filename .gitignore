@@ -5,7 +5,7 @@ models/qwen35-4b/tokenizer.json
 models/qwen35-4b/tokenizer_config.json
 fixtures/*.txt
 fixtures/_dl/
-oracle/fixtures-rs/target/
+oracle/*/target/
 oracle/py/.venv/
 *.o
 tokenizer_bench_results.json

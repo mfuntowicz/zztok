@@ -457,6 +457,78 @@ skeleton. Lesson for the blog: pin the toolchain, read the installed
 `std.Build.zig` instead of trusting memory — 0.17 renamed more than the
 release notes advertise.
 
+### 2026-12-12 — USER RESCOPE: support every tokbench model
+
+User instruction mid-flight: "you should support all the models included in
+tokbench." The matrix is `gpt2 llama-3 deepseek-v4 bert-base-uncased
+t5-base` (Makefile BENCH_MODELS) plus our staged `qwen35-4b`. Fetched via
+the canonical `make models` (dataset `hf-internal-testing/tokenizers-test-data`
+@ `d6602dc1b50ec5ebf37c4ba0787d5e166c538222`) and inspected:
+
+| model | family | normalizer | pre-tokenizer | postproc | decoder | added |
+|---|---|---|---|---|---|---|
+| qwen35-4b | BPE byte-level | NFC | Split(GPT-2 grammar) + ByteLevel | ByteLevel | ByteLevel | 26 |
+| gpt2 | BPE byte-level | none | **ByteLevel ONLY — no Split!** | ByteLevel | ByteLevel | 1 |
+| llama-3 | BPE byte-level | none | Split(`\p{N}{1,3}` grammar) + ByteLevel | Sequence[ByteLevel(prefix-space=true, use_regex=true), TemplateProcessing] | ByteLevel | 256 |
+| deepseek-v4 | BPE byte-level | Sequence(**empty**) | **Split ×3 sequential** + ByteLevel | ByteLevel | ByteLevel | 1283 |
+| bert-base-uncased | **WordPiece** | BertNormalizer | (BertPreTokenizer — type pending inspection) | TemplateProcessing | WordPiece | 5 |
+| t5-base | **Unigram** | **Precompiled** (chars-map blob) | WhitespaceSplit + Metaspace | TemplateProcessing | **Metaspace** | 103 |
+
+Surprises that justify the inspection tracks before any implementation:
+
+- gpt2's fixture has NO regex Split — ByteLevel pretokenizer only. The
+  oracle's true splitting behavior must be probed, not assumed.
+- deepseek-v4's added tokens start at **id 0** and its three Split regexes
+  contain LITERAL newline characters inside the patterns; its normalizer is
+  an empty Sequence (identity).
+- llama-3's post-processor ByteLevel has `add_prefix_space=true` and
+  `use_regex=true` — a post-processor, not a pre-tokenizer, with different
+  flags from the pre-tokenizer ByteLevel.
+- t5-base needs a precompiled chars-map parser + Unigram (Viterbi) +
+  Metaspace decoder — a different algorithm class entirely.
+- bert needs WordPiece (`##` continuation, max_input_chars_per_word) +
+  BertNormalizer + BertPreTokenizer.
+
+Side effect of `make models`: `make_artifacts.py` derived
+`ranks.tiktoken` + `pattern.txt` for qwen35-4b too — the tiktoken and
+wordchipper engines may now run our fixture, changing the competitive
+baseline (re-status run queued).
+
+Dispatch: two parallel inspection tracks (M1: gpt2/llama-3/deepseek-v4 —
+BPE family; M2: bert/t5 — WordPiece/Unigram family) produce per-model
+pipeline docs, oracle probes, and golden fixtures BEFORE implementation
+tracks extend the compiler/scanner/decoder. qwen35-4b (the primary target)
+continues on its original critical path — the rescope is additive, and the
+byte-level BPE core built for it is reused by all four BPE models.
+
+### 2026-12-12 — Integration gate: the differential test passes
+
+All six tracks landed; wiring root.zig and running the full suite produced
+**41 tests** with two real findings, both in test ground truth rather than
+implementation:
+
+1. `pair_rank.rank(77, 72)` — the compiler test assumed the pair ("n","i")
+   was not a merge. It IS: merge 7249 (jq-verified). The index was right;
+   the assumption was wrong. Replaced with the verified positive (7249) and
+   a jq-verified absent pair (248043, 248043).
+2. `dense_pair_rank.ranks[220*256+220]` — the test indexed the dense table
+   by VOCAB ID; the contract (and the implementation, and the BPE kernel)
+   index by BYTE VALUE. Merge 0 "Ġ Ġ" is byte 32+32 whose ids are 220,220.
+   Wrong axis in the test; fixed to (32,32) and (105,110).
+
+The signal that matters: **`golden JSONL fixtures match encode ids and count
+exactly` passed on the first full run** — the whole pipeline (streaming JSON
+compile → per-gap NFC → backtracking-correct scanner → added-token matcher →
+dense/hash/bitmap BPE kernel) reproduces the oracle's ids on all 6,433
+golden cases including the 168 corpus-sample records. The zero-allocation
+gate, cache-equivalence gate, capacity-reporting gates, NFC vector gates
+(Python unicodedata 17.0.0-aligned), and ABI validation gates all pass too.
+
+Process note for the blog: the two failures are the *expected* failure mode
+of six independent agents against a frozen contract — each wrote plausible
+ground truth from memory; the differential gate and jq cross-checks are what
+turn plausible into verified.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

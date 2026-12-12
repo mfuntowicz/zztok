@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "decoded_bytes": 4246,
+    "empty_inputs": 1,
+    "input_bytes": 4246,
+    "records": 1337,
+    "tokens": 2571
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "model": "llama-3",
+  "model_sha256": "76e48799b099d43365bd24ccd8ecc5aedac831718da780552f03b0a6eb4412aa",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "For byte values 0x80..0xff, the encode fixtures use U+0080..U+00FF and record their actual UTF-8 input bytes; they are not invalid one-byte inputs.",
+    "The byte-pair sample is a 32 by 32 grid with each coordinate stepping by 8, covering 1024 (1/64) of the 65536 ordered pairs.",
+    "All inputs use add_special_tokens=false and decoded_hex is decode(ids, false)."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

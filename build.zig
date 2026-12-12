@@ -12,9 +12,21 @@ pub fn build(b: *std.Build) void {
 
     // Zig 0.17: addStaticLibrary is gone; addLibrary with .static linkage
     // (the default) replaces it.
+    //
+    // The library's root is src/abi.zig, NOT src/root.zig: Zig's emitter
+    // prunes code unreachable from the root's own surface, and root.zig's
+    // lazy pub-const imports left the archive an empty compilation unit
+    // (verified with nm). Rooting the lib at the C ABI file guarantees the
+    // `pub export fn` surface is emitted with correct C symbol names. The
+    // Zig API module (root.zig) serves tests and in-repo consumers.
+    const abi_mod = b.createModule(.{
+        .root_source_file = b.path("src/abi.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const lib = b.addLibrary(.{
         .name = "zztok",
-        .root_module = zztok,
+        .root_module = abi_mod,
         .linkage = .static,
     });
     // Install into zig-out/lib — this is where the Rust adapter's build.rs

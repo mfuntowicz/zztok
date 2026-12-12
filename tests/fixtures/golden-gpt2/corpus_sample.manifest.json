@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "decoded_bytes": 131072,
+    "empty_inputs": 0,
+    "input_bytes": 131072,
+    "records": 40,
+    "tokens": 61518
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "model": "gpt2",
+  "model_sha256": "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Exactly 20 records per corpus are deterministically partitioned from a valid UTF-8 prefix of at most 65536 bytes, for 40 records total.",
+    "Chunk starts and ends are byte offsets; ends are rounded upward to UTF-8 character boundaries."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

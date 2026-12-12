@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "decoded_bytes": 48778,
+    "empty_inputs": 0,
+    "input_bytes": 48778,
+    "records": 1483,
+    "tokens": 2814
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "model": "deepseek-v4",
+  "model_sha256": "8f9f37ca37fdc4f5fd36d5cf4d3b0e8392edb4e894fd10cc0d70b4957c8633cf",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Every added token appears alone and is checked to produce exactly its declared id.",
+    "The 200 deterministic extra samples cycle through embedded, adjacent, partial, case-variant, and repeated contexts."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}

@@ -1,0 +1,31 @@
+{
+  "counts": {
+    "decoded_bytes": 9556,
+    "empty_inputs": 0,
+    "input_bytes": 9556,
+    "records": 600,
+    "tokens": 1735
+  },
+  "dataset": "hf-internal-testing/tokenizers-test-data",
+  "dataset_revision": "d6602dc1b50ec5ebf37c4ba0787d5e166c538222",
+  "decode_skip_special_tokens": false,
+  "encode_add_special_tokens": false,
+  "generated_utc": "2026-12-12T14:49:45Z",
+  "generation_command": "cd oracle/fixtures-bpe-models && cargo run --release --locked",
+  "model": "gpt2",
+  "model_sha256": "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6",
+  "notes": [
+    "Invalid UTF-8 cannot cross the oracle's Rust &str encode API; no invalid UTF-8 encode vector is claimed.",
+    "Exactly 300 vocabulary entries are selected deterministically; each appears alone and in a sentence, yielding 600 records.",
+    "Entries are eligible when their ByteLevel inverse, or the decoder's whole-token literal fallback, is valid UTF-8; other entries cannot be re-encoded through the oracle.",
+    "Sampling is id-stratified within seven decoded-byte-length classes; shortfalls are filled from unsampled entries in other classes.",
+    "Selected 44 entries in decoded-byte-length class 1.",
+    "Selected 44 entries in decoded-byte-length class 2.",
+    "Selected 52 entries in decoded-byte-length class 3-4.",
+    "Selected 62 entries in decoded-byte-length class 5-8.",
+    "Selected 51 entries in decoded-byte-length class 9-16.",
+    "Selected 44 entries in decoded-byte-length class 17-64.",
+    "Selected 3 entries in decoded-byte-length class 65+."
+  ],
+  "oracle": "hf-tokenizers/tokenizers 0.23.1"
+}
