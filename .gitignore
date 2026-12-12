@@ -12,4 +12,5 @@ oracle/py/.venv/
 # cross-directory files (module-path rule); agents and orchestrator create
 # these per gate run and delete them.
 .*_root.zig
-tokenizer_bench_results.jsonbench/logs/
+tokenizer_bench_results.json
+bench/logs/
