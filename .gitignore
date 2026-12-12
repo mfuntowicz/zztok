@@ -8,4 +8,8 @@ fixtures/_dl/
 oracle/*/target/
 oracle/py/.venv/
 *.o
+# Throwaway module roots used for standalone `zig test`/`zig run` of
+# cross-directory files (module-path rule); agents and orchestrator create
+# these per gate run and delete them.
+.*_root.zig
 tokenizer_bench_results.json
