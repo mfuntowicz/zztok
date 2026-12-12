@@ -385,12 +385,12 @@ comptime {
 }
 
 test "DeepSeek punctuation and symbol classes use the Unicode 16 pin" {
-    // These cases distinguish P/S from marks, separators, and scalars first
-    // assigned as letters in Unicode 17 rather than testing ASCII alone.
+    // These cases distinguish P/S from marks and scalars first assigned as
+    // letters in Unicode 17. U+303F is So in both pinned UCD versions.
     try std.testing.expect(isPunctuationOrSymbol(0x0021));
     try std.testing.expect(isPunctuationOrSymbol(0x30A0));
     try std.testing.expect(isPunctuationOrSymbol(0x1F4BB));
+    try std.testing.expect(isPunctuationOrSymbol(0x303F));
     try std.testing.expect(!isPunctuationOrSymbol(0x0301));
-    try std.testing.expect(!isPunctuationOrSymbol(0x303F));
     try std.testing.expect(!isPunctuationOrSymbol(0xA7CE));
 }

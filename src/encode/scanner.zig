@@ -950,10 +950,14 @@ test "ordered contractions have no boundary and follow earlier punctuation" {
     }
     for ([_]Grammar{ .qwen, .gpt2, .llama3 }) |grammar| {
         try expectGrammarSplitTexts(grammar, "'st", &.{ "'s", "t" });
+    }
+    for ([_]Grammar{ .qwen, .llama3 }) |grammar| {
         try expectGrammarSplitTexts(grammar, "'VeX", &.{ "'Ve", "X" });
     }
     try expectGrammarSplitTexts(.deepseek_v4, "'st", &.{"'st"});
     try expectGrammarSplitTexts(.deepseek_v4, "'VeX", &.{"'VeX"});
+    // GPT-2's built-in alternatives are case-sensitive, so uppercase V uses
+    // the punctuation split followed by a letter split (docs/models/gpt2.md).
     try expectGrammarSplitTexts(.gpt2, "'VeX", &.{ "'", "VeX" });
     try expectGrammarSplitTexts(.qwen, "'ERemainder", &.{"'ERemainder"});
     try expectGrammarSplitTexts(.llama3, "'ERemainder", &.{"'ERemainder"});
