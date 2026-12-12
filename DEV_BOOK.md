@@ -637,6 +637,55 @@ Dispatch state at this writing: 7 tracks (3 multi-model implementation,
 2 optimization with review routing, 1 unicode soundness fix-up, 1 oracle
 edge-probe sweep) + orchestrator integration.
 
+### 2026-12-12 — NFC P0 verdict: implementation was already sound; now PROVEN
+
+The fix-up track ran the official gates and found NO production defect:
+
+- **NormalizationTest.txt (Unicode 17.0.0): 20,034 rows × 5 columns =
+  200,340 NFC/NFD checks — all pass** through the real nfc()/nfd().
+- **NFC_QC property: all 1,120 `No` code points rejected** by the quick
+  check (alone, after `A`, before `A`); 132 `Maybe` points also checked.
+- **Stress: 21,945 Hangul forms, all 961 canonical composition pairs
+  (incl. 19 Indic class-zero pairs), 648 mark/CGJ runs — pass.**
+- The reviewer's multi-part-decomposition gap analysis: 269 recursive
+  decompositions of length ≥3, five with all-zero CCC, **zero** cases
+  lacking an adjacent composition pair while changing under NFC — the
+  pairwise quick check is complete for this Unicode version.
+- Quick-check acceptance: 22.83% of official columns (ASCII: 100%) — the
+  fast path fires where it matters and the full path carries the rest.
+- Verdict recorded: the P0 was against the CONTRACT TEXT; the shipped
+  predicate already rejected Hangul jamo pairs, Indic matra compositions,
+  decomposables, marks, and syllables. The value of the review is that the
+  claim is now proven against official data instead of trusted.
+
+New permanent gate: `src/unicode/conformance.zig` (14/14 green, wired into
+root.zig) — official rows embedded via the generator (SHA-256 pinned in the
+generator header).
+
+Scanner track follow-up: its own tests caught two failures at integration —
+one wrong expectation (U+303F is `So` in BOTH 16.0 and 17.0 UCD data; the
+table was right, the test assumed 17-only) and one contraction-order span
+divergence under fix-up. The gates earning their keep on day one.
+
+### 2026-12-12 — Scanner gate green; a grammar fact worth pinning
+
+Fix-up resolved both scanner test failures as WRONG EXPECTATIONS (no
+implementation bug), independently re-verified at the orchestrator:
+**20 passed, 1 skipped, 0 failed**.
+
+The skipped test is the deliberate U+017F (long s) contraction-folding
+skeleton awaiting the ProbeOracleEdges oracle probe.
+
+Pinned grammar fact from the fix-up, for the blog and for the compiler
+registry: **GPT-2's built-in ByteLevel regex has NO `(?i:...)` group — its
+contractions are CASE-SENSITIVE** (`'st` matches, `'Ve` does not), while the
+qwen35-4b and llama-3 fixture regexes DO carry `(?i:...)`. Two models, one
+"same" grammar family, different folding semantics — exactly the kind of
+detail the brief warned about ("do not infer a grammar from the name").
+The four-grammar scanner now mirrors each fixture's verbatim regex, and
+GPT-2's number runs are unbounded (`\p{N}+` behavior: `1234567890` is ONE
+pre-token) vs qwen's single `\p{N}`.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

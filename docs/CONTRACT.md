@@ -567,6 +567,60 @@ tokbench policy applies uniformly to all models: encode
 `add_special_tokens=false` (TemplateProcessing inserts nothing), decode
 `skip_special_tokens=false`.
 
+## 7. Multi-model dispatch wiring (design, frozen for the integration track)
+
+Goal: one C ABI, one CLI, six models. The optimization tracks own
+src/model/worker.zig, src/encode/bpe.zig, src/model/index.zig until they
+land; the wiring track must NOT need them — dispatch lives in NEW files plus
+the compiler/encode/decode/CLI/root files it owns.
+
+```
+src/engine.zig (NEW — wiring track owns)
+  pub const Kind = enum { bpe_byte_level, wordpiece, unigram_sentencepiece };
+  pub const Engine = union(Kind) {
+      bpe: struct { model: *bpe Model, worker: *Worker },   // existing path
+      wordpiece: *wordpiece_root.Model,
+      unigram: *unigram_root.Model,
+  };
+  pub fn compile(allocator, json_bytes) !Engine   // family detection + dispatch
+  pub fn destroy(engine) void
+  pub fn encode(engine, text, out_ids ArrayList) !void    // family dispatch
+  pub fn decode(engine, ids, out_bytes ArrayList) !void
+  pub fn count(engine, text) !usize               // BPE family; others = ids length after encode (no count-only shortcut yet — documented)
+```
+
+- **Family detection** (compile.zig/engine.zig): inspect the parsed pipeline —
+  normalizer type + pre_tokenizer component types + model keys:
+  - `model.merges` present + ByteLevel/Sequence pretokenizer → bpe_byte_level
+    (grammar fingerprint selects qwen/gpt2/llama3/deepseek_v4; normalizer
+    variant: NFC | none | empty-Sequence-identity).
+  - `model.max_input_chars_per_word` + BertNormalizer/BertPreTokenizer →
+    wordpiece (delegate: wordpiece/root.zig compileFromJson).
+  - `model.unk_id` + Precompiled/WhitespaceSplit/Metaspace → unigram
+    (delegate: unigram/root.zig compileFromJson).
+  - Anything else → UnsupportedPipeline (fail closed, unchanged).
+- **BPE model config extensions** (compile.zig + model.zig, additive):
+  `grammar` enum gains gpt2_plain_byte_level (built-in case-SENSITIVE
+  contractions, unbounded number runs), llama3_split_byte_level (digit
+  grouping 1-3, no marks in A4 class), deepseek_v4_triple_split (three
+  sequential stages, Isolated gap retention); `normalizer` field
+  {nfc, none, identity}; added-token handling must support: gpt2's added id
+  50256 OVERLAPPING the identical vocab entry, deepseek's alias added ids
+  0..2 plus 128000..129279 (docs/models/*.md id-space sections are
+  authoritative).
+- **encode.zig orchestration**: normalizer mode switch (nfc per-gap / none /
+  identity); grammar passed to scanner.splitWithGrammar; everything else
+  (added-token scan, interleave) unchanged.
+- **abi.zig**: the opaque worker handle wraps engine.zig's Engine (families
+  other than bpe get a worker-less path; cache/backend options are BPE-only —
+  non-BPE families ignore cache_capacity with a documented no-op, backend
+  neon stays ZZ_ERR_INVALID_ARG until M2 lands).
+- **CLI**: inspect/encode/decode/verify work for every family; `compile`
+  (image) stays BPE-family-only until an image format exists for the others
+  (documented limitation, not a stub).
+- **Differential gates**: every model's golden tree (tests/fixtures/golden*/
+  *) wired as root tests; tokbench matrix runs per model after wiring.
+
 ## 5. Integration rules
 
 - Subagents EDIT ONLY: no builds, no tests, no formatters, no cargo/zig
