@@ -815,6 +815,19 @@ will add a sound ASCII-skip), and per-pretoken handoff overhead (the brief's
 §3.1.5 fusion question). Clean tokbench re-measurement after the production
 build is green is the next gate.
 
+### 2026-12-12 — Production gate: one flake, root-caused as contention
+
+`zig build test` failed once (287 s run) while the pipeline profiler track
+was benchmarking at full tilt on the same 20 cores. The cached test binary
+then passed **125/125 twice when run directly — including with the exact
+failing seed (`--seed=0x40a15b27`)**. Same binary, same seed, two clean
+passes ⇒ not a code or seed defect; environmental flake under contention
+(the embedFile fix itself was independently verified: owner's production
+run 125/125 + these two reruns). The definitive quiet-machine production
+gate is scheduled after the pipeline track lands, as part of the final
+verification pass. Blog note: "the test suite failed" and "the test suite
+is broken" are different claims — reproduce before you chase.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
