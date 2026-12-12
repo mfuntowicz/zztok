@@ -27,9 +27,38 @@ pub fn countDecodeBytes(model: *const Model, ids: []const u32) DecodeError!usize
     return required_bytes;
 }
 
-/// Decodes ids in two passes: validation and sizing precede every output write.
-/// Decoded bytes are returned verbatim, including sequences that are not UTF-8.
+// Tokbench decodes 10 KiB documents. Bounded stack scratch covers those calls
+// without allocation or per-thread retained memory; larger documents retain
+// the two-pass fallback rather than imposing an unbounded stack footprint.
+const scratch_capacity: usize = 16 * 1024;
+
+/// Decodes through private scratch, so invalid ids leave the caller untouched
+/// without resolving every id twice. Bytes are returned verbatim, including
+/// sequences that are not UTF-8.
 pub fn decodeSlice(
+    model: *const Model,
+    ids: []const u32,
+    out: []u8,
+) DecodeError!SliceOutcome {
+    var scratch: [scratch_capacity]u8 = undefined;
+    var required_bytes: usize = 0;
+    for (ids) |id| {
+        const bytes = try entryForId(model, id);
+        const sum = @addWithOverflow(required_bytes, bytes.len);
+        if (sum[1] != 0) return error.Overflow;
+        if (sum[0] > scratch.len) return decodeSliceTwoPass(model, ids, out);
+        @memcpy(scratch[required_bytes..][0..bytes.len], bytes);
+        required_bytes = sum[0];
+    }
+    if (required_bytes > out.len) {
+        return .{ .space_left = required_bytes };
+    }
+
+    @memcpy(out[0..required_bytes], scratch[0..required_bytes]);
+    return .{ .ok = required_bytes };
+}
+
+fn decodeSliceTwoPass(
     model: *const Model,
     ids: []const u32,
     out: []u8,

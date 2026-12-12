@@ -236,60 +236,72 @@ impl Engine for Adapter {
     }
 
     fn decode(&mut self, ids: &[u32], out: &mut String) -> Result<(), Unsupported> {
-        let mut written = 0usize;
-        let mut required = 0usize;
-        let status = unsafe {
-            zztok_decode(
-                self.worker(),
-                ids.as_ptr(),
-                ids.len(),
-                ptr::null_mut(),
-                0,
-                &mut written,
-                &mut required,
-            )
-        };
-        if status == ZZ_OK {
-            return Ok(());
-        }
-        if status != ZZ_ERR_SPACE_LEFT {
-            return Err(status_error("zztok_decode probe", status));
-        }
+        // Leave ample room above tokbench's loose four-bytes-per-id estimate,
+        // then use the ABI's exact SPACE_LEFT response only for unusually long
+        // or fragmented tokens. Spare capacity avoids zeroing unused memory.
+        let initial_capacity = ids.len().saturating_mul(8).saturating_add(64);
+        let mut scratch = Vec::with_capacity(initial_capacity);
+        let mut retries = 0;
+        loop {
+            let mut written = 0usize;
+            let mut required = 0usize;
+            let status = unsafe {
+                zztok_decode(
+                    self.worker(),
+                    ids.as_ptr(),
+                    ids.len(),
+                    scratch.as_mut_ptr(),
+                    scratch.capacity(),
+                    &mut written,
+                    &mut required,
+                )
+            };
+            if status == ZZ_OK {
+                if written > scratch.capacity() {
+                    return Err(Unsupported(format!(
+                        "zztok_decode reported {written} bytes in a {}-byte buffer",
+                        scratch.capacity()
+                    )));
+                }
+                // SAFETY: ZZ_OK guarantees that exactly `written` bytes at the
+                // start of the spare capacity were initialized by zztok_decode.
+                unsafe { scratch.set_len(written) };
 
-        let mut scratch = vec![0u8; required];
-        let status = unsafe {
-            zztok_decode(
-                self.worker(),
-                ids.as_ptr(),
-                ids.len(),
-                scratch.as_mut_ptr(),
-                scratch.len(),
-                &mut written,
-                &mut required,
-            )
-        };
-        if status != ZZ_OK {
-            return Err(status_error("zztok_decode", status));
-        }
-        if written > scratch.len() {
-            return Err(Unsupported(format!(
-                "zztok_decode reported {written} bytes in a {}-byte buffer",
-                scratch.len()
-            )));
-        }
-        scratch.truncate(written);
-
-        let decoded = match String::from_utf8(scratch) {
-            Ok(decoded) => decoded,
-            Err(error) => {
-                // Provisional until docs/oracle-semantics.md pins invalid-UTF-8
-                // decode behavior; tokenizers exposes a Rust String, so lossy
-                // conversion is the default interoperability behavior.
-                String::from_utf8_lossy(error.as_bytes()).into_owned()
+                let decoded = match String::from_utf8(scratch) {
+                    Ok(decoded) => decoded,
+                    Err(error) => {
+                        // Provisional until docs/oracle-semantics.md pins invalid-UTF-8
+                        // decode behavior; tokenizers exposes a Rust String, so lossy
+                        // conversion is the default interoperability behavior.
+                        String::from_utf8_lossy(error.as_bytes()).into_owned()
+                    }
+                };
+                out.push_str(&decoded);
+                return Ok(());
             }
-        };
-        out.push_str(&decoded);
-        Ok(())
+            if status != ZZ_ERR_SPACE_LEFT {
+                return Err(status_error("zztok_decode", status));
+            }
+            if retries == 2 {
+                return Err(Unsupported(format!(
+                    "zztok_decode still requested space after 2 retries: \
+                     {required} bytes required for {} ids",
+                    ids.len()
+                )));
+            }
+            if required <= scratch.capacity() {
+                return Err(Unsupported(format!(
+                    "zztok_decode returned ZZ_ERR_SPACE_LEFT although {required} bytes fit in \
+                     {} bytes",
+                    scratch.capacity()
+                )));
+            }
+
+            // The length is still zero, so this reserves the full exact size
+            // reported by the ABI rather than merely adding a shortfall.
+            scratch.reserve(required);
+            retries += 1;
+        }
     }
 
     fn set_threads(&mut self, _threads: usize) -> bool {
