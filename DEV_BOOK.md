@@ -583,6 +583,60 @@ escapes, so the recipe lines are built from ordinary string literals (where
   build their own stage/counter harnesses (tools/bench_bpe.zig,
   tools/bench_cache.zig) with median-of-≥5 protocol.
 
+### 2026-12-12 — External review (gpt-6.3-astra): one P0, one P1, many sharpeners
+
+The design review of the implemented engine came back with a priority table.
+Substance, and what we did with each:
+
+**P0 — the NFC quick-check predicate as written in the contract was unsound.**
+"no decomposable cp AND no nonzero ccc ⇒ identity" misses algorithmic
+composition: U+1100 U+1161 (Hangul L+V jamo) has no decompositions and zero
+CCCs yet composes to U+AC00; Bengali U+09C7 U+09BE → U+09CB is a class-zero
+composition pair. The IMPLEMENTATION had already gone beyond the contract
+(its quick check also rejects Hangul syllables and adjacent compose-pair
+hits), but soundness-vs-the-official-NFC_Quick_Check-property was unproven.
+Action: a fix-up track (VerifyUnicodeNfc) now gates the module on the
+official Unicode 17.0.0 NormalizationTest.txt + DerivedNormalizationProps
+NFC_QC comparison + the reviewer's 8-row audit table (composition blocking,
+equal-CCC stability, CGJ blocking, exclusions, recursive decomposition).
+Blog note: the review was against the CONTRACT TEXT, the implementation had
+outrun it — and we still verify against the official property rather than
+trusting the delta. That is the process working.
+
+**P1 — the BPE kernel's repeated global min-rank search is Θ(n²) on
+merge-heavy pretokens.** A merge creates only TWO new adjacencies; a full
+rescan re-examines everything. Fix pattern: cached-rank linear scan for
+short pretokens + a lazy-invalidating min-heap/tournament keyed
+(rank, position) for long ones, with content-generation validation on pop
+(adjacency alone is insufficient — a piece can absorb another while staying
+adjacent). Routed to the kernel track with the reviewer's design.
+
+**P2-opportunity — the boundary bitmap's clear bit is a PERMANENT boundary.**
+Endpoint bytes of an original pretoken boundary can never change by merging
+elsewhere ⇒ a clear bit proves no future merge can cross it ⇒ partition the
+pretoken into independent BPE subproblems. This subsumes the planned
+"safe cuts" table. Routed to the kernel track.
+
+**Sharpeners routed too**: Pack PairRank into one u64 (18+18+18 bits —
+248,044 < 2^18) → 4 MiB instead of 6–8, one aligned load per probe; ≥201
+base vocab ids are provably UNREACHABLE by byte-initialized merging
+(248,044 − 256 − 247,587), so "vocab membership ⇒ singleton BPE result"
+shortcuts are wrong without per-entry proof (a 248k-entry reachability sweep
+is now running against the oracle); dense-table lookups must not be gated
+behind the bitmap reflexively; cache ownership invariants (no borrowed
+slices retained across evictions — the A→B→A→C→B→A forced-collision test);
+fixed-size cache entries with oversized bypass; "bounded cache ≠ bounded
+memory"; decode lossy-UTF-8 replacement-count edges ([E2 82] etc.);
+scanner audit list (White_Space exact membership incl. U+0085 yes / U+200B
+no; \p{N} = Nd+Nl+No; run-minus-last = one SCALAR not one byte; gap-end
+semantics; id equality is a LOSSY test of split equivalence — assert spans);
+geometric-size adversarial suite 16 B → 64 KiB with per-stage counters and
+the ablation grid.
+
+Dispatch state at this writing: 7 tracks (3 multi-model implementation,
+2 optimization with review routing, 1 unicode soundness fix-up, 1 oracle
+edge-probe sweep) + orchestrator integration.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
