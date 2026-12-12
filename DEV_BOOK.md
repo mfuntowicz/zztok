@@ -730,6 +730,39 @@ Blog note: this is the reviewer's point — "id equality is a LOSSY test of
 pre-tokenizer equivalence" — caught in the wild by our own probe harness,
 then resolved by measuring the right layer (spans, not ids).
 
+### 2026-12-12 — SIMD scanner landed: stage-level 1.04–1.53×, full-corpus identical
+
+`scanner_simd.zig` wraps the verified classifier (`src/simd/ascii.zig`) for
+bounded ASCII class runs; grammar semantics stay in `scanner.zig`. Force-off
+is per call (`splitWithGrammarOptions(..., .{ .use_simd = false })`);
+`split`/`splitWithGrammar` are signature-compatible and default to SIMD.
+
+Evidence gates, all green and independently re-verified (29/29):
+- 41 golden-edge scanner rows: scalar/SIMD spans identical.
+- Exhaustive mixed-alphabet comparisons, both paths, all four grammars.
+- Block-edge tests: 1–48 spaces + NBSP, long mixed runs, newlines, trailing
+  gap ends.
+- Corpus differentials (64-KiB UTF-8-aligned chunks): english 1 MiB/16
+  chunks, chinese 1,048,575 B/17, math-latex 1 MiB/16 — identical spans for
+  every grammar.
+
+Scanner-stage medians (5 rotated runs, MB/s): english qwen 55.5→72.4
+(1.30×), gpt2 86.6→128.7 (1.49×), llama3 64.4→85.5 (1.33×), deepseek
+37.9→43.2 (1.14×); chinese 1.04–1.08× except **deepseek 0.934×** (SIMD
+overhead on short CJK-heavy runs); math-latex 1.13–1.53×.
+
+Open decision (measurement-gated): deepseek-chinese is the one sub-1.0 cell.
+It is a 6.6% STAGE loss — sub-percent end-to-end — but the brief says keep
+only demonstrated wins enabled by default, so the default-on decision waits
+for end-to-end tokbench numbers; a length heuristic (SIMD only when the
+ASCII run budget pays) is the fallback if end-to-end confirms a loss.
+
+Context for the blog: the scanner stage runs 35–196 MB/s scalar while the
+full pipeline ran 9.5 MB/s — the scanner is ~17% of pipeline time on
+english; the BPE kernel and orchestration dominate. This is why the review's
+P1 (quadratic merge search) mattered more than SIMD: fixing the kernel is
+the 2–4× lever, the scanner is the 1.3× lever.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
