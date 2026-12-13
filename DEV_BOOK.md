@@ -1669,6 +1669,49 @@ guest and wrong about the machine. Consequences, measured:
   pin the P-core cluster at host level. Until then every number in this
   repo keeps its "WSL mixed-core scheduling" qualifier.
 
+### 2026-12-13 - HF Jobs: the whole engine ships to x86_64 cloud silicon and stays correct
+
+The tokbench harness now runs as a Hugging Face Job on the `cpu-upgrade`
+flavor (AMD EPYC 7R13, Zen 2, x86_64, 8 vCPU) from a container image built
+by kaniko on `t4-small`. The pipeline: stage the repo (68 MB: source, the
+vendored tokbench workspace, the five headline corpora) -> `hf buckets sync`
+-> `hf containers build --job` (kaniko) -> `hf jobs run`. Toolchain pins in
+the image: Zig 0.17.1 (official tarball) and Rust 1.100.0 (rustup), matching
+the local reference; the engine's `build.rs` drives `zig build lib` inside
+the kaniko build, and the runtime image carries only the binary, the `.so`,
+the data, and `perf`.
+
+Two build failures were the whole debugging story, both environmental:
+1. `linker 'cc' not found` — `debian:bookworm-slim` ships no C compiler, and
+   Rust build scripts (proc-macro2/serde_core/quote) plus the final link need
+   one. Fix: `build-essential` in the builder stage. Zig bundles its own
+   compiler, so it was never the problem.
+2. The first run attempt pulled a non-existent image (the build had failed);
+   deploy.sh now checks the build's own exit status (`PIPESTATUS[0]`, since
+   `| tail` masks it) and aborts before the run.
+
+Results (reps 3, all engines verified against the hf-tokenizers oracle where
+possible) are in `bench/hf-jobs-cpu-upgrade-v1.csv`. Headlines:
+- zztok is **correct on all six models** on x86_64 (verified=True everywhere).
+- zztok beats tokie on qwen35-4b (20.3 vs 10.4), llama-3 (19.8 vs 10.7), and
+  gpt2 (36.0 vs 35.0).
+- tokie reports **verified=False** on deepseek-v4, llama-3, and qwen35-4b —
+  its token counts diverge from the HF oracle there (a tokie correctness gap,
+  not a zztok one).
+- zztok trails tokie on bert-base-uncased (7.4 vs 33.0) and t5-base
+  (5.5 vs 17.5) on x86_64.
+
+The absolute x86_64 numbers sit well below the aarch64 ones (qwen zztok 20.3
+here vs 44-63 locally) for two reasons: the cloud EPYC single-core is slower
+than the local X925, and — the key architectural finding — **Zig's default
+x86_64 target emits SSE2, not AVX2**. zztok's portable `@Vector` SIMD
+auto-lowers to 128-bit SSE2 here. An AVX2 build (256-bit) is the obvious
+next lever for the compute-bound models (bert wordpiece, t5 unigram), and is
+tracked as separate work, not part of this deployment.
+
+`perf` is installed in the image but the PMU is unavailable inside the
+container (expected); the entrypoint probes and degrades quietly.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
