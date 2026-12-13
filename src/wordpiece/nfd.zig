@@ -7,12 +7,39 @@ const HangulDecomposition = struct {
     len: u8,
 };
 
+/// Counts code points entering decomposition, including recursive children.
+/// Direct ASCII input runs bypass decomposition and therefore are not counted.
+pub const Stats = struct {
+    ascii_code_point_count: u64 = 0,
+    non_ascii_code_point_count: u64 = 0,
+};
+
 /// Appends NFD using the Unicode 9.0.0 tables pinned by the BERT oracle's
 /// unicode-normalization-alignments 0.1.12 dependency.
 pub fn nfd(
     allocator: std.mem.Allocator,
     text: []const u8,
     out: *std.ArrayList(u8),
+) !void {
+    return nfdImpl(allocator, text, out, false, undefined);
+}
+
+/// Appends NFD and accumulates decomposition diagnostics without allocating.
+pub fn nfdWithStats(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(u8),
+    stats: *Stats,
+) !void {
+    return nfdImpl(allocator, text, out, true, stats);
+}
+
+fn nfdImpl(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(u8),
+    comptime profile: bool,
+    stats: *Stats,
 ) !void {
     if (isAscii(text)) {
         try out.appendSlice(allocator, text);
@@ -23,9 +50,31 @@ pub fn nfd(
     defer decomposed.deinit(allocator);
     var index: usize = 0;
     while (index < text.len) {
+        if (text[index] < 0x80) {
+            const run_start = index;
+            while (index < text.len) : (index += 1) {
+                if (text[index] >= 0x80) break;
+            }
+            const ascii_run = text[run_start..index];
+            try decomposed.ensureUnusedCapacity(allocator, ascii_run.len);
+            const output_start = decomposed.items.len;
+            decomposed.items.len += ascii_run.len;
+            for (decomposed.items[output_start..], ascii_run) |*target, byte| {
+                target.* = byte;
+            }
+            continue;
+        }
+
         const decoded = try utf8.decodeAt(text, index);
         index += decoded.len;
-        try appendDecomposed(allocator, decoded.code_point, &decomposed, 0);
+        try appendDecomposed(
+            allocator,
+            decoded.code_point,
+            &decomposed,
+            0,
+            profile,
+            stats,
+        );
     }
 
     for (decomposed.items) |code_point| {
@@ -38,7 +87,16 @@ fn appendDecomposed(
     code_point: u21,
     out: *std.ArrayList(u21),
     depth: u8,
+    comptime profile: bool,
+    stats: *Stats,
 ) !void {
+    if (code_point < 0x80) {
+        if (profile) stats.ascii_code_point_count += 1;
+        try out.append(allocator, code_point);
+        return;
+    }
+    if (profile) stats.non_ascii_code_point_count += 1;
+
     if (decomposeHangul(code_point)) |hangul| {
         var index: usize = 0;
         while (index < hangul.len) : (index += 1) {
@@ -51,7 +109,7 @@ fn appendDecomposed(
         // Recursive expansion is bounded by the complete Unicode 9 table.
         std.debug.assert(depth < tables.max_canonical_decomposition_depth);
         for (mapping) |child| {
-            try appendDecomposed(allocator, child, out, depth + 1);
+            try appendDecomposed(allocator, child, out, depth + 1, profile, stats);
         }
         return;
     }

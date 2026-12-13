@@ -243,43 +243,234 @@ fn splitDeepseek(
     out: *std.ArrayList(Split),
     use_simd: bool,
 ) !void {
-    var digit_splits: std.ArrayList(Split) = .empty;
-    defer digit_splits.deinit(allocator);
-    try splitIsolatedOptions(
-        allocator,
-        text,
-        .deepseek_digits,
-        0,
-        &digit_splits,
-        use_simd,
-    );
+    if (use_simd) {
+        try splitDeepseekStreaming(allocator, text, out, true);
+    } else {
+        try splitDeepseekStreaming(allocator, text, out, false);
+    }
+}
 
-    var cjk_splits: std.ArrayList(Split) = .empty;
-    defer cjk_splits.deinit(allocator);
-    for (digit_splits.items) |range| {
-        const base_offset: usize = range.start;
-        const piece = text[range.start..range.end];
-        try splitIsolatedOptions(
-            allocator,
-            piece,
-            .deepseek_cjk,
-            base_offset,
-            &cjk_splits,
-            use_simd,
-        );
+const DeepseekRange = struct {
+    start: usize,
+    end: usize,
+};
+
+const DeepseekDigitRange = struct {
+    range: DeepseekRange,
+    all_ascii: bool,
+};
+
+const DeepseekDigitMatch = struct {
+    end: usize,
+    all_ascii: bool,
+};
+
+/// Yield the same matched and unmatched ranges as isolated digit splitting.
+/// ASCII provenance is recorded as the digit matcher consumes each range so
+/// the CJK stage can be bypassed without a separate classification pass.
+const DeepseekDigitRangeIterator = struct {
+    text: []const u8,
+    index: usize = 0,
+    gap_start: usize = 0,
+    gap_all_ascii: bool = true,
+    pending_match: ?DeepseekDigitRange = null,
+
+    fn init(text: []const u8) DeepseekDigitRangeIterator {
+        return .{ .text = text };
     }
 
-    for (cjk_splits.items) |range| {
-        const base_offset: usize = range.start;
-        const piece = text[range.start..range.end];
-        try splitIsolatedOptions(
-            allocator,
-            piece,
-            .deepseek_general,
-            base_offset,
-            out,
-            use_simd,
-        );
+    fn next(
+        self: *DeepseekDigitRangeIterator,
+        comptime use_simd: bool,
+    ) !?DeepseekDigitRange {
+        std.debug.assert(self.index <= self.text.len);
+        std.debug.assert(self.gap_start <= self.index);
+
+        if (self.pending_match) |matched| {
+            self.pending_match = null;
+            return matched;
+        }
+
+        while (self.index < self.text.len) {
+            const match_start = self.index;
+            if (try matchDeepseekDigitsFastDetailed(
+                self.text,
+                match_start,
+                use_simd,
+            )) |matched| {
+                std.debug.assert(matched.end > match_start);
+                std.debug.assert(matched.end <= self.text.len);
+                const matched_range = DeepseekDigitRange{
+                    .range = .{
+                        .start = match_start,
+                        .end = matched.end,
+                    },
+                    .all_ascii = matched.all_ascii,
+                };
+                self.index = matched.end;
+
+                if (self.gap_start < match_start) {
+                    const gap = DeepseekDigitRange{
+                        .range = .{
+                            .start = self.gap_start,
+                            .end = match_start,
+                        },
+                        .all_ascii = self.gap_all_ascii,
+                    };
+                    self.pending_match = matched_range;
+                    self.gap_start = matched.end;
+                    self.gap_all_ascii = true;
+                    return gap;
+                }
+
+                self.gap_start = matched.end;
+                self.gap_all_ascii = true;
+                return matched_range;
+            }
+
+            if (self.text[match_start] >= 0x80) self.gap_all_ascii = false;
+            const decoded = try decodeAt(self.text, match_start);
+            self.index += decoded.len;
+        }
+
+        if (self.gap_start < self.text.len) {
+            const gap = DeepseekDigitRange{
+                .range = .{
+                    .start = self.gap_start,
+                    .end = self.text.len,
+                },
+                .all_ascii = self.gap_all_ascii,
+            };
+            self.gap_start = self.text.len;
+            self.gap_all_ascii = true;
+            return gap;
+        }
+        return null;
+    }
+};
+
+/// Apply isolated CJK matching inside one digit range. The bounded slice
+/// prevents a match from crossing that earlier stage's boundary; returned
+/// offsets remain relative to the original input.
+const DeepseekCjkRangeIterator = struct {
+    text: []const u8,
+    base_offset: usize,
+    index: usize = 0,
+    gap_start: usize = 0,
+    pending_match: ?DeepseekRange = null,
+
+    fn init(text: []const u8, range: DeepseekRange) DeepseekCjkRangeIterator {
+        std.debug.assert(range.start < range.end);
+        std.debug.assert(range.end <= text.len);
+        return .{
+            .text = text[range.start..range.end],
+            .base_offset = range.start,
+        };
+    }
+
+    fn next(self: *DeepseekCjkRangeIterator) !?DeepseekRange {
+        std.debug.assert(self.index <= self.text.len);
+        std.debug.assert(self.gap_start <= self.index);
+
+        if (self.pending_match) |matched| {
+            self.pending_match = null;
+            return matched;
+        }
+
+        while (self.index < self.text.len) {
+            const match_start = self.index;
+            if (try matchDeepseekCjkFast(self.text, match_start)) |match_end| {
+                std.debug.assert(match_end > match_start);
+                std.debug.assert(match_end <= self.text.len);
+                const matched_range = DeepseekRange{
+                    .start = self.base_offset + match_start,
+                    .end = self.base_offset + match_end,
+                };
+                self.index = match_end;
+
+                if (self.gap_start < match_start) {
+                    const gap = DeepseekRange{
+                        .start = self.base_offset + self.gap_start,
+                        .end = self.base_offset + match_start,
+                    };
+                    self.pending_match = matched_range;
+                    self.gap_start = match_end;
+                    return gap;
+                }
+
+                self.gap_start = match_end;
+                return matched_range;
+            }
+
+            const decoded = try decodeAt(self.text, match_start);
+            self.index += decoded.len;
+        }
+
+        if (self.gap_start < self.text.len) {
+            const gap = DeepseekRange{
+                .start = self.base_offset + self.gap_start,
+                .end = self.base_offset + self.text.len,
+            };
+            self.gap_start = self.text.len;
+            return gap;
+        }
+        return null;
+    }
+};
+
+fn splitDeepseekGeneralRange(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    range: DeepseekRange,
+    out: *std.ArrayList(Split),
+    comptime use_simd: bool,
+) !void {
+    std.debug.assert(range.start < range.end);
+    std.debug.assert(range.end <= text.len);
+    try splitIsolated(
+        allocator,
+        text[range.start..range.end],
+        .deepseek_general,
+        range.start,
+        out,
+        use_simd,
+    );
+}
+
+/// Stream the three ordered isolation stages without materializing their
+/// intermediate range arrays. Every stage still evaluates the same bounded
+/// slices as the original pipeline, including their independent gap ends.
+fn splitDeepseekStreaming(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(Split),
+    comptime use_simd: bool,
+) !void {
+    var digits = DeepseekDigitRangeIterator.init(text);
+    while (try digits.next(use_simd)) |digit| {
+        if (digit.all_ascii) {
+            // Every CJK production starts with a non-ASCII scalar, so this
+            // stage would emit one unmatched range identical to its input.
+            try splitDeepseekGeneralRange(
+                allocator,
+                text,
+                digit.range,
+                out,
+                use_simd,
+            );
+            continue;
+        }
+
+        var cjk = DeepseekCjkRangeIterator.init(text, digit.range);
+        while (try cjk.next()) |cjk_range| {
+            try splitDeepseekGeneralRange(
+                allocator,
+                text,
+                cjk_range,
+                out,
+                use_simd,
+            );
+        }
     }
 }
 
@@ -893,14 +1084,66 @@ fn matchDeepseekDigitsFast(
     index: usize,
     comptime use_simd: bool,
 ) !?usize {
+    if (try matchDeepseekDigitsFastDetailed(text, index, use_simd)) |matched| {
+        return matched.end;
+    }
+    return null;
+}
+
+fn matchDeepseekDigitsFastDetailed(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?DeepseekDigitMatch {
     std.debug.assert(index < text.len);
     if (text[index] < 0x80) {
         // Most English positions cannot begin this stage. Reject them before
         // UTF-8 decoding and the Unicode number-range search.
         if (ascii_byte_classes[text[index]] != .digit) return null;
-        if (asciiTripleNumberRunEndFast(text, index)) |end| return end;
+        if (asciiTripleNumberRunEndFast(text, index)) |end| {
+            return .{ .end = end, .all_ascii = true };
+        }
     }
-    return numberRunEnd(text, index, .triple, use_simd);
+    return deepseekNumberRunEndDetailed(text, index, use_simd);
+}
+
+/// Preserve the three-Number production while recording only scalars consumed
+/// by the match. A non-ASCII scalar beyond the match must not poison the proof.
+fn deepseekNumberRunEndDetailed(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?DeepseekDigitMatch {
+    var cursor = index;
+    var decoded = try decodeAt(text, cursor);
+    if (!categories.isNumber(decoded.code_point)) return null;
+
+    const count_max: usize = 3;
+    var count: usize = 0;
+    var all_ascii = true;
+    while (cursor < text.len) {
+        if (count == count_max) break;
+        if (use_simd) {
+            if (text[cursor] < 0x80) {
+                // The cap counts scalars. ASCII digits are one byte, so the
+                // same cap safely bounds each classified range.
+                const remaining = count_max - count;
+                const limit = @min(text.len, cursor + remaining);
+                const next = scanner_simd.runEnd(text, cursor, limit, .number);
+                count += next - cursor;
+                cursor = next;
+                if (count == count_max) break;
+                if (cursor == text.len) break;
+            }
+        }
+        decoded = try decodeAt(text, cursor);
+        if (!categories.isNumber(decoded.code_point)) break;
+        if (decoded.len != 1) all_ascii = false;
+        cursor += decoded.len;
+        count += 1;
+    }
+    std.debug.assert(count > 0);
+    return .{ .end = cursor, .all_ascii = all_ascii };
 }
 
 fn matchDeepseekCjkFast(text: []const u8, index: usize) !?usize {
@@ -1912,7 +2155,7 @@ test "scanner covers every exhaustive short mixed-category string" {
     // multibyte, and combining-code-point atoms, then assert exact coverage and
     // differential equivalence with the reference matcher.
     const atoms = [_][]const u8{
-        "a", " ", "\r", "\n", "'", "\"", "t", ".", "1",
+        "a",        " ", "\r", "\n", "'", "\"", "t", ".", "1",
         "é",
         "\u{0308}",
     };
@@ -2012,7 +2255,8 @@ test "DeepSeek sequential Split composition preserves earlier boundaries" {
         &.{ "中文", "abc", "ひらがな", "123", "カタカナ", "!hello" },
     );
     try expectGrammarSplitTexts(.deepseek_v4, "!hello ?World !é", &.{
-        "!hello", " ?", "World", " !", "é",
+        "!hello", " ?", "World", " !",
+        "é",
     });
     try expectGrammarSplitTexts(
         .deepseek_v4,
@@ -2441,7 +2685,9 @@ test "GPT-2 covers every exhaustive short mixed-category string" {
     // Include marks, NBSP, and a non-ASCII number so coverage alone cannot be
     // satisfied by an ASCII-only approximation of the built-in grammar.
     const atoms = [_][]const u8{
-        "a", " ", "\n", "'", "!", "1", "é", "\u{0308}", "\u{00A0}",
+        "a",        " ",        "\n", "'", "!", "1",
+        "é",
+        "\u{0308}", "\u{00A0}",
     };
     try expectExhaustiveCoverage(.gpt2, &atoms, 4);
 }
@@ -2459,10 +2705,10 @@ test "DeepSeek covers every exhaustive short staged-grammar string" {
     // NUL exercises retained unmatched gaps; the CJK atoms cross all three
     // stages. Every output range must remain nonempty and contiguous.
     const atoms = [_][]const u8{
-        "a", " ", "\n", "!", "1", "\x00", "\u{0308}",
+        "a",        " ",        "\n",       "!", "1", "\x00", "\u{0308}",
         "\u{4E00}", "\u{30A0}", "\u{30FF}",
     };
-    try expectExhaustiveCoverage(.deepseek_v4, &atoms, 3);
+    try expectExhaustiveCoverage(.deepseek_v4, &atoms, 4);
 }
 
 test "SIMD matches scalar across block edges and multibyte whitespace tails" {
@@ -2533,9 +2779,9 @@ test "new grammars reject malformed UTF-8" {
     // Rust &str cannot represent these inputs, so native rejection is tested
     // independently of the oracle fixtures for every newly selectable grammar.
     const malformed = [_][]const u8{
-        "\x80", "\xc0\x80", "\xe0\x80\x80", "\xed\xa0\x80",
-        "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80",
-        "\xe2\x82", "valid\xff",
+        "\x80",             "\xc0\x80",         "\xe0\x80\x80",     "\xed\xa0\x80",
+        "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xe2\x82",
+        "valid\xff",
     };
     for ([_]Grammar{ .gpt2, .llama3, .deepseek_v4 }) |grammar| {
         for (malformed) |text| {

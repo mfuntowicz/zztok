@@ -7,6 +7,20 @@ pub const Entry = struct {
     score: f64,
 };
 
+const ChildLayout = enum(u8) {
+    empty,
+    small,
+    sorted,
+    dense,
+};
+
+const FinalNode = struct {
+    terminal_id: u32,
+    child_offset: u32,
+    child_count: u16,
+    layout: ChildLayout,
+};
+
 const TrieNode = struct {
     terminal_id: u32 = none,
     first_edge: u32 = none,
@@ -32,6 +46,10 @@ const Arc = struct {
     unknown: bool,
 };
 
+const alphabet_size = 256;
+const small_child_count_max = 4;
+const sorted_child_count_max = 32;
+
 fn findEdge(nodes: []const TrieNode, edges: []const TrieEdge, node: u32, byte: u8) ?TrieEdge {
     var edge_index = nodes[node].first_edge;
     while (edge_index != none) {
@@ -41,39 +59,250 @@ fn findEdge(nodes: []const TrieNode, edges: []const TrieEdge, node: u32, byte: u
     }
     return null;
 }
-/// Keeps every sibling chain in its original order while making the chain
-/// contiguous, so Viterbi's repeated trie probes do not chase vocabulary-order
-/// insertion links across the edge allocation.
-fn compactEdges(
-    allocator: std.mem.Allocator,
-    nodes: []TrieNode,
-    linked_edges: []const TrieEdge,
-) ![]TrieEdge {
-    const compacted = try allocator.alloc(TrieEdge, linked_edges.len);
-    errdefer allocator.free(compacted);
-    var compacted_count: usize = 0;
-    for (nodes) |*node| {
-        const first_edge = node.first_edge;
-        if (first_edge == none) continue;
-        node.first_edge = @intCast(compacted_count);
-        var linked_index = first_edge;
-        while (linked_index != none) {
-            const linked = linked_edges[linked_index];
-            compacted[compacted_count] = .{
-                .byte = linked.byte,
-                .target = linked.target,
-                .next = if (linked.next == none)
-                    none
-                else
-                    @intCast(compacted_count + 1),
-            };
-            compacted_count += 1;
-            linked_index = linked.next;
+
+fn childLayout(node_index: u32, child_count: u16) ChildLayout {
+    if (child_count == 0) return .empty;
+    if (child_count <= small_child_count_max) return .small;
+
+    // The root already has a direct table, so its diagnostic fallback shares
+    // the sorted representation instead of allocating a second dense table.
+    if (node_index == 0) return .sorted;
+    if (child_count <= sorted_child_count_max) return .sorted;
+    return .dense;
+}
+
+fn countChildren(node: TrieNode, edges: []const TrieEdge) !u16 {
+    var child_count: u16 = 0;
+    var edge_index = node.first_edge;
+    var remaining_edges = edges.len;
+    while (edge_index != none) {
+        if (remaining_edges == 0) return error.InvalidVocab;
+        if (@as(usize, edge_index) >= edges.len) return error.InvalidVocab;
+        if (child_count == alphabet_size) return error.InvalidVocab;
+        child_count += 1;
+        remaining_edges -= 1;
+        edge_index = edges[edge_index].next;
+    }
+    return child_count;
+}
+
+fn sortChildren(keys: []u8, targets: []u32) void {
+    std.debug.assert(keys.len == targets.len);
+    std.debug.assert(keys.len <= alphabet_size);
+
+    // Stable insertion sort keeps the original order of any duplicate keys;
+    // the lower-bound lookup below therefore retains findEdge's first match.
+    var index: usize = 1;
+    while (index < keys.len) : (index += 1) {
+        const key = keys[index];
+        const target = targets[index];
+        var position = index;
+        while (position > 0) {
+            if (keys[position - 1] <= key) break;
+            keys[position] = keys[position - 1];
+            targets[position] = targets[position - 1];
+            position -= 1;
+        }
+        keys[position] = key;
+        targets[position] = target;
+    }
+}
+
+fn findLinearChild(keys: []const u8, targets: []const u32, byte: u8) ?u32 {
+    std.debug.assert(keys.len == targets.len);
+    for (keys, 0..) |key, index| {
+        if (key == byte) return targets[index];
+    }
+    return null;
+}
+
+fn findSortedChild(keys: []const u8, targets: []const u32, byte: u8) ?u32 {
+    std.debug.assert(keys.len == targets.len);
+    var left: usize = 0;
+    var right = keys.len;
+    while (left < right) {
+        const middle = left + @divFloor(right - left, 2);
+        if (keys[middle] < byte) {
+            left = middle + 1;
+        } else {
+            right = middle;
         }
     }
-    std.debug.assert(compacted_count == linked_edges.len);
-    return compacted;
+    if (left == keys.len) return null;
+    if (keys[left] != byte) return null;
+    return targets[left];
 }
+
+const FinalizedTrie = struct {
+    nodes: []const FinalNode,
+    child_keys: []const u8,
+    child_targets: []const u32,
+    dense_targets: []const u32,
+    root_edges: [alphabet_size]u32,
+
+    fn init(
+        allocator: std.mem.Allocator,
+        linked_nodes: []const TrieNode,
+        linked_edges: []const TrieEdge,
+    ) !FinalizedTrie {
+        if (linked_nodes.len == 0) return error.InvalidVocab;
+        if (linked_nodes.len > @as(usize, none)) return error.InvalidVocab;
+        if (linked_edges.len > @as(usize, none)) return error.InvalidVocab;
+
+        const final_nodes = try allocator.alloc(FinalNode, linked_nodes.len);
+        errdefer allocator.free(final_nodes);
+        var indexed_edge_count: usize = 0;
+        var dense_node_count: usize = 0;
+        var total_child_count: usize = 0;
+        for (linked_nodes, 0..) |linked_node, node_index| {
+            const child_count = try countChildren(linked_node, linked_edges);
+            const layout = childLayout(@intCast(node_index), child_count);
+            var child_offset: u32 = none;
+            switch (layout) {
+                .empty => {},
+                .small, .sorted => {
+                    if (indexed_edge_count > @as(usize, none)) {
+                        return error.InvalidVocab;
+                    }
+                    child_offset = @intCast(indexed_edge_count);
+                    indexed_edge_count += @as(usize, child_count);
+                },
+                .dense => {
+                    const dense_offset = std.math.mul(
+                        usize,
+                        dense_node_count,
+                        alphabet_size,
+                    ) catch return error.InvalidVocab;
+                    if (dense_offset > @as(usize, none)) return error.InvalidVocab;
+                    child_offset = @intCast(dense_offset);
+                    dense_node_count += 1;
+                },
+            }
+            total_child_count += @as(usize, child_count);
+            final_nodes[node_index] = .{
+                .terminal_id = linked_node.terminal_id,
+                .child_offset = child_offset,
+                .child_count = child_count,
+                .layout = layout,
+            };
+        }
+        if (total_child_count != linked_edges.len) return error.InvalidVocab;
+        if (indexed_edge_count > @as(usize, none)) return error.InvalidVocab;
+        const dense_slot_count = std.math.mul(
+            usize,
+            dense_node_count,
+            alphabet_size,
+        ) catch return error.InvalidVocab;
+        if (dense_slot_count > @as(usize, none)) return error.InvalidVocab;
+
+        const child_keys = try allocator.alloc(u8, indexed_edge_count);
+        errdefer allocator.free(child_keys);
+        const child_targets = try allocator.alloc(u32, indexed_edge_count);
+        errdefer allocator.free(child_targets);
+        const dense_targets = try allocator.alloc(u32, dense_slot_count);
+        errdefer allocator.free(dense_targets);
+        @memset(dense_targets, none);
+        var root_edges: [alphabet_size]u32 = @splat(none);
+
+        for (final_nodes, 0..) |final_node, node_index| {
+            const child_count: usize = final_node.child_count;
+            const child_offset: usize = final_node.child_offset;
+            var edge_index = linked_nodes[node_index].first_edge;
+            var child_position: usize = 0;
+            while (child_position < child_count) : (child_position += 1) {
+                if (edge_index == none) return error.InvalidVocab;
+                if (@as(usize, edge_index) >= linked_edges.len) {
+                    return error.InvalidVocab;
+                }
+                const edge = linked_edges[edge_index];
+                if (@as(usize, edge.target) >= linked_nodes.len) {
+                    return error.InvalidVocab;
+                }
+                if (node_index == 0) {
+                    if (root_edges[edge.byte] == none) {
+                        root_edges[edge.byte] = edge.target;
+                    }
+                }
+                switch (final_node.layout) {
+                    .empty => return error.InvalidVocab,
+                    .small, .sorted => {
+                        const destination = child_offset + child_position;
+                        child_keys[destination] = edge.byte;
+                        child_targets[destination] = edge.target;
+                    },
+                    .dense => {
+                        const destination = child_offset + @as(usize, edge.byte);
+                        if (dense_targets[destination] == none) {
+                            dense_targets[destination] = edge.target;
+                        }
+                    },
+                }
+                edge_index = edge.next;
+            }
+            if (edge_index != none) return error.InvalidVocab;
+            if (final_node.layout == .sorted) {
+                sortChildren(
+                    child_keys[child_offset..][0..child_count],
+                    child_targets[child_offset..][0..child_count],
+                );
+            }
+        }
+
+        return .{
+            .nodes = final_nodes,
+            .child_keys = child_keys,
+            .child_targets = child_targets,
+            .dense_targets = dense_targets,
+            .root_edges = root_edges,
+        };
+    }
+
+    fn deinit(self: *FinalizedTrie, allocator: std.mem.Allocator) void {
+        allocator.free(self.dense_targets);
+        allocator.free(self.child_targets);
+        allocator.free(self.child_keys);
+        allocator.free(self.nodes);
+        self.* = undefined;
+    }
+
+    fn findChild(
+        self: *const FinalizedTrie,
+        node: u32,
+        byte: u8,
+        use_root_index: bool,
+    ) ?u32 {
+        std.debug.assert(@as(usize, node) < self.nodes.len);
+        if (use_root_index) {
+            if (node == 0) {
+                const target = self.root_edges[byte];
+                if (target == none) return null;
+                return target;
+            }
+        }
+
+        const final_node = self.nodes[node];
+        const child_offset: usize = final_node.child_offset;
+        const child_count: usize = final_node.child_count;
+        return switch (final_node.layout) {
+            .empty => null,
+            .small => findLinearChild(
+                self.child_keys[child_offset..][0..child_count],
+                self.child_targets[child_offset..][0..child_count],
+                byte,
+            ),
+            .sorted => findSortedChild(
+                self.child_keys[child_offset..][0..child_count],
+                self.child_targets[child_offset..][0..child_count],
+                byte,
+            ),
+            .dense => blk: {
+                const target = self.dense_targets[child_offset + @as(usize, byte)];
+                if (target == none) break :blk null;
+                break :blk target;
+            },
+        };
+    }
+};
 
 fn relax(node: *PathNode, score: f64, start: usize, token_id: u32, unknown: bool) void {
     // Strict comparison is the tie-breaking rule: the path discovered first
@@ -92,9 +321,7 @@ pub const Vocabulary = struct {
     strings: []const u8,
     offsets: []const u32,
     scores: []const f64,
-    nodes: []const TrieNode,
-    edges: []const TrieEdge,
-    root_edges: [256]u32,
+    trie: FinalizedTrie,
     /// Diagnostic force-off switches; production defaults to both fast paths.
     use_small_word_scratch: bool,
     use_root_index: bool,
@@ -177,25 +404,15 @@ pub const Vocabulary = struct {
         }
 
         const owned_nodes = try nodes.toOwnedSlice(allocator);
-        errdefer allocator.free(owned_nodes);
+        defer allocator.free(owned_nodes);
         const linked_edges = try edges.toOwnedSlice(allocator);
         defer allocator.free(linked_edges);
-        const owned_edges = try compactEdges(allocator, owned_nodes, linked_edges);
-        errdefer allocator.free(owned_edges);
-        var root_edges: [256]u32 = @splat(none);
-        var root_edge_index = owned_nodes[0].first_edge;
-        while (root_edge_index != none) {
-            const edge = owned_edges[root_edge_index];
-            root_edges[edge.byte] = root_edge_index;
-            root_edge_index = edge.next;
-        }
+        const finalized_trie = try FinalizedTrie.init(allocator, owned_nodes, linked_edges);
         return .{
             .strings = strings,
             .offsets = offsets,
             .scores = scores,
-            .nodes = owned_nodes,
-            .edges = owned_edges,
-            .root_edges = root_edges,
+            .trie = finalized_trie,
             .use_small_word_scratch = true,
             .use_root_index = true,
             .use_reverse_emit = true,
@@ -207,8 +424,7 @@ pub const Vocabulary = struct {
     }
 
     pub fn deinit(self: *Vocabulary) void {
-        self.allocator.free(self.edges);
-        self.allocator.free(self.nodes);
+        self.trie.deinit(self.allocator);
         self.allocator.free(self.scores);
         self.allocator.free(self.offsets);
         self.allocator.free(self.strings);
@@ -228,15 +444,8 @@ pub const Vocabulary = struct {
         return self.strings[start..end];
     }
 
-    fn findVocabularyEdge(self: *const Vocabulary, node: u32, byte: u8) ?TrieEdge {
-        if (self.use_root_index) {
-            if (node == 0) {
-                const edge_index = self.root_edges[byte];
-                if (edge_index == none) return null;
-                return self.edges[edge_index];
-            }
-        }
-        return findEdge(self.nodes, self.edges, node, byte);
+    fn findChild(self: *const Vocabulary, node: u32, byte: u8) ?u32 {
+        return self.trie.findChild(node, byte, self.use_root_index);
     }
 
     fn enumerate(
@@ -251,10 +460,9 @@ pub const Vocabulary = struct {
         var has_scalar_candidate = false;
         while (end < bytes.len) {
             if (end - start >= self.max_piece_bytes) break;
-            const edge = self.findVocabularyEdge(node_index, bytes[end]) orelse break;
-            node_index = edge.target;
+            node_index = self.findChild(node_index, bytes[end]) orelse break;
             end += 1;
-            const token_id = self.nodes[node_index].terminal_id;
+            const token_id = self.trie.nodes[node_index].terminal_id;
             if (token_id != none) {
                 const token_len = end - start;
                 if (token_len == scalar_len) has_scalar_candidate = true;
@@ -414,6 +622,69 @@ pub const Vocabulary = struct {
         }
     }
 };
+
+test "adaptive finalized children exhaustively match linked trie lookups" {
+    // Every layout, including the direct root and its fallback, is compared
+    // with the original chain walk for every possible byte hit and miss.
+    const fanouts = [_]u16{ 256, 0, 1, 4, 5, 32, 33, 256 };
+    const edge_count = 256 + 0 + 1 + 4 + 5 + 32 + 33 + 256;
+    var linked_nodes: [fanouts.len]TrieNode = @splat(.{});
+    var linked_edges: [edge_count]TrieEdge = undefined;
+    var linked_edge_count: usize = 0;
+    for (fanouts, 0..) |fanout, node_index| {
+        var first_edge: u32 = none;
+        var child_index: usize = 0;
+        while (child_index < @as(usize, fanout)) : (child_index += 1) {
+            linked_edges[linked_edge_count] = .{
+                .byte = @intCast(child_index),
+                .target = @intCast((node_index + child_index) % fanouts.len),
+                .next = first_edge,
+            };
+            first_edge = @intCast(linked_edge_count);
+            linked_edge_count += 1;
+        }
+        linked_nodes[node_index] = .{
+            .terminal_id = @intCast(node_index),
+            .first_edge = first_edge,
+        };
+    }
+    std.debug.assert(linked_edge_count == linked_edges.len);
+
+    var finalized = try FinalizedTrie.init(
+        std.testing.allocator,
+        &linked_nodes,
+        &linked_edges,
+    );
+    defer finalized.deinit(std.testing.allocator);
+    for (linked_nodes, 0..) |linked_node, node_index| {
+        try std.testing.expectEqual(
+            linked_node.terminal_id,
+            finalized.nodes[node_index].terminal_id,
+        );
+        var byte_value: u16 = 0;
+        while (byte_value < alphabet_size) : (byte_value += 1) {
+            const byte: u8 = @intCast(byte_value);
+            const expected: ?u32 = if (findEdge(
+                &linked_nodes,
+                &linked_edges,
+                @intCast(node_index),
+                byte,
+            )) |edge| edge.target else null;
+            const actual_indexed = finalized.findChild(
+                @intCast(node_index),
+                byte,
+                true,
+            );
+            try std.testing.expectEqual(expected, actual_indexed);
+            const actual_fallback = finalized.findChild(
+                @intCast(node_index),
+                byte,
+                false,
+            );
+            try std.testing.expectEqual(expected, actual_fallback);
+        }
+    }
+}
 
 test "Viterbi chooses the maximum-score segmentation with f64 arithmetic" {
     // The split ▁token + ization outranks both the whole word and paths that
