@@ -11,6 +11,43 @@ const AsciiAction = struct {
 const ascii_clean_actions = makeAsciiActions(false);
 const ascii_normalized_actions = makeAsciiActions(true);
 
+/// Combines ASCII cleaning, lowercasing, and splitting into one table lookup.
+/// Non-ASCII entries are never read because the streaming dispatcher proves
+/// that the complete gap is ASCII before selecting this table.
+pub const AsciiStreamAction = union(enum) {
+    drop,
+    whitespace,
+    word_byte: u8,
+    punctuation_byte: u8,
+};
+
+const ascii_stream_actions = makeAsciiStreamActions();
+
+fn makeAsciiStreamActions() [256]AsciiStreamAction {
+    var actions: [256]AsciiStreamAction = @splat(.drop);
+    for (0..128) |index| {
+        const byte: u8 = @intCast(index);
+        const normalized = ascii_normalized_actions[index];
+        if (normalized.action == .drop) {
+            actions[index] = .drop;
+            continue;
+        }
+        const code_point: u21 = switch (normalized.action) {
+            .copy => byte,
+            .replace => normalized.replacement,
+            .drop, .slow => unreachable,
+        };
+        if (tables.isWhitespace(code_point)) {
+            actions[index] = .whitespace;
+        } else if (std.ascii.isPunctuation(@intCast(code_point))) {
+            actions[index] = .{ .punctuation_byte = @intCast(code_point) };
+        } else {
+            actions[index] = .{ .word_byte = @intCast(code_point) };
+        }
+    }
+    return actions;
+}
+
 /// Builds the complete ASCII behavior for the pinned lowercase, accent-stripping
 /// configuration. Non-ASCII bytes stay in the original Unicode pipeline.
 fn makeAsciiActions(comptime lowercase: bool) [256]AsciiAction {
@@ -107,6 +144,55 @@ pub fn normalize(
     defer decomposed.deinit(allocator);
     try nfd.nfd(allocator, cleaned.items, &decomposed);
     try stripAccentsAndLowercase(allocator, decomposed.items, out);
+}
+
+/// Streams the same pinned stages as normalize without constructing cleaned,
+/// decomposed, or normalized gap buffers. The receiver accepts decomposed
+/// scalars from nfd.decomposeScalar and owns canonical ordering, Mn removal,
+/// lowercasing, splitting, and bounded word accumulation.
+pub fn stream(context: anytype, text: []const u8) !void {
+    if (isAscii(text)) {
+        // Wholly ASCII input has no decomposition or ordering work. Cleaning,
+        // lowercasing, and punctuation isolation share this single dispatch.
+        for (text) |byte| {
+            try context.onAsciiStreamAction(ascii_stream_actions[byte]);
+        }
+        return;
+    }
+
+    // Preserve whole-gap error semantics: malformed input is rejected before
+    // the receiver can emit any token ids for this gap.
+    try utf8.validate(text);
+    context.observeUtf8Validation(text.len);
+
+    var index: usize = 0;
+    while (index < text.len) {
+        const decoded = try utf8.decodeAt(text, index);
+        index += decoded.len;
+        const code_point = decoded.code_point;
+        context.observeRawScalar();
+
+        // Cleaning removals precede NFD and therefore cannot act as canonical
+        // ordering barriers, even when the removed scalar has CCC zero.
+        if (code_point == 0) continue;
+        if (code_point == 0xFFFD) continue;
+        if (isRemovedControl(code_point)) continue;
+
+        if (tables.isWhitespace(code_point)) {
+            try nfd.decomposeScalar(context, ' ');
+            continue;
+        }
+
+        if (isChinese(code_point)) {
+            // Spacing is an event sequence, not stored padding. Adjacent CJK
+            // scalars intentionally produce two empty finishWord boundaries.
+            try nfd.decomposeScalar(context, ' ');
+            try nfd.decomposeScalar(context, code_point);
+            try nfd.decomposeScalar(context, ' ');
+        } else {
+            try nfd.decomposeScalar(context, code_point);
+        }
+    }
 }
 
 fn isAscii(text: []const u8) bool {

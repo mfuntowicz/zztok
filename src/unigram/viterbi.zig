@@ -521,6 +521,7 @@ pub const Vocabulary = struct {
             ids.clearRetainingCapacity();
             try vocabulary.encodeWithScratch(
                 allocator,
+                allocator,
                 &scratch,
                 entry.bytes,
                 &ids,
@@ -641,6 +642,7 @@ pub const Vocabulary = struct {
         defer scratch.deinit(allocator);
         return self.encodeWithScratch(
             allocator,
+            allocator,
             &scratch,
             bytes,
             out,
@@ -650,7 +652,8 @@ pub const Vocabulary = struct {
 
     pub fn encodeWithScratch(
         self: *const Vocabulary,
-        allocator: std.mem.Allocator,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
         scratch: *Scratch,
         bytes: []const u8,
         out: *std.ArrayList(u32),
@@ -667,7 +670,7 @@ pub const Vocabulary = struct {
             stack_path[0 .. bytes.len + 1]
         else blk: {
             scratch.path.clearRetainingCapacity();
-            try scratch.path.resize(allocator, bytes.len + 1);
+            try scratch.path.resize(scratch_allocator, bytes.len + 1);
             break :blk scratch.path.items;
         };
         for (path) |*node| {
@@ -729,7 +732,7 @@ pub const Vocabulary = struct {
                         }
                         // Certification used this exact reference implementation,
                         // so one known id is the complete emitted result.
-                        try out.append(allocator, enumeration.whole_terminal_id);
+                        try out.append(out_allocator, enumeration.whole_terminal_id);
                         return;
                     }
                 }
@@ -751,9 +754,17 @@ pub const Vocabulary = struct {
 
         if (path[bytes.len].predecessor == none) return error.NoViterbiPath;
         if (self.use_reverse_emit) {
-            try self.emitReverse(allocator, path, bytes.len, out);
+            try self.emitReverse(out_allocator, path, bytes.len, out);
         } else {
-            try self.emitArcs(allocator, scratch, path, bytes, use_stack, out);
+            try self.emitArcs(
+                scratch_allocator,
+                out_allocator,
+                scratch,
+                path,
+                bytes,
+                use_stack,
+                out,
+            );
         }
         if (comptime builtin.is_test) {
             if (tail_timing.active) {
@@ -768,7 +779,7 @@ pub const Vocabulary = struct {
     /// avoids a second temporary allocation; adjacent unknown arcs still fuse.
     fn emitReverse(
         self: *const Vocabulary,
-        allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
         path: []const PathNode,
         byte_len: usize,
         out: *std.ArrayList(u32),
@@ -787,10 +798,10 @@ pub const Vocabulary = struct {
                 return error.NoViterbiPath;
             }
             if (node.unknown) {
-                if (!previous_unknown) try out.append(allocator, self.unk_id);
+                if (!previous_unknown) try out.append(out_allocator, self.unk_id);
             } else {
                 std.debug.assert(node.token_id < self.len());
-                try out.append(allocator, node.token_id);
+                try out.append(out_allocator, node.token_id);
             }
             previous_unknown = node.unknown;
             end = node.predecessor;
@@ -808,7 +819,8 @@ pub const Vocabulary = struct {
 
     fn emitArcs(
         self: *const Vocabulary,
-        allocator: std.mem.Allocator,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
         scratch: *Scratch,
         path: []const PathNode,
         bytes: []const u8,
@@ -821,7 +833,7 @@ pub const Vocabulary = struct {
             stack_arcs[0..bytes.len]
         else blk: {
             scratch.arcs.clearRetainingCapacity();
-            try scratch.arcs.resize(allocator, bytes.len);
+            try scratch.arcs.resize(scratch_allocator, bytes.len);
             break :blk scratch.arcs.items;
         };
         var arc_count: usize = 0;
@@ -847,7 +859,7 @@ pub const Vocabulary = struct {
             const arc = arcs[remaining - 1];
             std.debug.assert(arc.start < arc.end);
             if (arc.unknown) {
-                try out.append(allocator, self.unk_id);
+                try out.append(out_allocator, self.unk_id);
                 remaining -= 1;
                 while (remaining > 0) {
                     if (!arcs[remaining - 1].unknown) break;
@@ -855,7 +867,7 @@ pub const Vocabulary = struct {
                 }
             } else {
                 std.debug.assert(arc.token_id < self.len());
-                try out.append(allocator, arc.token_id);
+                try out.append(out_allocator, arc.token_id);
                 remaining -= 1;
             }
         }
@@ -876,6 +888,7 @@ fn expectRootIndexMatches(
     vocabulary.use_root_index = true;
     try vocabulary.encodeWithScratch(
         std.testing.allocator,
+        std.testing.allocator,
         scratch,
         bytes,
         &indexed_ids,
@@ -883,6 +896,7 @@ fn expectRootIndexMatches(
     );
     vocabulary.use_root_index = false;
     try vocabulary.encodeWithScratch(
+        std.testing.allocator,
         std.testing.allocator,
         scratch,
         bytes,
@@ -961,6 +975,7 @@ test "DP instrumentation counts transitions, relaxation ties, and scratch" {
 
     try vocabulary.encodeWithScratch(
         std.testing.allocator,
+        std.testing.allocator,
         &scratch,
         "ab🤖",
         &ids,
@@ -984,6 +999,7 @@ test "DP instrumentation counts transitions, relaxation ties, and scratch" {
     const long_bytes: [65]u8 = @splat('a');
     try vocabulary.encodeWithScratch(
         std.testing.allocator,
+        std.testing.allocator,
         &scratch,
         &long_bytes,
         &ids,
@@ -1004,6 +1020,7 @@ test "DP instrumentation counts transitions, relaxation ties, and scratch" {
     stats = .{};
     ids.clearRetainingCapacity();
     try vocabulary.encodeWithScratch(
+        std.testing.allocator,
         std.testing.allocator,
         &scratch,
         "ab",

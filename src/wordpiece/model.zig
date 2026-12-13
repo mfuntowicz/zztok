@@ -10,6 +10,10 @@ pub const CompileError = error{
     InvalidVocab,
 };
 
+/// The fused front end provisions exactly enough storage for this configured
+/// limit. Other limits are rejected during compilation rather than clamped.
+pub const max_input_chars_per_word: u32 = 100;
+
 pub const AddedToken = struct {
     id: u32,
     content: []const u8,
@@ -253,6 +257,11 @@ pub fn compileFromJson(
     try pipeline.validate(root);
 
     const model_object = root.get("model").?.object;
+    const configured_limit = model_object.get("max_input_chars_per_word").?;
+    std.debug.assert(configured_limit == .integer);
+    if (configured_limit.integer != @as(i64, max_input_chars_per_word)) {
+        return error.UnsupportedPipeline;
+    }
     const vocab = model_object.get("vocab").?.object;
     std.debug.assert(vocab.count() == pipeline.pinned_vocab_len);
 

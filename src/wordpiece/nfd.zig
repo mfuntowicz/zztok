@@ -116,6 +116,46 @@ fn appendDecomposed(
     try appendOrdered(allocator, code_point, out);
 }
 
+/// Emits the recursively decomposed leaves of one scalar without allocating or
+/// performing canonical ordering. The caller owns ordering so a streaming
+/// normalizer can project removed marks before sorting the retained sequence.
+pub fn decomposeScalar(context: anytype, code_point: u21) anyerror!void {
+    return decomposeScalarImpl(context, code_point, 0, false, undefined);
+}
+
+fn decomposeScalarImpl(
+    context: anytype,
+    code_point: u21,
+    depth: u8,
+    comptime profile: bool,
+    stats: *Stats,
+) anyerror!void {
+    if (code_point < 0x80) {
+        if (profile) stats.ascii_code_point_count += 1;
+        try context.onDecomposedScalar(code_point);
+        return;
+    }
+    if (profile) stats.non_ascii_code_point_count += 1;
+
+    if (decomposeHangul(code_point)) |hangul| {
+        var index: usize = 0;
+        while (index < hangul.len) : (index += 1) {
+            try context.onDecomposedScalar(hangul.values[index]);
+        }
+        return;
+    }
+
+    if (tables.canonicalDecomposition(code_point)) |mapping| {
+        // Recursive expansion is bounded by the complete Unicode 9 table.
+        std.debug.assert(depth < tables.max_canonical_decomposition_depth);
+        for (mapping) |child| {
+            try decomposeScalarImpl(context, child, depth + 1, profile, stats);
+        }
+        return;
+    }
+    try context.onDecomposedScalar(code_point);
+}
+
 fn appendOrdered(
     allocator: std.mem.Allocator,
     code_point: u21,

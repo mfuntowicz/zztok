@@ -1,4 +1,5 @@
 const std = @import("std");
+const fusion = @import("fusion.zig");
 const linmaxmatch = @import("linmaxmatch.zig");
 const model_module = @import("model.zig");
 const normalizer = @import("normalizer.zig");
@@ -8,7 +9,7 @@ const utf8 = @import("utf8.zig");
 const Model = model_module.Model;
 const AddedToken = model_module.AddedToken;
 
-pub const max_input_chars_per_word: u32 = 100;
+pub const max_input_chars_per_word: u32 = model_module.max_input_chars_per_word;
 
 // Every pinned added token shares this byte, making it a cheap candidate key.
 const added_token_prefix: u8 = '[';
@@ -18,15 +19,11 @@ const added_token_prefix: u8 = '[';
 pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
     try utf8.validate(text);
     const allocator = model.allocator;
-    var normalized: std.ArrayList(u8) = .empty;
-    defer normalized.deinit(allocator);
-    var splits: std.ArrayList(pretokenizer.Range) = .empty;
-    defer splits.deinit(allocator);
 
     // Model.added is runtime data despite its pinned defaults. Retain the generic
     // scanner for non-bracket tokens instead of silently skipping their matches.
     if (!addedTokensSupportBracketScan(model)) {
-        try encodeGenericAddedScan(model, text, &normalized, &splits, out);
+        try encodeGenericAddedScan(model, text, out);
         return;
     }
 
@@ -43,20 +40,14 @@ pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !
         std.debug.assert(added_token.content.len > 0);
         std.debug.assert(added_token.content[0] == added_token_prefix);
         if (index > gap_start) {
-            try encodeGap(
-                model,
-                text[gap_start..index],
-                &normalized,
-                &splits,
-                out,
-            );
+            try encodeGap(model, text[gap_start..index], out);
         }
         try out.append(allocator, added_token.id);
         search = index + added_token.content.len;
         gap_start = search;
     }
     if (gap_start < text.len) {
-        try encodeGap(model, text[gap_start..], &normalized, &splits, out);
+        try encodeGap(model, text[gap_start..], out);
     }
 }
 
@@ -71,8 +62,6 @@ fn addedTokensSupportBracketScan(model: *const Model) bool {
 fn encodeGenericAddedScan(
     model: *const Model,
     text: []const u8,
-    normalized: *std.ArrayList(u8),
-    splits: *std.ArrayList(pretokenizer.Range),
     out: *std.ArrayList(u32),
 ) !void {
     const allocator = model.allocator;
@@ -81,13 +70,7 @@ fn encodeGenericAddedScan(
     while (index < text.len) {
         if (matchAddedAt(model, text, index)) |added_token| {
             if (index > gap_start) {
-                try encodeGap(
-                    model,
-                    text[gap_start..index],
-                    normalized,
-                    splits,
-                    out,
-                );
+                try encodeGap(model, text[gap_start..index], out);
             }
             try out.append(allocator, added_token.id);
             index += added_token.content.len;
@@ -97,11 +80,52 @@ fn encodeGenericAddedScan(
         }
     }
     if (gap_start < text.len) {
-        try encodeGap(model, text[gap_start..], normalized, splits, out);
+        try encodeGap(model, text[gap_start..], out);
     }
 }
 
-fn encodeGap(
+const ProductionWordSink = struct {
+    model: *const Model,
+    out: *std.ArrayList(u32),
+
+    pub fn emitWord(
+        self: *ProductionWordSink,
+        bytes: []const u8,
+        scalar_count: usize,
+    ) !void {
+        std.debug.assert(scalar_count <= @as(usize, max_input_chars_per_word));
+        const piece_count = try matchKnownWithinLimit(self.model, bytes, self.out);
+        std.debug.assert(piece_count <= @as(u32, @intCast(scalar_count)));
+    }
+
+    pub fn emitOverLimit(self: *ProductionWordSink) !void {
+        try self.out.append(self.model.allocator, self.model.unk_id);
+    }
+};
+
+fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32)) !void {
+    std.debug.assert(gap.len > 0);
+    const output_checkpoint = out.items.len;
+    var sink = ProductionWordSink{ .model = model, .out = out };
+    var encoder: fusion.Encoder(ProductionWordSink) = .{ .sink = &sink };
+    encoder.encodeGap(gap) catch |err| {
+        if (err != error.UnsupportedFusion) return err;
+
+        // A future pinned-table exception uses the exact generic pipeline. Any
+        // speculative ids from the fused attempt are rolled back first.
+        out.items.len = output_checkpoint;
+        const allocator = model.allocator;
+        var normalized: std.ArrayList(u8) = .empty;
+        defer normalized.deinit(allocator);
+        var splits: std.ArrayList(pretokenizer.Range) = .empty;
+        defer splits.deinit(allocator);
+        try encodeGapMaterialized(model, gap, &normalized, &splits, out);
+    };
+}
+
+/// Retains the materialized normalize/split/encodeWord pipeline as the generic
+/// fallback and as the independent reference for normalized-word differentials.
+fn encodeGapMaterialized(
     model: *const Model,
     gap: []const u8,
     normalized: *std.ArrayList(u8),
@@ -112,8 +136,6 @@ fn encodeGap(
     const allocator = model.allocator;
     normalized.clearRetainingCapacity();
     splits.clearRetainingCapacity();
-    // Each raw gap is normalized independently, so NFD and lowercase mappings
-    // never cross a literal added-token boundary.
     try normalizer.normalize(allocator, gap, normalized);
     try pretokenizer.split(allocator, normalized.items, splits);
     for (splits.items) |range| {
@@ -160,10 +182,22 @@ fn encodeWord(model: *const Model, word: []const u8, out: *std.ArrayList(u32)) !
         }
     }
 
-    const piece_count = try model.automaton.encode(allocator, word, model.unk_id, out);
+    const piece_count = try matchKnownWithinLimit(model, word, out);
     // For the B6 fast path scalar_count is the byte-length upper bound; on the
     // exact-count path it is the true scalar count. Both bound the id count.
     std.debug.assert(piece_count <= scalar_count);
+}
+
+/// Matches a word whose normalized scalar count is already known to be within
+/// B6. The fused front end calls this directly and never re-decodes its bounded
+/// multibyte word merely to reconstruct that count.
+fn matchKnownWithinLimit(
+    model: *const Model,
+    word: []const u8,
+    out: *std.ArrayList(u32),
+) !u32 {
+    std.debug.assert(word.len > 0);
+    return model.automaton.encode(model.allocator, word, model.unk_id, out);
 }
 
 const toy_vocab = [_][]const u8{
@@ -731,4 +765,122 @@ test "WordPiece greedy OOV rollback preserves preexisting output" {
     try actual.append(std.testing.allocator, 42);
     try encode(&model, "abc", &actual);
     try std.testing.expectEqualSlices(u32, &.{ 42, 0 }, actual.items);
+}
+
+const combining_vocab = [_][]const u8{
+    "[UNK]", // 0
+    "a\u{1B44}\u{302E}", // 1: descending CCC canonical order
+    "a\u{302E}\u{1B44}", // 2: CGJ prevents that reorder
+    "a\u{302F}\u{302E}", // 3: equal CCC remains stable
+    "a\u{302E}\u{302F}", // 4: reversed spelling is distinguishable
+    "a\u{302E}", // 5: left side of an added-token boundary
+    "\u{1B44}", // 6: right side of an added-token boundary
+    "a", // 7
+    "##\u{302E}", // 8
+    "##\u{1B44}", // 9
+};
+
+fn initCombiningModel() !Model {
+    return model_module.initFromVocab(std.testing.allocator, &combining_vocab, 0);
+}
+
+test "fused canonical ordering remains visible in matcher ids" {
+    // Unlike an ordinary BERT vocabulary, these synthetic entries distinguish
+    // retained-mark orders directly instead of masking a normalization bug as
+    // the same OOV result. Cleaning and Mn-stripping barriers are not conflated.
+    var model = try initCombiningModel();
+    defer model.deinit();
+    try expectEncode(&model, "a\u{302E}\u{1B44}", &.{1});
+    try expectEncode(&model, "a\u{302E}\x01\u{1B44}", &.{1});
+    try expectEncode(&model, "a\u{302E}\u{034F}\u{1B44}", &.{2});
+    try expectEncode(&model, "a\u{302F}\u{302E}", &.{3});
+    try expectEncode(&model, "a\u{302E}\u{302F}", &.{4});
+    for ([_][]const u8{
+        "a\u{302E}\u{1B44}",
+        "a\u{302E}\x01\u{1B44}",
+        "a\u{302E}\u{034F}\u{1B44}",
+        "a\u{302F}\u{302E}",
+        "a\u{302E}\u{302F}",
+    }) |input| try expectAddedScanMatchesReference(&model, input);
+}
+
+test "fused normalization cannot cross an added-token boundary" {
+    // The trailing retained nonstarter must flush before [CLS]. Reordering it
+    // with U+1B44 on the right would incorrectly produce vocabulary id 1.
+    var model = try initCombiningModel();
+    defer model.deinit();
+    const input = "a\u{302E}[CLS]\u{1B44}";
+    try expectEncode(&model, input, &.{ 5, 101, 6 });
+    try expectAddedScanMatchesReference(&model, input);
+}
+
+test "fused matching preserves atomic OOV and terminal failure-pop draining" {
+    // ab ends on an unfinished abx trie path and must drain to a + ##b. A later
+    // unmatched suffix instead rolls back the complete word transaction.
+    const vocab = [_][]const u8{ "[UNK]", "a", "abx", "##b" };
+    var model = try model_module.initFromVocab(std.testing.allocator, &vocab, 0);
+    defer model.deinit();
+    try expectEncode(&model, "ab", &.{ 1, 3 });
+    try expectEncode(&model, "abx", &.{2});
+    try expectEncode(&model, "aby", &.{0});
+    try expectEncode(&model, "abz", &.{0});
+    for ([_][]const u8{ "ab", "abx", "aby", "abz" }) |input| {
+        try expectAddedScanMatchesReference(&model, input);
+    }
+}
+
+test "fused over-limit state recovers at following punctuation" {
+    // Overflow may discard word storage, but not the normalized boundary scan.
+    // The two scalars after the arbitrarily long word must still be emitted.
+    const vocab = [_][]const u8{ "[UNK]", "a", "!", "b" };
+    var model = try model_module.initFromVocab(std.testing.allocator, &vocab, 0);
+    defer model.deinit();
+    var input: [1002]u8 = undefined;
+    @memset(input[0..1000], 'a');
+    input[1000] = '!';
+    input[1001] = 'b';
+    // Vocabulary ids are a=1, !=2, b=3. The independent materialized
+    // normalize/split/hash-probe reference below checks the same stream.
+    try expectEncode(&model, &input, &.{ 0, 2, 3 });
+    try expectAddedScanMatchesReference(&model, &input);
+}
+
+test "fused randomized differential uses a retained-mark synthetic vocabulary" {
+    // Normalized-word events are checked independently in fusion.zig. This
+    // second differential compares final ids against the old hash-probe matcher
+    // so canonical-order differences that survive normalization stay visible.
+    var model = try initCombiningModel();
+    defer model.deinit();
+    const alphabet = [_]u21{
+        'a',    'b',     'A',    ' ',    '!',    '=',    0x0001, 0x00C9,
+        0x01FA, 0x0301,  0x0315, 0x0300, 0x034F, 0x093E, 0x302E, 0x302F,
+        0x1B44, 0x1B45,  0x2260, 0xFF21, 0x4E2D, 0xAC00, 0x00A0, 0x3000,
+        0x2014, 0x1F916, 0xFFFD, 0x0915, 0x200D, '[',    ']',    'C',
+    };
+    const allocator = std.testing.allocator;
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(allocator);
+    var prng = std.Random.DefaultPrng.init(0xf055_2026_12_13);
+    const random = prng.random();
+    for (0..256) |case_index| {
+        input.clearRetainingCapacity();
+        const scalar_count = switch (case_index % 4) {
+            0 => 99,
+            1 => 100,
+            2 => 101,
+            else => random.uintLessThan(usize, 132),
+        };
+        for (0..scalar_count) |scalar_index| {
+            if (case_index % 17 == 0 and scalar_index == scalar_count / 2) {
+                try input.appendSlice(allocator, "[CLS]");
+            }
+            const code_point = alphabet[random.uintLessThan(usize, alphabet.len)];
+            try utf8.append(allocator, code_point, &input);
+        }
+        try expectAddedScanMatchesReference(&model, input.items);
+    }
+}
+
+test {
+    _ = &fusion;
 }

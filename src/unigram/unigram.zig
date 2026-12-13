@@ -710,8 +710,12 @@ fn encodeGap(
             const optimized_stats: viterbi.StatsParameter = if (builtin.is_test)
                 (if (stats) |measurements| &measurements.optimized_viterbi else null)
             else {};
+            // Production uses model.allocator for scratch too. Naming both
+            // allocators keeps `out` owned by model.allocator on hits and
+            // misses, even if scratch allocation changes later.
             try model.vocabulary.encodeWithScratch(
                 scratch_allocator,
+                model.allocator,
                 &scratch.viterbi,
                 piece,
                 out,
@@ -726,6 +730,7 @@ fn encodeGap(
                 scratch.reference_ids.clearRetainingCapacity();
                 const reference_started_ns = testNow();
                 try model.vocabulary.encodeWithScratch(
+                    model.allocator,
                     model.allocator,
                     &scratch.viterbi,
                     piece,
@@ -1051,6 +1056,7 @@ fn encodeGapReferenceForTest(
         const piece = scratch.pretoken_bytes.items[range.start..range.end];
         try model.vocabulary.encodeWithScratch(
             model.allocator,
+            model.allocator,
             &scratch.viterbi,
             piece,
             out,
@@ -1351,6 +1357,38 @@ test "T5 unit probes cover Viterbi unknowns whitespace specials and decode" {
     try decoded.appendSlice(std.testing.allocator, "unchanged");
     try std.testing.expectError(error.InvalidId, decode(&model, &.{ 21820, 32100 }, &decoded));
     try std.testing.expectEqualStrings("unchanged", decoded.items);
+}
+
+test "cache hits and misses preserve output allocation ownership" {
+    // One id of initial capacity forces growth across miss-to-hit and
+    // hit-to-miss transitions in one multi-pretoken gap. A distinct arena makes
+    // any scratch-allocator growth of the caller's list visible to the testing
+    // allocator instead of relying on production allocator equality.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var scratch: EncodeScratch = .{};
+    defer scratch.deinit(arena.allocator());
+    var shadows: ShadowCaches = .{};
+    var actual = try std.ArrayList(u32).initCapacity(std.testing.allocator, 1);
+    defer actual.deinit(std.testing.allocator);
+
+    try encodeGap(
+        &model,
+        "hello hello world world tokenization tokenization",
+        &actual,
+        &scratch,
+        &shadows,
+        arena.allocator(),
+        noStats(),
+    );
+
+    try std.testing.expectEqualSlices(
+        u32,
+        &.{ 21820, 21820, 296, 296, 14145, 1707, 14145, 1707 },
+        actual.items,
+    );
 }
 
 test "cache and certification shadow the exact reference on repeated pretokens" {

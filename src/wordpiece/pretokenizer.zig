@@ -53,7 +53,7 @@ fn appendRange(
     try out.append(allocator, .{ .start = @intCast(start), .end = @intCast(end) });
 }
 
-fn isBertPunctuation(code_point: u21) bool {
+pub fn isBertPunctuation(code_point: u21) bool {
     if (code_point < 0x80) {
         return std.ascii.isPunctuation(@intCast(code_point));
     }
