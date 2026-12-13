@@ -116,42 +116,59 @@ pub export fn zztok_added_len(model: ?*const ModelHandle) usize {
     return engine_module.addedLen(&handle.engine);
 }
 
+/// Fail closed on a tier the host does not provide; otherwise best-effort pin
+/// the process-wide dispatch selection. The pin is effective only while the
+/// selection is unpublished (first request wins); once the selection is live
+/// the worker runs the published tier and the request is advisory. Returns
+/// false only for an unsupported tier.
+fn pinTier(tier: dispatch.Tier) bool {
+    if (!dispatch.tierAvailable(tier)) return false;
+    _ = dispatch.requestTier(tier);
+    return true;
+}
+
 pub export fn zztok_worker_new(
     model: ?*const ModelHandle,
     options: WorkerOptionsC,
     out_worker: ?*?*WorkerHandle,
 ) c_int {
-    dispatch.initialize();
     const output = out_worker orelse return ZZ_ERR_INVALID_ARG;
     output.* = null;
     const handle_model = model orelse return ZZ_ERR_INVALID_ARG;
-    // Worker.Backend remains the legacy scalar/unsupported switch. ISA choice
-    // lives in dispatch.zig; explicit requests must still fail closed here.
+    // Explicit tier requests are best-effort pins on the process-wide dispatch
+    // selection (see pinTier): effective when requested before the selection is
+    // published, advisory once it is live. Unsupported tiers fail closed.
+    // Worker.Backend stays the legacy scalar/unsupported switch; the pin lives
+    // in dispatch.zig.
     const backend: worker_module.Backend = switch (options.backend) {
         ZZTOK_BACKEND_AUTO => .auto,
-        ZZTOK_BACKEND_SCALAR => .scalar,
-        ZZTOK_BACKEND_NEON => if (dispatch.tierAvailable(.neon))
-            .scalar
-        else
-            return ZZ_ERR_INVALID_ARG,
-        ZZTOK_BACKEND_SVE => if (dispatch.tierAvailable(.sve))
-            .scalar
-        else
-            return ZZ_ERR_INVALID_ARG,
-        ZZTOK_BACKEND_SVE2 => if (dispatch.tierAvailable(.sve2))
-            .scalar
-        else
-            return ZZ_ERR_INVALID_ARG,
-        ZZTOK_BACKEND_AVX2 => if (dispatch.tierAvailable(.avx2))
-            .scalar
-        else
-            return ZZ_ERR_INVALID_ARG,
-        ZZTOK_BACKEND_AVX512 => if (dispatch.tierAvailable(.avx512))
-            .scalar
-        else
-            return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_SCALAR => blk: {
+            if (!pinTier(.scalar)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
+        ZZTOK_BACKEND_NEON => blk: {
+            if (!pinTier(.neon)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
+        ZZTOK_BACKEND_SVE => blk: {
+            if (!pinTier(.sve)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
+        ZZTOK_BACKEND_SVE2 => blk: {
+            if (!pinTier(.sve2)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
+        ZZTOK_BACKEND_AVX2 => blk: {
+            if (!pinTier(.avx2)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
+        ZZTOK_BACKEND_AVX512 => blk: {
+            if (!pinTier(.avx512)) return ZZ_ERR_INVALID_ARG;
+            break :blk .scalar;
+        },
         else => return ZZ_ERR_INVALID_ARG,
     };
+    dispatch.initialize();
 
     var engine = createWorkerEngine(
         &handle_model.engine,

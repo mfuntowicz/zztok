@@ -251,3 +251,32 @@ test "detected widths are native, descending, and host safe" {
         if (index > 0) try std.testing.expect(widths[index - 1] > width);
     }
 }
+test "requestTier rejects unavailable tiers and conflicting pins after publication" {
+    // The selection publishes on first access; a pin requested afterwards can
+    // only confirm the live selection, never change it.
+    const published = dispatch.selectedTier();
+
+    // Tiers the host does not provide are always rejected.
+    if (comptime builtin.target.cpu.arch == .aarch64) {
+        try std.testing.expect(!dispatch.requestTier(.sse2));
+        try std.testing.expect(!dispatch.requestTier(.avx2));
+        try std.testing.expect(!dispatch.requestTier(.avx512));
+    } else if (comptime builtin.target.cpu.arch == .x86_64) {
+        try std.testing.expect(!dispatch.requestTier(.neon));
+        try std.testing.expect(!dispatch.requestTier(.sve));
+        try std.testing.expect(!dispatch.requestTier(.sve2));
+    }
+
+    // A host-supported tier differing from the published selection is rejected
+    // once the selection is live.
+    const tiers = [_]kernel.Tier{
+        .scalar, .neon, .sve, .sve2, .avx2, .avx512, .sse2,
+    };
+    for (tiers) |tier| {
+        if (tier == published) continue;
+        if (!dispatch.tierAvailable(tier)) continue;
+        try std.testing.expect(!dispatch.requestTier(tier));
+    }
+    // Re-requesting the published tier is accepted; it is already effective.
+    try std.testing.expect(dispatch.requestTier(published));
+}

@@ -51,6 +51,10 @@ if [ "$BUILD_RC" -ne 0 ]; then
 fi
 
 # ---------- 5. run ----------
+if [ "${SKIP_RUN:-0}" = "1" ]; then
+    echo "[run] skipped (SKIP_RUN=1); image built only"
+    exit 0
+fi
 echo "[run] flavor=$RUN_FLAVOR"
 # `hf jobs run` requires a COMMAND arg; pass the entrypoint explicitly
 # (overrides the image CMD). Streams logs until completion.

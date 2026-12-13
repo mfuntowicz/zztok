@@ -38,6 +38,11 @@ var selection_storage: Selection = undefined;
 var selection_mutex: std.atomic.Mutex = .unlocked;
 var active_selection = std.atomic.Value(?*const Selection).init(null);
 
+/// Benchmark/diagnostic pin: the tier requested before the selection is first
+/// published. Zero means "no pin"; otherwise a `kernel.Tier` backing integer.
+const no_force: u32 = 0;
+var forced_tier: std.atomic.Value(u32) = .init(no_force);
+
 pub fn chunkWidth(table: *const kernel.Vtable) u16 {
     assert(table.abi_version == kernel.abi_version);
     const raw_width = table.chunk_width();
@@ -57,8 +62,12 @@ fn addStep(selection: *Selection, table: *const kernel.Vtable) void {
     selection.step_count += 1;
 }
 
-fn detectSelection() Selection {
-    const primary = platform.autoVtable();
+/// Build the ladder for one primary table. The widest available tier owns the
+/// bulk. Only the immediately useful narrower tier is retained: AVX2 handles an
+/// AVX512 remainder, while NEON handles an SVE remainder when it is strictly
+/// narrower. All smaller tails use the shared scalar epilog, exactly as the
+/// length-versus-width model says.
+fn buildSelection(primary: *const kernel.Vtable) Selection {
     var selection: Selection = .{
         .primary = primary,
         .steps = undefined,
@@ -67,10 +76,6 @@ fn detectSelection() Selection {
     };
     addStep(&selection, primary);
 
-    // The widest available tier owns the bulk. Only the immediately useful
-    // narrower tier is retained: AVX2 handles an AVX512 remainder, while NEON
-    // handles an SVE remainder when it is strictly narrower. All smaller tails
-    // use the shared scalar epilog, exactly as the length-versus-width model says.
     switch (@as(kernel.Tier, @fromBackingInt(primary.tier))) {
         .avx512 => {
             if (platform.tableForTier(.avx2)) |table| addStep(&selection, table);
@@ -83,6 +88,15 @@ fn detectSelection() Selection {
         else => {},
     }
     return selection;
+}
+
+fn detectSelection() Selection {
+    const forced = forced_tier.load(.acquire);
+    const primary = if (forced != no_force)
+        platform.tableForTier(@enumFromInt(forced)) orelse platform.autoVtable()
+    else
+        platform.autoVtable();
+    return buildSelection(primary);
 }
 
 /// Publish one immutable process-wide selection. The mutex covers only first
@@ -107,6 +121,19 @@ pub fn activeVtable() *const kernel.Vtable {
 pub fn activeWidths() []const u16 {
     const selection = activeSelection();
     return selection.widths[0..selection.step_count];
+}
+
+/// Pin the process-wide selection to one host-supported tier. The selection is
+/// immutable once published, so a pin must be requested before library init or
+/// the first worker; a later conflicting request is rejected. Returns true when
+/// the effective selection uses `tier` (an unavailable tier never does).
+pub fn requestTier(tier: kernel.Tier) bool {
+    if (platform.tableForTier(tier) == null) return false;
+    if (active_selection.load(.acquire) == null) {
+        // First request wins; a racing different pin keeps the earlier one.
+        _ = forced_tier.cmpxchgStrong(no_force, @backingInt(tier), .acq_rel, .acquire);
+    }
+    return activeSelection().primary.tier == @backingInt(tier);
 }
 
 /// Public library constructors call this before any worker can encode. Direct
@@ -185,5 +212,24 @@ test "runtime dispatch publishes a valid selected tier and width ladder" {
     try std.testing.expectEqual(chunkWidth(table), widths[0]);
     for (widths[1..], 1..) |width, index| {
         try std.testing.expect(widths[index - 1] > width);
+    }
+}
+test "buildSelection keeps native descending widths for every available primary" {
+    // Whatever the primary tier, the ladder stays native, strictly descending,
+    // and within the chunk bounds — the invariant requestTier relies on.
+    const tiers = [_]kernel.Tier{
+        .scalar, .neon, .sve, .sve2, .avx2, .avx512, .sse2,
+    };
+    for (tiers) |tier| {
+        const table = platform.tableForTier(tier) orelse continue;
+        const selection = buildSelection(table);
+        try std.testing.expectEqual(table, selection.primary);
+        try std.testing.expect(selection.step_count <= max_ladder_steps);
+        for (selection.widths[0..selection.step_count], 0..) |width, index| {
+            try std.testing.expect(width >= kernel.block_length);
+            try std.testing.expect(width <= kernel.chunk_capacity);
+            try std.testing.expectEqual(@as(u16, 0), width % kernel.block_length);
+            if (index > 0) try std.testing.expect(selection.widths[index - 1] > width);
+        }
     }
 }

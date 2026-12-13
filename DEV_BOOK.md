@@ -1790,6 +1790,91 @@ The avx512 body is `vmovdqu64 zmm0` → `vpcmpltub`/`vpcmpeqb`/`vpcmpgtb` produc
 
 **Verdict.** No rewrite. The ladder is native-width end to end; the earlier "256-bit avx512" reading did not reflect the tier as currently built. The advisor's own conclusion held — fix the codegen configuration, defer the handwritten assembly — and the configuration was already correct. The mixed-width tail is not an open idea — it already ships and is exhaustively tested. The runtime ladder (`dispatch.zig` + `ladder.zig`) retains the widest tier plus exactly one narrower step (AVX512→AVX2, SVE→NEON) and drops to the scalar oracle (`classifyChunkPortable`, any length ≤ 256) for a range shorter than every kernel width, so a non-multiple-of-width input decomposes as widest chunks → one narrower chunk → scalar tail. `classifyNext` only ever selects a width that fits the remaining bytes, and `ascii.zig` proves every start×length pair against the scalar oracle with no overreads. The "AVX512 bulk → AVX2 remainder → scalar prolog" shape is exactly what runs today.
 
+## 8b. Local aarch64 baseline — A725 ×20, SVE2 tier (2026-12-13)
+
+The first full post-dispatch measurement on the development host (Cortex-A725,
+SVE2 available; AUTO selects the sve2 tier). Phases: conformance matrix, an
+attempted per-tier benchmark (retracted below — the pin did not reach the
+encode path), thread scaling. All numbers tokbench medians, MB/s, 5 corpora ×
+3 reps unless noted.
+
+**Phase A — conformance (AUTO, zztok vs tokie vs hf-tokenizers oracle).**
+zztok verified 5/5 on all 6 models. Headline wins: qwen35-4b 41.6 vs tokie
+29.4 (+42%), llama-3 66.9 vs 39.5 (+69%). Losses: gpt2 (tokie 123.1 vs 76.1),
+deepseek-v4 (46.9 vs 43.7), bert-base-uncased (72.2 vs 18.2), t5-base (39.8 vs
+14.8). tokie itself reports verified=false on 3 models (qwen35-4b, llama-3,
+deepseek-v4) — its own token counts diverge from the oracle; zztok does not.
+
+**Phase B — per-tier attempt: INVALID, retracted.** Tiers were pinned through
+the C ABI via a new `ZZTOK_BACKEND` env knob in the tokbench adapter and
+benchmarked scalar/NEON/SVE/SVE2 per model. The table that came out *looked*
+like model-dependent tier optima (qwen best on SVE2, gpt2 best on NEON,
+llama-3/deepseek best on scalar). **Those readings are noise, not tier
+effects, and are retracted.** Root cause, found by code audit after the fact:
+
+- `zztok_worker_new` maps *every* explicit tier request (NEON/SVE/SVE2/AVX2/
+  AVX512) to the legacy `Worker.Backend.scalar` — the comment says it plainly:
+  "Worker.Backend remains the legacy scalar/unsupported switch. ISA choice
+  lives in dispatch.zig." The pin only runs an availability check.
+- `Worker.backend` is **never consumed in the encode hot path**. The scanner
+  always calls `dispatch.classifyNext`, which uses the process-wide AUTO
+  selection. On A725 every pin ran the identical SVE2 ladder.
+- So all four "tier" columns measured one configuration. The spread across
+  consecutive identical-config runs — qwen 42.6/50.0/44.1/56.7 MB/s (33%),
+  gpt2 56.1/88.5/65.5/68.0 (58%) — is pure machine variance. WSL2 A725 encode
+  throughput swings ±30% run to run; any per-tier claim from single runs is
+  unfounded.
+
+What survives: Phase A conformance and Phase C thread scaling both exercise
+the AUTO path — the shipping path — so their numbers stand. Real per-tier
+evidence needs a genuine dispatch override (a forced-tier seam in
+`dispatch.zig` that `detectSelection` honors) plus interleaved, higher-rep
+measurement to beat the variance. That is the next implementation item, not a
+conclusion.
+
+**Phase C — thread scaling (qwen35-4b, AUTO, 5 corpora, `--max-threads`).**
+1T 44.2 → 4T 60.6 (+37%) → 20T 55.0 MB/s. Scaling peaks at 4 threads and
+*degrades* at 20: the worker pool is oversubscribed on a single corpus stream
+(per-worker model caches + sync overhead). Encode threading is a throughput
+lever for many concurrent requests, not a single-stream multiplier.
+
+**HF Jobs v3 — the dispatch build on x86 (5 × cpu-upgrade, AMD EPYC 7R13 /
+Zen 2).** Five parallel jobs, five machines, same image (`v3`, built from the
+runtime-dispatch commit). Zen 2 has no AVX512, so dispatch selects the **AVX2**
+tier on every machine — the ladder's x86 midpoint, exactly as predicted. All
+five jobs completed. zztok verified **30/30** (6 models × 5 machines); tokie
+verified 18/30 — `verified=false` on qwen35-4b, llama-3, and deepseek-v4 on
+*every* machine (its own token counts diverge from the oracle: e.g. qwen
+305394 vs 305387). zztok token counts match the oracle everywhere.
+
+Per-model medians across the 5 machines (MB/s):
+
+| model | zztok | tokie | ratio | verified (zztok / tokie) |
+|---|---|---|---|---|
+| qwen35-4b | **18.6** | 10.2 | **+82%** | ✓ / ✗ |
+| gpt2 | **37.3** | 34.5 | +8% | ✓ / ✓ |
+| llama-3 | **18.9** | 10.7 | **+77%** | ✓ / ✗ |
+| deepseek-v4 | 11.2 | **13.5** | −17% | ✓ / ✗ |
+| bert-base-uncased | 7.1 | **31.5** | −77% | ✓ / ✓ |
+| t5-base | 5.4 | **15.9** | −66% | ✓ / ✓ |
+
+Readings:
+
+1. **The headline model is where it counts**: on Qwen3.5-4B zztok is +82% over
+   tokie *and* the only verified engine besides the oracle. tokie's three
+   unverified models are a conformance failure on its side, not ours.
+2. **Machine variance is large even on identical hardware**: qwen spans
+   11.8–20.0 MB/s across the five Zen 2 machines (70%). Single-machine numbers
+   (including the earlier v2 run) are not trustworthy; the 5-machine median is
+   the honest estimate. This is the same ±30% variance seen locally on A725.
+3. **The losses are real and model-shaped**: deepseek-v4, bert, and t5 favor
+   tokie. bert/t5 are WordPiece/sentencepiece-shaped workloads where tokie's
+   pre-tokenizer is tuned; deepseek-v4's MLA-style vocab favors tokie's merge
+   path. These are the next optimization targets, not conformance problems.
+4. **The dispatch build is conformant on x86**: 30/30 verified proves the
+   runtime ladder (AVX2 tier on Zen 2) produces oracle-identical tokens on
+   real cloud hardware — the no-SIGILL/native-width design holds end to end.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
