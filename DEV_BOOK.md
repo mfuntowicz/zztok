@@ -1875,6 +1875,55 @@ Readings:
    runtime ladder (AVX2 tier on Zen 2) produces oracle-identical tokens on
    real cloud hardware — the no-SIGILL/native-width design holds end to end.
 
+## 8c. Per-tier remeasurement with the working pin (A725, 2026-12-13)
+
+With the tier pin now wired through `dispatch.requestTier` (commit
+`f517e66`), the per-tier question was re-measured properly: 3 **interleaved**
+rounds (each round cycles scalar→neon→sve→sve2 so machine drift hits every
+tier equally) × 2 models, threads=1, reps=7, english+agentic-swe. Medians and
+spreads across the 3 rounds:
+
+| model | tier | median MB/s | min–max | spread | verified |
+|---|---|---|---|---|---|
+| gpt2 | **scalar** | **110.0** | 105.0–113.1 | 7% | ✓ |
+| gpt2 | sve | 107.0 | 91.6–108.7 | 16% | ✓ |
+| gpt2 | neon | 91.4 | 90.9–92.8 | 2% | ✓ |
+| gpt2 | sve2 | 89.0 | 82.4–105.6 | 26% | ✓ |
+| qwen35-4b | neon | 90.9 | 48.6–91.5 | 47% | ✓ |
+| qwen35-4b | sve | 73.6 | 65.9–89.8 | 33% | ✓ |
+| qwen35-4b | sve2 | 65.8 | 62.8–79.5 | 25% | ✓ |
+| qwen35-4b | scalar | 62.7 | 45.3–64.3 | 30% | ✓ |
+
+Findings, in decreasing confidence:
+
+1. **Correctness is tier-independent.** Every tier — scalar, neon, sve, sve2 —
+   is `verified=True` on both models across all rounds. The differential gate
+   (oracle-identical tokens) holds for the whole ladder on real corpora. This
+   is the solid result.
+2. **On gpt2 the data is stable and scalar wins.** Scalar (110 MB/s, 7% spread)
+   beats every SIMD tier; neon and sve2 trail at ~90. gpt2's pre-tokenizer
+   emits many *short* ASCII runs, so the per-run SIMD cost (vtable indirect
+   call + `.tbl`/predicated prologue) is never amortized — the portable scalar
+   compare path is simply faster. This is reproducible, not noise.
+3. **On qwen35-4b the ranking is noise-limited.** Medians hint neon > sve >
+   sve2 > scalar, but a 25–47% spread across rounds means the order is not
+   resolvable on this host with wall-clock timing. One round collapsed for
+   scalar/neon/sve while sve2 rose — not uniform drift, just ±30–40% per-run
+   variance. No firm tier ranking can be claimed from it.
+4. **"Widest = fastest" is falsified.** AUTO picks the widest tier (sve2 on
+   A725), yet sve2 is the *slowest* tier on gpt2 and not the median leader on
+   qwen. The optimal tier tracks the run-length distribution: long ASCII runs
+   (qwen prose) favor wide classify; short runs (gpt2 tokens) favor scalar.
+5. **Dispatch implication.** The cost model should be run-length aware rather
+   than "pick the widest." But wall-clock on this WSL2 host cannot resolve the
+   qwen ordering — a cycle-counted (perf) measurement per tier would be needed
+   before tuning the model on qwen. The gpt2 scalar-wins result is stable
+   enough to act on; the qwen result is not.
+
+The measurement infrastructure, not the kernels, is the current bottleneck for
+tier decisions: the spread between identical-config runs rivals the spread
+between tiers.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
