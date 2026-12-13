@@ -22,6 +22,10 @@ const trace_bytes_max = 64 * 1024 * 1024;
 const runs_default = 7;
 const runs_max = 15;
 const heap_thresholds = [_]u32{ 8, 12, 16, 24, 32, 64 };
+const residual_pretokens_english = 77113;
+const residual_merges_english = 361592;
+const residual_candidates_english = 1964879;
+const length_bucket_count = 10;
 
 const Mode = enum {
     capture,
@@ -106,6 +110,36 @@ const Config = struct {
     tiny_cutoff: u32 = 24,
 };
 
+fn lengthBucket(byte_count: usize) usize {
+    if (byte_count <= 4) return byte_count - 1;
+    if (byte_count <= 8) return 4;
+    if (byte_count <= 16) return 5;
+    if (byte_count <= 24) return 6;
+    if (byte_count <= 32) return 7;
+    if (byte_count <= 64) return 8;
+    return 9;
+}
+
+fn printLengthHistogram(label: []const u8, histogram: *const [length_bucket_count]u64) void {
+    std.debug.print(
+        "{s} lengths[1,2,3,4,5-8,9-16,17-24,25-32,33-64,65+]=" ++
+            "[{d},{d},{d},{d},{d},{d},{d},{d},{d},{d}]\n",
+        .{
+            label,
+            histogram[0],
+            histogram[1],
+            histogram[2],
+            histogram[3],
+            histogram[4],
+            histogram[5],
+            histogram[6],
+            histogram[7],
+            histogram[8],
+            histogram[9],
+        },
+    );
+}
+
 pub fn main(init: std.process.Init) void {
     run(init) catch |err| {
         std.debug.print("bench_bpe_kernels: {s}\n", .{@errorName(err)});
@@ -134,7 +168,7 @@ fn run(init: std.process.Init) !void {
     defer trace.deinit(gpa);
 
     std.debug.print(
-        "trace={s} pretokens={d} bytes={d} runs={d} order=original stats=0\n",
+        "trace={s} pretokens={d} bytes={d} runs={d} order=original timed_stats=0\n",
         .{
             options.trace_path,
             trace.records.len,
@@ -142,10 +176,13 @@ fn run(init: std.process.Init) !void {
             options.run_count,
         },
     );
+    try printTraceDiagnostics(gpa, model, &trace);
     if (!options.sweep_only) {
         const configs = [_]Config{
             .{ .algorithm = .incremental_flat },
             .{ .algorithm = .adaptive_tiny },
+            .{ .algorithm = .heap },
+            .{ .algorithm = .heap_flat },
             .{ .algorithm = .tiny_local, .tiny_cutoff = 16 },
             .{ .algorithm = .tiny_local, .tiny_cutoff = 24 },
             .{ .algorithm = .tiny_local_mask, .tiny_cutoff = 16 },
@@ -311,6 +348,12 @@ fn captureTrace(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     var single_byte_bytes: u64 = 0;
     var direct_count: u64 = 0;
     var direct_byte_count: u64 = 0;
+    var certified_count: u64 = 0;
+    var certified_byte_count: u64 = 0;
+    var uncertified_vocab_count: u64 = 0;
+    var vocab_miss_count: u64 = 0;
+    var residual_long_count: u64 = 0;
+    var length_histogram: [length_bucket_count]u64 = @splat(0);
     for (splits.items) |range| {
         const bytes = normalized.items[range.start..range.end];
         scanner_count += 1;
@@ -328,6 +371,20 @@ fn captureTrace(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
                 continue;
             }
         }
+        if (!model.ignore_merges and bytes.len >= 2) {
+            if (model.bytes_to_id.get(bytes)) |id| {
+                if (model.certified.contains(id)) {
+                    certified_count += 1;
+                    certified_byte_count += bytes.len;
+                    continue;
+                }
+                uncertified_vocab_count += 1;
+            } else {
+                vocab_miss_count += 1;
+            }
+        }
+        if (bytes.len > 16) residual_long_count += 1;
+        length_histogram[lengthBucket(bytes.len)] += 1;
         if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
         var stored_length: [4]u8 = undefined;
         std.mem.writeInt(u32, &stored_length, @intCast(bytes.len), .little);
@@ -339,13 +396,24 @@ fn captureTrace(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     }
     if (stats.pre_token_count != record_count) return error.TraceCaptureMismatch;
     if (stats.input_byte_count != byte_count) return error.TraceCaptureMismatch;
-    if (stats.pre_token_count + single_byte_count + direct_count != scanner_count) {
+    const bypassed_count = single_byte_count + direct_count + certified_count;
+    if (stats.pre_token_count + bypassed_count != scanner_count) {
         return error.TraceCaptureMismatch;
     }
-    if (stats.input_byte_count + single_byte_bytes + direct_byte_count !=
-        scanner_byte_count)
-    {
+    const bypassed_bytes = single_byte_bytes + direct_byte_count + certified_byte_count;
+    if (stats.input_byte_count + bypassed_bytes != scanner_byte_count) {
         return error.TraceCaptureMismatch;
+    }
+    const english_capture = std.mem.eql(u8, options.model_path, model_path_default) and
+        std.mem.eql(u8, options.corpus_path, corpus_path_default);
+    if (english_capture) {
+        if (record_count != residual_pretokens_english) return error.TraceCaptureMismatch;
+        if (stats.merge_iteration_count != residual_merges_english) {
+            return error.TraceCaptureMismatch;
+        }
+        if (stats.pair_candidate_count != residual_candidates_english) {
+            return error.TraceCaptureMismatch;
+        }
     }
     std.mem.writeInt(
         u32,
@@ -359,7 +427,9 @@ fn captureTrace(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     });
     std.debug.print(
         "captured trace={s} corpus={s} cache=0 scanner_pretokens={d} " ++
-            "bpe_pretokens={d} bpe_bytes={d} single_byte={d} direct={d} ids={d}\n",
+            "bpe_pretokens={d} bpe_bytes={d} single_byte={d} certified={d} direct={d} " ++
+            "uncertified_vocab={d} vocab_miss={d} residual_gt16={d} merges={d} " ++
+            "pair_candidates={d} ids={d}\n",
         .{
             options.trace_path,
             options.corpus_path,
@@ -367,10 +437,17 @@ fn captureTrace(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
             record_count,
             byte_count,
             single_byte_count,
+            certified_count,
             direct_count,
+            uncertified_vocab_count,
+            vocab_miss_count,
+            residual_long_count,
+            stats.merge_iteration_count,
+            stats.pair_candidate_count,
             id_count,
         },
     );
+    printLengthHistogram("capture", &length_histogram);
 }
 
 fn scannerGrammar(model: *const zztok.Model) scanner.Grammar {
@@ -386,6 +463,40 @@ fn traceByteCount(trace: *const Trace) u64 {
     var byte_count: u64 = 0;
     for (trace.records) |record| byte_count += record.len;
     return byte_count;
+}
+
+fn printTraceDiagnostics(
+    gpa: std.mem.Allocator,
+    model: *const zztok.Model,
+    trace: *const Trace,
+) !void {
+    var histogram: [length_bucket_count]u64 = @splat(0);
+    for (trace.records) |record| histogram[lengthBucket(record.len)] += 1;
+    printLengthHistogram("residual", &histogram);
+
+    var stats: bpe.Stats = .{};
+    var scratch: bpe.Scratch = .{ .statistics = &stats };
+    defer scratch.deinit(gpa);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(gpa);
+    try encodeTrace(gpa, model, &scratch, trace, &ids);
+    std.debug.print(
+        "residual bpe_pretokens={d} bpe_bytes={d} merges={d} pair_candidates={d} " ++
+            "dense_hit={d} dense_miss={d} hash_hit={d} hash_miss={d} " ++
+            "bitmap_rejected={d} ids={d}\n",
+        .{
+            stats.pre_token_count,
+            stats.input_byte_count,
+            stats.merge_iteration_count,
+            stats.pair_candidate_count,
+            stats.dense_hit_count,
+            stats.dense_miss_count,
+            stats.hash_hit_count,
+            stats.hash_miss_count,
+            stats.bitmap_rejected_count,
+            ids.items.len,
+        },
+    );
 }
 
 fn benchmarkConfigs(
