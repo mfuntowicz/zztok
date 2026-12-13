@@ -1,99 +1,92 @@
-# zztok — a byte-level BPE tokenizer engine in Zig
+# zztok
 
-A correctness-first, dependency-free tokenizer library and CLI for the
-models measured by [huggingface/tokbench](https://github.com/huggingface/tokbench):
-**Qwen3.5-4B** (Qwen2/GPT-2-style byte-level BPE), GPT-2, Llama-3,
-DeepSeek-V4, BERT-base-uncased (WordPiece) and T5-base (SentencePiece
-unigram). One core, one static library, a C ABI, and every id byte-verified
-against the reference oracle.
+zztok is a dependency-free tokenizer library and CLI written in Zig.
 
-## The claim, in order
+One engine handles all six [tokbench](https://github.com/huggingface/tokbench) models,
+with one SIMD binary per CPU architecture. Across five test corpora, its token IDs
+matched Hugging Face `tokenizers` bit for bit on every model.
 
-1. **Conformance — 49/49 tested model–corpus cells verified.** Every model,
-   every tokbench corpus cell, verified by tokbench's FNV-1a id gate —
-   24/24 corpora for Qwen3.5-4B and 5/5 headline corpora for each of the
-   other five models. 150-test suite: golden
-   differentials through the engine path (30,382 records), exhaustive model
-   verification (every merge, every dense entry, every byte id), adversarial
-   cache batteries, zero-allocation steady state, official Unicode 17.0.0
-   NormalizationTest (200,340 NFC checks), C ABI smoke.
-2. **Speed vs the oracle.** 2.2–6.7× `hf-tokenizers` on every model
-   (tokbench matrix, reps 1, WSL mixed-core scheduling).
-3. **Standing (frozen revision after the review-#3 implementation wave;
-   tokbench, WSL mixed-core scheduling).** Encode median **26.4 MB/s**
-   (+12.8% over the pre-wave 23.4; tokie remains far ahead at 64.2;
-   zztok-vs-tiktoken ordering not claimed — ranges overlap). Decode
-   **825–980 MB/s, first among decode-capable engines measured in both
-   post-wave runs** (tokie 697, tiktoken 675; pipeline's historical 878 is
-   context, not contemporaneous). Latency p50/p99 **15.6–18.2 / 38.4–62.5 µs**
-   across two runs — single-run latency swings ±20% on this host, so no
-   stable rank is claimed. The worker-owned decode scratch ships
-   default-OFF (opt-in `WorkerOptions.decode_scratch_bytes_max`): the
-   ceiling-crossing benchmark measured −51.6% just above a 1 MiB ceiling,
-   so the historical stack→two-pass policy is the default; details and the
-   full 26-item opportunity ranking live in `docs/REPORT.md` §5/§8 and
-   DEV_BOOK §8.
+## Supported models
 
-All numbers were measured on an ARM host with **heterogeneous cores**
-(Cortex-X925 + Cortex-A725) under WSL mixed-core scheduling; an
-exploratory affinity-constrained comparison showed a 2.74× difference
-between two pinned runs (hedged in REPORT §5 — guest affinity is not a
-verified physical-core mapping). Read [docs/REPORT.md](docs/REPORT.md)
-before quoting any figure.
+| Algorithm | Models |
+|---|---|
+| Byte-level BPE | Qwen3.5-4B, GPT-2, Llama-3, DeepSeek-V4 |
+| WordPiece | BERT-base-uncased |
+| SentencePiece unigram | T5-base |
 
-## Build
+Model-specific compilers turn `tokenizer.json` into tables for a shared engine
+with a built-in worker pool and a [frozen C ABI](include/zztok.h).
 
-Requires Zig **0.17.1** (`~/.zig/latest/zig`).
+## Build and test
+
+Requires **Zig 0.17.1**.
 
 ```sh
-zig build test                 # 131-test suite (protocol mode; direct
-                               #   `zig test` also supported — see REPORT §7)
-zig build -Doptimize=ReleaseFast   # lib/zztok + CLI
-zig build run -- --help        # CLI: inspect / compile / encode / decode / verify
+zig build test
+zig build -Doptimize=ReleaseFast  # static library + CLI
+zig build run -- --help
 ```
 
-## Use
+The CLI supports `inspect`, `compile`, `encode`, `decode`, and `verify`.
 
-C API (frozen v1): [`include/zztok.h`](include/zztok.h) — model load,
-worker creation, encode/decode, per-worker scratch, explicit error taxonomy.
-Zig: `@import("zztok")` via the root module (`src/root.zig`).
+## Encode from C
+
+Load your `tokenizer.json` once and reuse the worker. Here, `text` is a
+`const uint8_t *` and `len` is its length in bytes. Setup checks and cleanup omitted.
 
 ```c
-zztok_model *m;
-zztok_status s = zztok_model_from_file("models/qwen35-4b/tokenizer.json", &m);
-zztok_worker *w;
-s = zztok_worker_new(m, (zztok_worker_options){0}, &w);
+zztok_model *model;
+zztok_worker *worker;
+zztok_model_from_file("tokenizer.json", &model);
+zztok_worker_new(model, (zztok_worker_options){0}, &worker);
 
-uint32_t ids[4096]; size_t n = 0, need = 0;
-s = zztok_encode(w, (const uint8_t *)text, len, ids, 4096, &n, &need);
-// ZZ_ERR_SPACE_LEFT -> need tells you the capacity to allocate; retry.
-// Semantics: add_special_tokens=false; added tokens recognized, never auto-inserted.
+uint32_t ids[256];
+size_t n = 0, need = 0;
+zztok_status s = zztok_encode(worker, text, len, ids, 256, &n, &need);
 ```
+
+On success, `n` is the number of IDs written. On `ZZ_ERR_SPACE_LEFT`,
+allocate space for `need` IDs (not bytes) and retry with that capacity.
+
+Encoding follows `add_special_tokens=false`: zztok recognizes added tokens
+in the input but never inserts them automatically.
+
+## SIMD at runtime
+
+Each shared library (`.so`) contains all kernels for its architecture.
+At load time, zztok checks CPU and OS support and selects the widest safe tier.
+
+- **x86_64:** SSE2 → AVX2 → AVX-512
+- **aarch64:** scalar → NEON → SVE → SVE2
+
+For short chunks, zztok can choose narrower kernels and finish with scalar code.
+
+## Correctness and performance
+
+tokbench checks the full token ID sequence against the reference using FNV-1a.
+The 229-test suite covers end-to-end reference comparisons, exhaustive model
+checks, adversarial cache cases, Unicode 17.0.0 NFC conformance, C ABI smoke
+tests, and bit-for-bit comparisons across SIMD tiers.
+
+Across the tokbench matrix, zztok ran **2.2–6.7× as fast as `hf-tokenizers`**.
+On five Hugging Face `cpu-upgrade` machines (Zen 2), zztok encoded faster than
+`tokie` on all four BPE models but slower on BERT and T5.
+
+Performance varies by machine and core. Compare medians of at least five runs.
+Read [docs/REPORT.md](docs/REPORT.md) before quoting figures.
 
 ## Repository map
 
-| path | what |
+| Path | Contents |
 |---|---|
-| `src/` | engine: compiler (tokenizer.json → immutable tables), encode (scanner/BPE/cache), decode, unigram/wordpiece, NFC, model registry |
-| `include/zztok.h` | frozen C ABI |
-| `tests/` | golden, differential, property, adversarial, ABI, Unicode conformance |
-| `tools/` | bench harnesses (pipeline, unigram, aggregation) |
-| `vendor/tokbench/` | pinned tokbench + the `engines/zztok` Rust adapter |
-| `bench/` | every measurement JSON cited by the report |
-| `docs/REPORT.md` | performance + conformance report (the publishable one) |
-| `docs/CONTRACT.md` | frozen integration contract (normative) |
-| `DEV_BOOK.md` | the working journal: blockers, approaches, dispatch, SIMD, ablations |
+| [`src/`](src/) | Engine, model compilers, encoders, SIMD kernels, Unicode |
+| [`include/zztok.h`](include/zztok.h) | Frozen C ABI |
+| [`tests/`](tests/) | ABI smoke tests and fixtures |
+| [`oracle/`](oracle/) | Rust harness that generates reference fixtures |
+| [`vendor/tokbench/`](vendor/tokbench/) | Pinned benchmark and Rust adapter |
+| [`tools/`](tools/) | Benchmark harnesses |
+| [`docs/REPORT.md`](docs/REPORT.md) | Performance and conformance results |
+| [`docs/CONTRACT.md`](docs/CONTRACT.md) | Normative integration contract |
+| [`docs/models/*.md`](docs/models/) | Per-model notes |
 
-## Reproduce
-
-```sh
-# engine + adapter
-zig build -Doptimize=ReleaseFast
-cd vendor/tokbench && cargo build --release -p tokbench --features rust-engines,zztok
-
-# one tokbench cell (model × family × engines × corpora) — see REPORT §9
-# for the full command set, fixtures, and the verify gate
-```
-
-License: not yet selected for zztok code (open item); competitor engines
-keep their own licenses under `vendor/`.
+License: not yet selected.
