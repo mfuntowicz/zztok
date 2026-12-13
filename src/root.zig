@@ -26,6 +26,8 @@ pub const scanner = @import("encode/scanner.zig");
 pub const added = @import("encode/added.zig");
 pub const bpe = @import("encode/bpe.zig");
 pub const encode = @import("encode/encode.zig");
+pub const parallel = @import("encode/parallel.zig");
+pub const pool = @import("threading/pool.zig");
 
 pub const decode = @import("decode/decode.zig");
 pub const abi = @import("abi.zig");
