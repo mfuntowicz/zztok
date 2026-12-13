@@ -1419,6 +1419,54 @@ allows) can.
   interleaving, tiled scanner) are low-probability; the final advisor
   review decides ship-or-declare-ceiling.
 
+### 2026-12-13 - Final review #4: SHIP both gates with performance waivers; no wave 5
+
+Advisor review #4 closed the campaign. Verdicts:
+
+- T1: SHIP, waiver. 62.74 vs ~69 MB/s = 90.9% of tokie. The surviving
+  paths (#8 probe interleaving, tiled scanner) compound only to ~69.17
+  even at optimistic endpoints — no margin against host variability.
+  Practical software ceiling of the investigated design space, not a
+  proof that no faster architecture exists.
+- T8: SHIP, waiver. 215-229 MB/s at 8T vs tokie's 351-389 at its OWN
+  width (20). The pool-free experiment (234.8 median at 8W) supersedes
+  every scheduler hypothesis; the width curve saturates (20W median
+  311.7 < 351.1). Empirically concurrency-limited on this host — NOT a
+  proven absolute machine ceiling (tokie's higher median argues against
+  one; the 444 MB/s burst proves capability, not sustainable median).
+  Do NOT advertise a 1.65x equal-width deficit: that comparison was
+  never measured. 230-235 MB/s is the observed eight-worker envelope.
+- Correctness: PASS. 170/170 suite, 6 models x 5 corpora verified, E4
+  200-round lifecycle matrix, complete-ID-sequence differentials.
+  Conformance audit found no outstanding nondeterministic-ID defect;
+  the worker lifecycle mutex must NOT be narrowed in future cleanups.
+
+Retractions from reviews #2/#3 (the advisor's own list): pool
+optimization as T8 recovery (dead on the independent-worker experiment);
+copy elimination as a batch speedup (kept the implementation, withdrew
+the claim — finishJobs 0.277 -> 0.436 ms); high lookup repetition as
+cache justification (wrong criterion: avoided cost minus overhead, and
+residual repetition matters more than aggregate); standalone BPE
+superiority as default predictor (the 18.30 -> 12.43 ms standalone win
+that lost 52.17 -> 57.75 end-to-end is decisive); the surviving scanner/
+probe estimates as a combined parity budget (exploratory upper ranges,
+not established gains).
+
+Campaign arc (encode, english, tokbench): 25.5 -> 44.4 (wave 1,
++74%) -> 55.5 (wave 2, certification 91.6% coverage) -> 59.5 (wave 3,
+loop specialization + batch fan-out) -> 62.7 (wave 4b). Threading:
+set_threads + native encode_batch fan-out from "not supported" to a
+working 8-lane pool with hardened lifecycle. Correctness held at 100%
+throughout: every wave oracle-verified, t5 score-ULP bug fixed, 30/30
+conformance at every landing.
+
+Blog angle: the campaign's shape — a 2.7x total gap closed to 1.10x by
+certification and specialization, then a wall that measurement proved
+was the host's concurrency saturation rather than the code. The five
+retracted expectations are as valuable as the landed wins: the lookup
+family died three times on data, the faster kernel lost end-to-end, and
+the pool was innocent all along.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
