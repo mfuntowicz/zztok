@@ -1,23 +1,9 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const engine_module = @import("engine.zig");
 const model_module = @import("model/model.zig");
 const worker_module = @import("model/worker.zig");
 const decode_pipeline = @import("decode/decode.zig");
-
-// AVX2 is the minimum required x86_64 feature set for modern AI workloads.
-// Enforced at compile time: an x86_64 build without AVX2 fails here rather
-// than silently emitting SSE2. Other architectures (aarch64, ...) are
-// unaffected. build.zig adds +avx2 for x86_64 so this guard passes by design.
-comptime {
-    if (builtin.target.cpu.arch == .x86_64 and
-        !builtin.target.cpu.features.isEnabled(@backingInt(std.Target.x86.Feature.avx2))) {
-        @compileError(
-            "zztok requires AVX2 on x86_64 (minimum feature for modern AI workloads); " ++
-                "build with an AVX2-capable target or pass -Dcpu=+avx2",
-        );
-    }
-}
+const dispatch = @import("simd/dispatch.zig");
 
 const Model = model_module.Model;
 const Worker = worker_module.Worker;
@@ -36,6 +22,10 @@ pub const ZZ_ERR_IO: c_int = 7;
 pub const ZZTOK_BACKEND_AUTO: u32 = 0;
 pub const ZZTOK_BACKEND_SCALAR: u32 = 1;
 pub const ZZTOK_BACKEND_NEON: u32 = 2;
+pub const ZZTOK_BACKEND_SVE: u32 = 3;
+pub const ZZTOK_BACKEND_SVE2: u32 = 4;
+pub const ZZTOK_BACKEND_AVX2: u32 = 5;
+pub const ZZTOK_BACKEND_AVX512: u32 = 6;
 
 const ModelHandle = struct {
     engine: engine_module.Engine,
@@ -66,6 +56,7 @@ pub export fn zztok_model_from_json(
     json_len: usize,
     out_model: ?*?*ModelHandle,
 ) c_int {
+    dispatch.initialize();
     const output = out_model orelse return ZZ_ERR_INVALID_ARG;
     output.* = null;
     const source = bytesInput(json, json_len) orelse return ZZ_ERR_INVALID_ARG;
@@ -130,13 +121,35 @@ pub export fn zztok_worker_new(
     options: WorkerOptionsC,
     out_worker: ?*?*WorkerHandle,
 ) c_int {
+    dispatch.initialize();
     const output = out_worker orelse return ZZ_ERR_INVALID_ARG;
     output.* = null;
     const handle_model = model orelse return ZZ_ERR_INVALID_ARG;
+    // Worker.Backend remains the legacy scalar/unsupported switch. ISA choice
+    // lives in dispatch.zig; explicit requests must still fail closed here.
     const backend: worker_module.Backend = switch (options.backend) {
         ZZTOK_BACKEND_AUTO => .auto,
         ZZTOK_BACKEND_SCALAR => .scalar,
-        ZZTOK_BACKEND_NEON => return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_NEON => if (dispatch.tierAvailable(.neon))
+            .scalar
+        else
+            return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_SVE => if (dispatch.tierAvailable(.sve))
+            .scalar
+        else
+            return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_SVE2 => if (dispatch.tierAvailable(.sve2))
+            .scalar
+        else
+            return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_AVX2 => if (dispatch.tierAvailable(.avx2))
+            .scalar
+        else
+            return ZZ_ERR_INVALID_ARG,
+        ZZTOK_BACKEND_AVX512 => if (dispatch.tierAvailable(.avx512))
+            .scalar
+        else
+            return ZZ_ERR_INVALID_ARG,
         else => return ZZ_ERR_INVALID_ARG,
     };
 
@@ -198,7 +211,7 @@ fn createWorkerEngine(
             } };
         },
         // Cache capacity is BPE-only and intentionally a no-op for these
-        // workerless models. NEON was rejected before entering this helper.
+        // workerless models. Unavailable ISA backends were rejected above.
         .wordpiece => |model| return .{ .wordpiece = model },
         .unigram_sentencepiece => |model| return .{ .unigram_sentencepiece = model },
     }
@@ -530,11 +543,17 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
         ),
     );
     var new_worker: ?*WorkerHandle = null;
+    // This deliberately partial model cannot support successful construction;
+    // select a backend that is unavailable on the current host architecture.
+    const unavailable_backend = if (dispatch.tierAvailable(.neon))
+        ZZTOK_BACKEND_AVX2
+    else
+        ZZTOK_BACKEND_NEON;
     try std.testing.expectEqual(
         ZZ_ERR_INVALID_ARG,
         zztok_worker_new(&model_handle, .{
             .cache_capacity = 0,
-            .backend = ZZTOK_BACKEND_NEON,
+            .backend = unavailable_backend,
         }, &new_worker),
     );
     try std.testing.expectEqual(@as(?*WorkerHandle, null), new_worker);

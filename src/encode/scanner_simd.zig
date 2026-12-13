@@ -13,10 +13,10 @@ pub const RunClass = enum {
     cr_lf,
 };
 
-fn classMask(classes: ascii.BlockClass, class: RunClass) u16 {
+fn classMask(classes: ascii.ChunkClass, class: RunClass) ascii.ClassMask {
     return switch (class) {
         .letter => classes.letter,
-        .letter_or_mark => classes.letter | classes.mark,
+        .letter_or_mark => classes.letter.bitOr(classes.mark),
         .number => classes.number,
         .punct_like => classes.punct_like,
         .white_space => classes.white_space,
@@ -24,11 +24,9 @@ fn classMask(classes: ascii.BlockClass, class: RunClass) u16 {
     };
 }
 
-/// Return a mask for the low `len` lanes, including all sixteen at a block edge.
-pub fn prefixMask(len: u5) u16 {
-    std.debug.assert(len <= 16);
-    if (len == 16) return std.math.maxInt(u16);
-    return (@as(u16, 1) << @as(u4, @intCast(len))) - 1;
+/// Return a mask for the low `len` lanes, including a full 256-byte chunk.
+pub fn prefixMask(len: u16) ascii.ClassMask {
+    return ascii.ClassMask.prefix(len);
 }
 
 /// Find the first byte outside an ASCII class run, capped at `end`. Non-ASCII

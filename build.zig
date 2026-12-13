@@ -1,25 +1,87 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build) void {
-    var target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+const KernelTier = enum {
+    scalar,
+    neon,
+    sve,
+    sve2,
+    sse2,
+    avx2,
+    avx512,
+};
 
-    // Enforce AVX2 as the minimum x86_64 feature set (modern-AI-workload floor).
-    // The default x86_64 target is baseline SSE2; add avx2 so LLVM's
-    // auto-vectorizer can emit 256-bit code. The comptime guard in src/abi.zig
-    // fails the build loudly if an x86_64 target ever lacks AVX2.
-    if (target.result.cpu.arch == .x86_64 and
-        !target.result.cpu.features.isEnabled(@backingInt(std.Target.x86.Feature.avx2))) {
-        var q = target.query;
-        if (!q.isNative()) {
-            q.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx2));
-            target = b.resolveTargetQuery(q);
-        }
+/// Every compilation starts from the architecture baseline. In particular, a
+/// native host's features must not leak into the dispatcher or scanner objects.
+fn resolveTierTarget(
+    b: *std.Build,
+    base: std.Build.ResolvedTarget,
+    tier: KernelTier,
+) std.Build.ResolvedTarget {
+    var query = base.query;
+    query.cpu_model = .baseline;
+    query.cpu_features_add = .empty;
+    query.cpu_features_sub = .empty;
+    switch (tier) {
+        .scalar, .sse2 => {},
+        .neon => query.cpu_features_add.addFeature(
+            @backingInt(std.Target.aarch64.Feature.neon),
+        ),
+        .sve => query.cpu_features_add.addFeature(
+            @backingInt(std.Target.aarch64.Feature.sve),
+        ),
+        .sve2 => {
+            query.cpu_features_add.addFeature(@backingInt(std.Target.aarch64.Feature.sve));
+            query.cpu_features_add.addFeature(@backingInt(std.Target.aarch64.Feature.sve2));
+        },
+        .avx2 => query.cpu_features_add.addFeature(
+            @backingInt(std.Target.x86.Feature.avx2),
+        ),
+        .avx512 => {
+            query.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx512f));
+            query.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx512bw));
+            query.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx512vl));
+            query.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx512dq));
+        },
     }
+    return b.resolveTargetQuery(query);
+}
+
+fn addKernelObjects(
+    b: *std.Build,
+    modules: []const *std.Build.Module,
+    base: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+) void {
+    const tiers: []const KernelTier = switch (base.result.cpu.arch) {
+        .aarch64 => &.{ .scalar, .neon, .sve, .sve2 },
+        .x86_64 => &.{ .sse2, .avx2, .avx512 },
+        else => &.{.scalar},
+    };
+    for (tiers) |tier| {
+        const tier_module = b.createModule(.{
+            .root_source_file = b.path(b.fmt("src/simd/tier_{s}.zig", .{@tagName(tier)})),
+            .target = resolveTierTarget(b, base, tier),
+            .optimize = optimize,
+            // Tier objects are linked into both static and shared libraries.
+            // AArch64 shared linking requires PIC even for leaf objects.
+            .pic = true,
+        });
+        const object = b.addObject(.{
+            .name = b.fmt("zztok_kernel_{s}", .{@tagName(tier)}),
+            .root_module = tier_module,
+        });
+        for (modules) |module| module.addObject(object);
+    }
+}
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const baseline_target = resolveTierTarget(b, target, .scalar);
 
     const zztok = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
-        .target = target,
+        .target = baseline_target,
         .optimize = optimize,
     });
 
@@ -34,7 +96,7 @@ pub fn build(b: *std.Build) void {
     // Zig API module (root.zig) serves tests and in-repo consumers.
     const abi_mod = b.createModule(.{
         .root_source_file = b.path("src/abi.zig"),
-        .target = target,
+        .target = baseline_target,
         .optimize = optimize,
     });
     const lib = b.addLibrary(.{
@@ -65,9 +127,11 @@ pub fn build(b: *std.Build) void {
 
     const exe_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
-        .target = target,
+        .target = baseline_target,
         .optimize = optimize,
     });
+    const kernel_modules = [_]*std.Build.Module{ zztok, abi_mod, exe_mod };
+    addKernelObjects(b, &kernel_modules, baseline_target, optimize);
     const exe = b.addExecutable(.{
         .name = "zztok",
         .root_module = exe_mod,

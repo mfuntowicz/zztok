@@ -1364,7 +1364,7 @@ fn whiteSpaceRun(text: []const u8, index: usize, use_simd: bool) !WhiteSpaceRun 
                     // Updating last_start per block preserves run-minus-last-
                     // scalar semantics even when that scalar straddles a block.
                     const members = scanner_simd.prefixMask(count);
-                    const newlines = classified.classes.cr_lf & members;
+                    const newlines = classified.classes.cr_lf.bitAnd(members);
                     if (ascii.lastSet(newlines)) |lane| {
                         last_newline_end = cursor + lane + 1;
                     }

@@ -1,0 +1,379 @@
+## 1. Root cause: first establish that LLVM is actually doing the codegen
+
+**The supplied evidence does not establish that LLVM chose a 256-bit implementation of the comparisons.** It establishes that the resulting code contains 256-bit moves and no AVX-512 instructions.
+
+Those are materially different findings.
+
+In particular, `ClassMask` is exactly 32 bytes. Copies of `ClassMask`, initialization of `ChunkClass`, temporary array copies, and spills can all generate `vmovdqu %ymm` independently of the width used for classification.
+
+The **969 instructions** are the biggest red flag. An optimized implementation of this kernel should take tens of instructions, not nearly a thousand.
+
+### Ranked diagnosis
+
+| Rank | Explanation | Assessment |
+|---|---|---|
+| 1 | (d) Non-LLVM Zig x86 backend, unoptimized tier object, or extensive scalarization | First thing to investigate |
+| 2 | (c) Effective target features differ from the requested features | Check the actual object compilation and LLVM attributes |
+| 3 | (b) LLVM vector-width policy or backend legalization | Possible, but insufficient evidence |
+| 4 | (a) Packed Zig boolean vectors prevent mask-register selection | No; this is a natural AVX-512 lowering pattern |
+
+### What LLVM should do
+
+The canonical LLVM IR for a comparison is approximately:
+
+```llvm
+%bytes = load <64 x i8>, ptr %block, align 1
+%pred = icmp ult <64 x i8> %bytes, %threshold
+%mask = bitcast <64 x i1> %pred to i64
+store i64 %mask, ptr %out
+```
+
+With effective AVX512F + AVX512BW and 512-bit operations enabled, the x86 backend has native register classes for both relevant types:
+
+| LLVM type | Native representation |
+|---|---|
+| `<64 x i8>` | ZMM |
+| `<64 x i1>` | 64-bit mask register |
+| `i64` | GPR or memory, transferable from a mask register |
+
+Expected instruction selection is approximately:
+
+```asm
+vmovdqu64  (%rdi), %zmm0
+vpcmpltub  %zmm1, %zmm0, %k1
+kmovq      %k1, (%rsi)
+```
+
+For unsigned byte comparisons, look for `vpcmpub` and its predicate-specific aliases, not just `vpcmpb`, which is signed.
+
+When the backend instead treats the 512-bit byte vector as illegal, type legalization can split it into two `<32 x i8>` operations. An AVX2 implementation can then produce byte-wide boolean results and extract their sign bits with two `vpmovmskb` instructions.
+
+**Look for the actual comparison and mask-extraction instructions.** If the YMM instructions are predominantly moves and there are no `vpmovmskb`, vector byte comparisons, or equivalent operations, you may have a largely scalar classifier with vectorized memory copies, not even a genuine two-pass AVX2 classifier.
+
+Also, AVX512VL permits 256-bit comparisons producing mask registers. Therefore, a preference for 256-bit execution alone is not a particularly convincing explanation for the complete absence of k-register operations.
+
+### Are target features missing?
+
+Architecturally, no.
+
+- AVX512F: foundation.
+- AVX512BW: 512-bit byte comparisons, byte arithmetic, 64-bit masks, `kmovq`.
+- AVX512VL: enables shorter EVEX vector forms; unnecessary for the native 512-bit path.
+- AVX512DQ: unnecessary for these particular operations.
+
+You do not need VBMI, VBMI2, VNNI, or another byte-classification extension.
+
+## 2. `@Vector(64, bool)` representation
+
+It is **64 packed bits**, not 64 bytes.
+
+On your x86_64 target:
+
+```zig
+comptime {
+    const P = @Vector(64, bool);
+    if (@bitSizeOf(P) != 64) @compileError("unexpected predicate bits");
+    if (@sizeOf(P) != 8) @compileError("unexpected predicate size");
+}
+```
+
+The natural LLVM representation is `<64 x i1>`, and the natural lowering of your `@bitCast` is:
+
+```llvm
+bitcast <64 x i1> %predicate to i64
+```
+
+On little-endian x86_64, lane zero corresponds to bit zero, exactly matching your mask convention.
+
+The bitcast does not inherently require extracting and assembling 64 individual booleans. On AVX-512, it is precisely the operation that can become `kmovq`.
+
+**Keep `predicateMask`.** There is no fundamental representation problem with it.
+
+## 3. Fix: establish the codegen problem before introducing assembly
+
+### Step A — Force LLVM and optimization on the tier object
+
+Check the compilation of the AVX512 **object itself**, not just the final shared library.
+
+Temporarily insert:
+
+```zig
+comptime {
+    const builtin = @import("builtin");
+    @compileLog(builtin.zig_backend, builtin.mode);
+}
+```
+
+If this reports `.stage2_x86_64`, you are not investigating LLVM instruction selection at all.
+
+Explicitly configure the object:
+
+```zig
+const tier_mod = b.createModule(.{
+    .root_source_file = b.path("tier_avx512.zig"),
+    .target = avx512_target,
+    .optimize = .ReleaseFast,
+    .pic = true,
+});
+
+const tier_obj = b.addObject(.{
+    .name = "zztok_avx512",
+    .root_module = tier_mod,
+    .use_llvm = true,
+});
+```
+
+Use `zig build --verbose` to inspect the actual compiler invocation.
+
+### Step B — Add an isolated lowering probe
+
+Put this in the same tier compilation unit:
+
+```zig
+pub export fn zztok_probe_avx512(
+    a: [*]const u8,
+    b: [*]const u8,
+) u64 {
+    const V = @Vector(64, u8);
+
+    const x: V = a[0..64].*;
+    const y: V = b[0..64].*;
+
+    return @bitCast(x < y);
+}
+```
+
+This removes all aggregate handling, constants, range simplification, and property-mask logic from the experiment.
+
+Cross-compile the standalone probe with:
+
+```sh
+zig build-obj probe.zig \
+    -target x86_64-linux-gnu \
+    -mcpu=baseline+avx512f+avx512bw+avx512vl+avx512dq \
+    -OReleaseFast -fllvm \
+    -femit-llvm-ir=probe.ll \
+    -femit-asm=probe.s
+```
+
+Expected assembly shape:
+
+```asm
+vmovdqu64  (%rdi), %zmm0
+vpcmpltub  (%rsi), %zmm0, %k0
+kmovq      %k0, %rax
+vzeroupper
+ret
+```
+
+Equivalent instruction choices are fine.
+
+Interpret the result:
+
+| Result | Diagnosis |
+|---|---|
+| Probe emits ZMM+k, original does not | Investigate original kernel IR, optimization, and symbol boundaries |
+| Probe IR already contains scalar or split comparisons | Frontend or IR transformation issue |
+| Probe IR contains `<64 x i8>` and `<64 x i1>`, but effective AVX512BW is absent | Target propagation issue |
+| Probe IR is canonical, effective features correct, assembly still split | Investigate LLVM width policy and backend legalization |
+
+Inspect LLVM function attributes for `target-cpu`, `target-features`, `prefer-vector-width`, and `min-legal-vector-width`.
+
+Explicit Zig vectors are not simply loops waiting for LLVM's autovectorizer to choose a width. Consequently, forcing the loop vectorization factor is not the appropriate fix.
+
+### Step C — Simplify the Zig classification expressions
+
+Before resorting to assembly, reduce the range checks to wrapping subtraction followed by unsigned comparison:
+
+```zig
+const V = @Vector(64, u8);
+const P = @Vector(64, bool);
+
+inline fn splat(x: u8) V {
+    return @splat(x);
+}
+
+inline fn inRange(x: V, comptime lo: u8, comptime count: u8) P {
+    return (x -% splat(lo)) < splat(count);
+}
+
+inline fn mask(p: P) u64 {
+    return @bitCast(p);
+}
+
+fn classify64(block: [*c]const u8, out: [*c]ChunkClass) void {
+    const b: V = block[0..64].*;
+
+    const ascii = b < splat(128);
+    const letter = inRange(b | splat(0x20), 'a', 26);
+    const number = inRange(b, '0', 10);
+    const controls = inRange(b, '\t', 5);
+
+    var c: ChunkClass = .{
+        .ascii = .fromWord(mask(ascii)),
+        .letter = .fromWord(mask(letter)),
+        .mark = .empty,
+        .number = .fromWord(mask(number)),
+        .white_space = .fromWord(
+            mask(controls | (b == splat(' '))),
+        ),
+        .cr_lf = .fromWord(
+            mask((b == splat('\r')) | (b == splat('\n'))),
+        ),
+        .punct_like = .empty,
+    };
+
+    c.punct_like = punctLikeMask(c);
+    out.* = c;
+}
+```
+
+The important transformations are:
+
+- `(x -% lo) < count` implements an inclusive contiguous byte range.
+- `(x | 0x20) -% 'a' < 26` recognizes both ASCII letter cases.
+- The explicit ASCII conjunctions are redundant for these ranges.
+
+This gives LLVM a particularly straightforward `vpsubb` → `vpcmpub` pattern. It does not, however, guarantee specific machine instructions.
+
+### Step D — If ZMM is a hard requirement, use an assembly leaf
+
+For guaranteed instruction selection, I would use a small separate `.s` file rather than depend on Zig inline-assembly mask-register constraint support.
+
+Keep the ABI scalar: input pointer and five output `u64`s. Leave `ClassMask` construction and `punctLikeMask` in Zig.
+
+The following is GNU assembler Intel syntax, x86_64 SysV ABI.
+
+```asm
+.intel_syntax noprefix
+.text
+
+.macro splat8 val
+    mov eax, \val
+    vpbroadcastb zmm1, eax
+.endm
+
+# k1 = unsigned((src - lo) mod 256) < count
+.macro byte_range src, lo, count
+    splat8 \lo
+    vpsubb zmm3, \src, zmm1
+    splat8 \count
+    vpcmpub k1, zmm3, zmm1, 1
+.endm
+
+.globl zztok_masks512
+.hidden zztok_masks512
+.type zztok_masks512, @function
+
+# rdi = input bytes
+# rsi = output uint64_t[5]
+zztok_masks512:
+    vmovdqu8 zmm0, [rdi]
+
+    # ascii: invert byte sign bits
+    vpmovb2m k1, zmm0
+    knotq k1, k1
+    kmovq [rsi], k1
+
+    # Preserve space predicate; fold ASCII case
+    splat8 32
+    vpcmpeqb k2, zmm0, zmm1
+    vpord zmm2, zmm0, zmm1
+
+    # letter: (b | 32) - 'a' < 26
+    byte_range zmm2, 97, 26
+    kmovq [rsi+8], k1
+
+    # number: b - '0' < 10
+    byte_range zmm0, 48, 10
+    kmovq [rsi+16], k1
+
+    # Reuse broadcast(10) for LF
+    vpcmpeqb k3, zmm0, zmm1
+
+    # white_space: 9..13 or space
+    byte_range zmm0, 9, 5
+    korq k1, k1, k2
+    kmovq [rsi+24], k1
+
+    # cr_lf: CR or LF
+    splat8 13
+    vpcmpeqb k1, zmm0, zmm1
+    korq k1, k1, k3
+    kmovq [rsi+32], k1
+
+    vzeroupper
+    ret
+
+.size zztok_masks512, .-zztok_masks512
+
+.section .note.GNU-stack,"",@progbits
+```
+
+Zig wrapper:
+
+```zig
+extern fn zztok_masks512(
+    block: [*c]const u8,
+    masks: *[5]u64,
+) void;
+
+pub export fn zztok_kernel_classify_avx512(
+    block: [*c]const u8,
+    out: [*c]ChunkClass,
+) void {
+    var m: [5]u64 = undefined;
+    zztok_masks512(block, &m);
+
+    var c: ChunkClass = .{
+        .ascii       = .fromWord(m[0]),
+        .letter      = .fromWord(m[1]),
+        .mark        = .empty,
+        .number      = .fromWord(m[2]),
+        .white_space = .fromWord(m[3]),
+        .cr_lf       = .fromWord(m[4]),
+        .punct_like  = .empty,
+    };
+
+    c.punct_like = punctLikeMask(c);
+    out.* = c;
+}
+```
+
+Add the assembly source to the AVX512 module:
+
+```zig
+tier_mod.addAssemblyFile(b.path("masks512.s"));
+```
+
+This implementation guarantees, by construction:
+
+- One unaligned 64-byte input load.
+- Native ZMM byte arithmetic.
+- Native comparisons directly into k-registers.
+- Mask combination using `korq`.
+- Five `kmovq` output stores.
+- No dependence on SIMD calling conventions across the tier boundary.
+
+It is a code sketch, not a runtime-tested implementation. The scratch array and helper call could subsequently be eliminated if benchmarking justifies it.
+
+## 4. Worth it?
+
+**Do the compiler/backend investigation now. Defer the assembly rewrite.**
+
+Neither current benchmark machine benefits from this tier, and there is no evidence yet that the problem requires handwritten assembly.
+
+My recommended order:
+
+1. Verify the backend and optimization mode of **every x86 tier object**.
+2. Run the isolated comparison probe.
+3. Try the simplified Zig range expressions.
+4. Verify the generated assembly.
+5. On a remote AVX-512 host, differential-test against the scalar implementation, including unaligned blocks and mask boundaries at bytes 31, 32, and 63.
+6. Benchmark against AVX2 before enabling preferential AVX512 dispatch.
+
+Remember that the kernel consumes 64 bytes but produces a **224-byte `ChunkClass`**, of which 168 bytes are the upper words of the seven masks. Output construction and memory traffic may materially limit the benefit of wider classification.
+
+I would retain the portable source but avoid preferentially dispatching to a 969-instruction AVX512 implementation until it has been characterized.
+
+**Bottom line:** Your mask representation is already appropriate for AVX-512. The immediate suspect is the actual code-generation configuration of the independently compiled tier object, not `@Vector(64, bool)` or `@bitCast`.

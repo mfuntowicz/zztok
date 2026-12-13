@@ -36,6 +36,8 @@ pub const abi = @import("abi.zig");
 // runner registers them).
 pub const vectors = @import("unicode/vectors.zig");
 pub const engine_differential = @import("engine_differential.zig");
+pub const tier_differential = @import("simd/tier_differential_test.zig");
+pub const simd_dispatch_test = @import("simd/dispatch_test.zig");
 
 // Zig 0.17 registers an imported file's test declarations only when the file
 // is forced into analysis from a test block; pub-const imports alone do not
@@ -64,6 +66,8 @@ test {
     _ = &abi;
     _ = &vectors;
     _ = &engine_differential;
+    _ = &tier_differential;
+    _ = &simd_dispatch_test;
 }
 
 pub const Engine = engine.Engine;

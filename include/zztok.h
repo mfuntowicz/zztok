@@ -49,12 +49,17 @@ typedef enum {
 typedef struct zztok_model zztok_model;
 typedef struct zztok_worker zztok_worker;
 
-/* Backend selection for workers. 2 is reserved for the NEON path (M2);
- * requesting an unavailable backend yields ZZ_ERR_INVALID_ARG (fail closed,
- * never a silent downgrade). */
+/* Backend selection for workers. AUTO walks the runtime ISA ladder from the
+ * widest supported tier to the portable floor. Requesting an unavailable
+ * backend yields ZZ_ERR_INVALID_ARG (fail closed, never a silent downgrade).
+ * SVE/SVE2 are AArch64-only; AVX2/AVX512 are x86_64-only. */
 #define ZZTOK_BACKEND_AUTO 0u
 #define ZZTOK_BACKEND_SCALAR 1u
 #define ZZTOK_BACKEND_NEON 2u
+#define ZZTOK_BACKEND_SVE 3u
+#define ZZTOK_BACKEND_SVE2 4u
+#define ZZTOK_BACKEND_AVX2 5u
+#define ZZTOK_BACKEND_AVX512 6u
 
 typedef struct {
     /* Number of pre-token cache entries. 0 disables the cache entirely

@@ -1751,6 +1751,45 @@ noise. A definitive per-model AVX2 number needs an interleaved multi-run
 comparison (v1/v2 alternating, several rounds) to average the cloud drift;
 a single v1-vs-v2 pair cannot separate codegen from tenant load.
 
+### 2026-12-13 - Runtime ISA dispatch: one universal .so, and the native-width proof
+
+The "AVX2 compile-time floor" above is the wrong model for a library that has to run anywhere. A Zen2 host has no AVX512, a baseline host has no AVX2, and one `.so` must not SIGILL on either — or refuse to load. Replaced the floor with a runtime ISA ladder: every tier is compiled and linked, and the widest tier the host actually provides is selected at init.
+
+**Per-tier objects.** One target per compile is a hard Zig/LLVM limit — you cannot auto-vectorize a single binary to multiple ISAs — so each tier is its own object with its own target flags, making the instructions genuine for that ISA:
+
+| arch | tiers (compiled per-object) |
+|------|------------------------------|
+| x86_64 | `sse2` (baseline) → `avx2` (+avx2) → `avx512` (+avx512f/bw/vl/dq) |
+| aarch64 | `scalar` (portable `@Vector`) → `neon` (+neon) → `sve` (+sve) → `sve2` (+sve,+sve2) |
+
+Each tier exports the same C-ABI seam (`chunk_width`, `classify_chunk`) behind a `kernel.Vtable` (`include/zztok.h` + a Zig `extern struct` mirror). Dead tiers stay linked-but-uncalled; the scalar/SSE2 tier is the guaranteed-callable floor.
+
+**Runtime detection.** x86 reads CPUID and gates on OS support before dispatching: AVX2 needs OSXSAVE + AVX + YMM state (`XCR0 & 0x6`); AVX512 additionally needs opmask + both ZMM halves (`XCR0 & 0xe6`) and the F/DQ/BW/VL leaf-7 bits. `XGETBV` is only executed after CPUID reports OSXSAVE (it faults otherwise). aarch64 reads `getauxval(AT_HWCAP/AT_HWCAP2)` for ASIMD/SVE/SVE2. `selectTier` walks the ladder top-down. Detection is a pure `evaluateFeatures(max_leaf, leaf1_ecx, leaf7_ebx, xcr0)`, unit-testable against synthetic CPUID/XCR0 values without privileged instructions.
+
+**Native widths — the whole point.** Each tier classifies at its ISA's native vector width. The x86 classifier is one comptime-width function — `classifyChunk(width)` instantiates `@Vector(width, u8)` at 16/32/64 — so the same source lowers to SSE2/AVX2/AVX512. aarch64 scalar/neon run 16-byte chunks (NEON's native 128-bit); sve/sve2 query the hardware vector length at runtime (`cntb`) and are VL-agnostic.
+
+**The "is avx512 really 512-bit?" audit.** A disassembly of the avx512 tier once read as ~969 instructions with ~80 `ymm` refs and no `zmm` — which would mean the 512-bit tier was secretly running 256-bit, defeating the ladder. An advisor review ranked the causes: (1) a non-LLVM Zig x86 backend splitting EVEX, (2) missing target features, (3) LLVM vector-width policy, (4) `@Vector(64, bool)` refusing to lower to a mask register.
+
+The decisive test is a three-line probe — does `@bitCast(block < splat(thr))` over `@Vector(64, u8)` emit `zmm`? Under `-O ReleaseFast` for x86_64:
+
+```asm
+vpbroadcastb zmm1, edi
+vpcmpltub   k0, zmm0, zmm1
+kmovq       rax, k0
+```
+
+It does — full 512-bit into a mask register, on both znver4 and icelake_server. And `builtin.zig_backend` is `stage2_llvm`: Zig 0.17.1 hands x86_64 codegen to LLVM, so hypothesis (1) is dead on arrival. The real objects tell a different story:
+
+| tier | object registers | mask extraction | verdict |
+|------|------------------|-----------------|---------|
+| sse2 | 40 `xmm`, 0 ymm/zmm | `pmovmskb` | native 128-bit |
+| avx2 | 25 `ymm`, 0 zmm | `vpmovmskb` | native 256-bit |
+| avx512 | 14 `zmm`, 2 ymm | `kmovq` + `korq` | native 512-bit |
+
+The avx512 body is `vmovdqu64 zmm0` → `vpcmpltub`/`vpcmpeqb`/`vpcmpgtb` producing k0–k5 → `kmovq` stores + `korq` logic. The two stray `ymm` are 32-byte `ClassMask` struct copies, not the classification.
+
+**Verdict.** No rewrite. The ladder is native-width end to end; the earlier "256-bit avx512" reading did not reflect the tier as currently built. The advisor's own conclusion held — fix the codegen configuration, defer the handwritten assembly — and the configuration was already correct. The mixed-width tail is not an open idea — it already ships and is exhaustively tested. The runtime ladder (`dispatch.zig` + `ladder.zig`) retains the widest tier plus exactly one narrower step (AVX512→AVX2, SVE→NEON) and drops to the scalar oracle (`classifyChunkPortable`, any length ≤ 256) for a range shorter than every kernel width, so a non-multiple-of-width input decomposes as widest chunks → one narrower chunk → scalar tail. `classifyNext` only ever selects a width that fits the remaining bytes, and `ascii.zig` proves every start×length pair against the scalar oracle with no overreads. The "AVX512 bulk → AVX2 remainder → scalar prolog" shape is exactly what runs today.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
