@@ -1550,6 +1550,97 @@ scheduling, #4 BERT normalization bypass, #5 trusted-UTF-8 ABI. Dead
 paths remain dead. First moves: DeepSeek ASCII classifier fast path;
 T5 encodeGap line profiling; Qwen rank-probe interleaving A/B.
 
+### 2026-12-13 - Wave 5: the five ranked paths, measured, judged, reverted where unproven
+
+Five parallel agents, disjoint file ownership, one measurement-kill, two
+judge reverts. The campaign's process contract earned its keep twice.
+
+**Item 1 — grammar-specific scanner specialization (APPROVED, kept).**
+The Qwen ASCII strategy ported to gpt2/llama-3/deepseek-v4: first-byte
+AsciiByteClass dispatch + SIMD run detection per grammar, five fast
+matchers. One crash found in union testing: the shared `.punctuation`
+class includes ASCII controls, so the space-prefixed DeepSeek branch fed
+`deepseekPunctuationEndFast` a non-P/S successor and tripped its entry
+assert (exhaustive differential test caught it — the tests earn their
+keep). Fix: guard the successor, restart the reference matcher at the
+original token start. Result (engine API, 9 iters, english):
+deepseek 39.2 -> 84.7 MB/s (+116%), llama 56.2 -> 86.0 (+53%),
+gpt2 89.5 -> 112.5 (+26%). DeepSeek needed ~80% scanner-cost reduction
+to explain its gain (scanner was 67% of its time) — plausible for
+replacing general matching machinery, flagged for absolute cycles/byte
+confirmation. Chinese gpt2 -6% unresolved (other chinese models improved).
+
+**Item 2 — T5 unigram locality (APPROVED, kept).** The methodology
+model: line-profile FIRST (~80% of encodeGap samples in the linked trie
+sibling walk, edge-byte compare 53.4%), then change the representation
+only — sibling chains compacted into adjacent edges, Viterbi untouched.
+Isolated A/B 1.24x median, L1D refills -70%, instructions UNCHANGED;
+engine english +19.1%, refills/byte 12.78 -> 3.64, IPC 1.59 -> 1.92.
+Independent measurements agreed on direction AND mechanism. encodeGap
+is still 93.5% of t5 — a second-pass profile is the next candidate,
+not another speculative trie redesign.
+
+**Item 3 — rank-probe pipelining (KILLED by its own experiment).**
+Coverage was adequate (42.7% of merges had two independent hash
+queries), the differential was exact, PMU showed -3.17% instructions —
+and adaptive_tiny was +6.80% SLOWER, incremental_flat +3.28% SLOWER
+across paired pinned trials. Fewer instructions did not translate;
+backend stalls rose. Reverted before landing. The advisor's "kill
+quickly" criterion fired exactly as designed: the paired timing result
+outranks the instruction-count improvement. Do not revisit.
+
+**Item 4 — BERT ASCII normalization bypass (JUDGE-REFUSED, reverted).**
+Landed with +20.9% english / +17.1% chinese and exhaustive 1-/2-byte
+ASCII differential coverage. The advisor approved the COMBINED change
+but computed the kill-shot: appendDecomposed absolute cost was
+UNCHANGED (0.174/19.87 = 8.76 ms/MB before; 0.211/24.04 = 8.78 after) —
+the higher self-percentage is exactly what accelerating everything else
+produces. The gain is unattributed between the normalization bypass and
+the added-token first-byte gate. Two independent judge runs: REJECT,
+P(approve)=0.000 both times. Reverted (20d567e). Re-landing path: the
+advisor's four-way A/B (baseline / normalization-only / gate-only /
+both) plus ASCII fast-path hit-rate measurement; if normalization-only
+shows no gain, delete the specialization rather than carry it.
+
+**Item 5 — trusted UTF-8 ABI (JUDGE-REFUSED, reverted).**
+Correctness evidence was encouraging (parity tests, 1/2/4/8 threads,
+malformed rejection preserved), but the measurement design was flawed:
+the engine-API harness NEVER exercises the trusted entry, so its
+-3.1%/-9.6% qwen results prove nothing about the trusted path; the T1
+gate trial moved zztok +1.5% (noise) while the comparator tokie moved
++8.2%. The historical validation share (2.55-5.33%) implies an
+idealized complete-removal ceiling of only 2.6-5.6% — and even +7% on
+the 311.7 MB/s T8 ceiling stays below tokie's 351. Two judge runs:
+REJECT, P=0.000. Reverted (916a673). Re-landing path: the advisor's
+three-arm experiment (parent / forced-checked / trusted, same
+executable, paired, pinned) with a lower 95% confidence bound above
+zero on T/C before the ABI surface ships as a demonstrated
+optimization.
+
+**Gates.** Suite 175/175 direct (protocol-mode WSL flake bypassed per
+established procedure); conformance 6 models x 5 corpora verified 30/30
+before AND after the wave; reps-1 matrix numbers rejected as noise
+(gpt2 english 119->87.8 but chinese 48->55.2 — the 9-iteration engine
+harness and reps-5 T1 are the instruments). T1 gate after wave: zztok
+63.7 vs tokie 73.9 (gap 16%); the wave did not close it — qwen was
+untouched by the approved items except item 5 (refused).
+
+**Measurement lessons logged.** (1) Whole-wave comparisons are not
+per-commit attribution — isolated reruns of the regressions
+(qwen chinese -9.6%, gpt2 chinese -6.0%, bert agentic 58.2->43.9) are
+demanded before further qwen work. (2) Self-time percentages mislead:
+use absolute ms/MB (self_fraction / throughput). (3) A harness that
+does not execute the changed code path cannot validate it. (4) A judge
+that contradicts its own rubric still decides — record the conflict,
+execute the decision, keep the re-landing path.
+
+**Next candidates (advisor-ranked).** P0: resolve item-5 attribution +
+qwen regression measurement before more qwen code. Then: qwen
+lookupHashRank+encodePreTokenImpl (45.5% self, gate-critical); qwen
+chinese encodeReserved+lookupHashRank (61.9% self); T5 second-pass
+encodeGap profile; BERT four-way attribution A/B; deepseek
+splitWithGrammarOptions wrapper overhead vs inlined work.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

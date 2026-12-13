@@ -1,0 +1,274 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cycles:u'
+# Event count (approx.): 13784494348
+#
+# Children      Self  Command          Shared Object      Symbol                                                      
+# ........  ........  ...............  .................  ............................................................
+#
+    31.17%    31.17%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_206
+    30.72%    30.72%  perf_model_repo  perf_model_report  [.] encode.bpe.encodeReserved
+     9.31%     9.31%  perf_model_repo  perf_model_report  [.] encode.encode.encodePreTokenImpl__func_1030
+     7.17%     7.17%  perf_model_repo  perf_model_report  [.] encode.encode.NfcIdentityState.feed
+     5.94%     5.94%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     5.16%     5.16%  perf_model_repo  perf_model_report  [.] encode.encode.appendIdentityDecomposition
+     2.18%     2.18%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_291
+     1.19%     1.19%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     0.82%     0.82%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.74%     0.74%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     0.71%     0.71%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.63%     0.63%  perf_model_repo  perf_model_report  [.] encode.encode.isNfcIdentity
+     0.49%     0.49%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_186
+     0.47%     0.47%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     0.36%     0.36%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     0.26%     0.26%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.24%     0.24%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     0.21%     0.21%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.17%     0.17%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.16%     0.16%  perf_model_repo  perf_model_report  [.] encode.scanner.numberRunEnd
+     0.15%     0.15%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.13%     0.13%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.11%     0.11%  perf_model_repo  perf_model_report  [.] encode.scanner.punctuationEnd
+     0.11%     0.11%  perf_model_repo  perf_model_report  [.] encode.scanner.qwenPunctuationEndFast__func_1094
+     0.11%     0.11%  perf_model_repo  perf_model_report  [.] encode.scanner.appendRange
+     0.10%     0.10%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.10%     0.10%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.09%     0.09%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.08%     0.08%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_1029
+     0.08%     0.08%  perf_model_repo  perf_model_report  [.] fmt.parseInt__func_57
+     0.08%     0.08%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+     0.08%     0.08%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+     0.08%     0.08%  perf_model_repo  perf_model_report  [.] unicode.nfc.isNfcQuickCheck
+     0.07%     0.07%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.07%     0.07%  perf_model_repo  perf_model_report  [.] engine.compile
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1081
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] encode.scanner.whiteSpaceEnd
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126161690
+            |
+            ---0xffffb5a126161690
+               |          
+                --0.05%--0xffffb5a127295ed0
+                          |          
+                           --0.05%--0xffffb5a127294f84
+                                     0xffffb5a12618ce54
+                                     0xffffb5a1272a8dc4
+                                     0xffffb5a1272a8740
+                                     0xffffb5a1264fbcfc
+                                     |          
+                                     |--0.03%--0xffffb5a1264fb40c
+                                     |          
+                                      --0.02%--0xffffb5a1264fb92c
+                                                0xffffb5a1264f9454
+                                                0xffffb5a12618d51c
+                                                0xffffb5a126569a1c
+                                                0xffffb5a1265697dc
+                                                0xffffb5a12656931c
+                                                0xffffb5a12652e280
+                                                0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127295ed0
+            |
+            ---0xffffb5a127295ed0
+               |          
+                --0.05%--0xffffb5a127294f84
+                          0xffffb5a12618ce54
+                          0xffffb5a1272a8dc4
+                          0xffffb5a1272a8740
+                          0xffffb5a1264fbcfc
+                          |          
+                          |--0.03%--0xffffb5a1264fb40c
+                          |          
+                           --0.02%--0xffffb5a1264fb92c
+                                     0xffffb5a1264f9454
+                                     0xffffb5a12618d51c
+                                     0xffffb5a126569a1c
+                                     0xffffb5a1265697dc
+                                     0xffffb5a12656931c
+                                     0xffffb5a12652e280
+                                     0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f84
+            |
+            ---0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               |          
+               |--0.03%--0xffffb5a1264fb40c
+               |          
+                --0.02%--0xffffb5a1264fb92c
+                          0xffffb5a1264f9454
+                          0xffffb5a12618d51c
+                          0xffffb5a126569a1c
+                          0xffffb5a1265697dc
+                          0xffffb5a12656931c
+                          0xffffb5a12652e280
+                          0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12618ce54
+            |
+            ---0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               |          
+               |--0.03%--0xffffb5a1264fb40c
+               |          
+                --0.02%--0xffffb5a1264fb92c
+                          0xffffb5a1264f9454
+                          0xffffb5a12618d51c
+                          0xffffb5a126569a1c
+                          0xffffb5a1265697dc
+                          0xffffb5a12656931c
+                          0xffffb5a12652e280
+                          0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8dc4
+            |
+            ---0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               |          
+               |--0.03%--0xffffb5a1264fb40c
+               |          
+                --0.02%--0xffffb5a1264fb92c
+                          0xffffb5a1264f9454
+                          0xffffb5a12618d51c
+                          0xffffb5a126569a1c
+                          0xffffb5a1265697dc
+                          0xffffb5a12656931c
+                          0xffffb5a12652e280
+                          0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8740
+            |
+            ---0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               |          
+               |--0.03%--0xffffb5a1264fb40c
+               |          
+                --0.02%--0xffffb5a1264fb92c
+                          0xffffb5a1264f9454
+                          0xffffb5a12618d51c
+                          0xffffb5a126569a1c
+                          0xffffb5a1265697dc
+                          0xffffb5a12656931c
+                          0xffffb5a12652e280
+                          0xffffb5a1272a4ff4
+
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fbcfc
+            |
+            ---0xffffb5a1264fbcfc
+               |          
+               |--0.03%--0xffffb5a1264fb40c
+               |          
+                --0.02%--0xffffb5a1264fb92c
+                          0xffffb5a1264f9454
+                          0xffffb5a12618d51c
+                          0xffffb5a126569a1c
+                          0xffffb5a1265697dc
+                          0xffffb5a12656931c
+                          0xffffb5a12652e280
+                          0xffffb5a1272a4ff4
+
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.skipValue
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.nextU32
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] encode.scanner.contractionEnd
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).ensureUnusedCapacity
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1070
+     0.03%     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fb40c
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               0xffffb5a1264fb40c
+
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.remap
+     0.02%     0.02%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a4ff4
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               0xffffb5a1264fb92c
+               0xffffb5a1264f9454
+               0xffffb5a12618d51c
+               0xffffb5a126569a1c
+               0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fb92c
+            |
+            ---0xffffb5a1264fb92c
+               0xffffb5a1264f9454
+               0xffffb5a12618d51c
+               0xffffb5a126569a1c
+               0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1264f9454
+            |
+            ---0xffffb5a1264f9454
+               0xffffb5a12618d51c
+               0xffffb5a126569a1c
+               0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12618d51c
+            |
+            ---0xffffb5a12618d51c
+               0xffffb5a126569a1c
+               0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126569a1c
+            |
+            ---0xffffb5a126569a1c
+               0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1265697dc
+            |
+            ---0xffffb5a1265697dc
+               0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12656931c
+            |
+            ---0xffffb5a12656931c
+               0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+     0.02%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12652e280
+            |
+            ---0xffffb5a12652e280
+               0xffffb5a1272a4ff4
+
+
+
+#
+# (Tip: If you have debuginfo enabled, try: perf report -s sym,srcline)
+#

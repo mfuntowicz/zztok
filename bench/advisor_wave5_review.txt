@@ -1,0 +1,223 @@
+# Wave 5 audit
+
+**Verdict: approve 1, 2, and 4; reject 5 pending a discriminating measurement; confirm the kill of 3.**
+
+Wave 5 produced three substantial optimizations, including one exceptionally well-supported locality fix. It did **not** close the Qwen performance gate, establish the trusted-UTF-8 speedup, or establish that the Qwen regressions are noise.
+
+## 1. Per-item decisions
+
+| Item | Decision | Deciding evidence |
+|---|---|---|
+| 1. Grammar-specific scanners | **APPROVE** | English GPT-2 +25.7%, Llama-3 +52.9%, DeepSeek +116.2%; differential testing and oracle conformance preserved. |
+| 2. Unigram trie locality | **APPROVE** | Isolated median 1.24×, refills −70%, instructions unchanged; independently corroborated by engine throughput, IPC, and refills/byte. |
+| 3. Independent rank probes | **KILL CONFIRMED** | Both implementations slower despite adequate opportunity coverage and fewer instructions. |
+| 4. BERT normalization and matching | **APPROVE** | English +20.9%, Chinese +17.1%, exhaustive short-ASCII differential testing. Attribution between the two changes remains unresolved. |
+| 5. Trusted UTF-8 ABI | **REJECT pending measurement** | Correctness evidence is encouraging; performance evidence does not isolate the optimization. Withhold performance acceptance until measured directly. |
+
+### Item 1 — Scanner specialization
+
+The English results substantially exceed audit #4's projection.
+
+| Model | Throughput improvement | Equivalent elapsed-time reduction |
+|---|---:|---:|
+| GPT-2 | +25.7% | 20.4% |
+| Llama-3 | +52.9% | 34.6% |
+| DeepSeek | +116.2% | 53.7% |
+
+DeepSeek is particularly significant. If its scanner previously occupied 67% of execution time, a scanner-only explanation requires approximately an **80% reduction in scanner cost**, rather than the projected 20%. That is plausible for replacing expensive general matching machinery, but warrants confirmation with absolute scanner cycles/byte.
+
+The Chinese GPT-2 regression of **−6.0%** needs investigation. The other Chinese scanner models improved, so this is not evidence against specialization generally.
+
+Keep the specialization. Require a permanent regression test for the DeepSeek P/S failure, including controls encountered after a partially consumed match and fallback from the original token start.
+
+### Item 2 — Unigram locality
+
+**Strongest evidence in the wave.** This is the optimization methodology the campaign should repeat.
+
+- Profile located the expensive traversal before redesign.
+- Representation changed without changing enumeration or scoring.
+- Isolated A/B produced 1.18–1.29×, median 1.24×.
+- L1D refills fell from 66.5M to 19.8M with unchanged instruction count.
+- Engine English throughput improved 19.1%, refills/byte fell from 12.78 to 3.64, and IPC rose from 1.59 to 1.92.
+
+The independent measurements agree on both direction and mechanism. Approve without qualification on performance.
+
+### Item 3 — Independent probes
+
+Correct kill. The experiment addressed the actual dependency question: 42.7% of merges supplied two independent queries.
+
+Yet `adaptive_tiny` was 6.80% slower and `incremental_flat` 3.28% slower across paired trials. The 3.17% instruction reduction did not translate into throughput; backend stalls increased 0.79%.
+
+Do not revisit this implementation strategy. The paired timing result outranks the instruction-count improvement.
+
+### Item 4 — BERT
+
+Approve the **combined change**, not the claim that ASCII normalization produced the observed gain.
+
+English +20.9% and Chinese +17.1% are substantial. The unchanged authoritative exact-key comparisons are also the right correctness decision.
+
+However, the residual decomposition profile strongly suggests that the matching gate or another avoided operation deserves more credit than currently assigned. Separate the changes experimentally before investing further in normalization.
+
+## 2. Item 5 — Demand a discriminating measurement first
+
+The central measurement mistake would be attributing the engine-API regressions to the trusted path.
+
+**The engine harness does not execute the trusted entry point.** Consequently, its −3.1% English and −9.6% Chinese results neither establish nor refute a trusted-path speedup.
+
+They could reveal a regression in shared or checked-path code introduced by item 5, a code-layout effect, or environmental variation. They cannot establish that trusted ASCII classification offsets validation savings.
+
+The Rust gate trial is also inconclusive:
+
+| | Previous | Current | Change |
+|---|---:|---:|---:|
+| zztok | 62.74 | 63.7 | +1.5% |
+| tokie | 68.3 | 73.9 | +8.2% |
+
+The comparator moved considerably more than zztok. The current gate requires **another 16.0% zztok throughput** to reach tokie.
+
+### Required experiment
+
+Run three arms, holding the rest of Wave 5 constant:
+
+| Arm | Implementation | Question answered |
+|---|---|---|
+| P | Parent of `860ae06`, checked | Baseline |
+| C | `860ae06`, forced checked exports | Did shared/checked execution regress? |
+| T | `860ae06`, trusted exports | Does skipping validation help? |
+
+Measure:
+
+- **C/P:** checked-path regression.
+- **T/C:** isolated trusted-path benefit, preferably switching exports within the same executable.
+- **T/P:** actual net benefit of shipping the change.
+
+Use identical valid Rust strings, verified IDs, warmed models, pinned CPUs, randomized paired ordering, and independent outer trials. Test Qwen English and Chinese, plus T5 Chinese as a validation-heavy control.
+
+Run the actual Rust-adapter **T1 and T8 gate workloads**, distinguishing scalar parallel encoding from batch encoding. Confirm that T8 actually uses the intended lanes. Record validation and ASCII-classification bytes and cycles separately.
+
+For the claimed **+3–7% T8** improvement, require a paired throughput estimate in that range with sufficiently tight confidence intervals. A lower 95% confidence bound above zero establishes a benefit; a lower bound of at least +3% establishes the claimed minimum. Require a positive net T/P result as well.
+
+The historical validation share of 2.55–5.33% implies an idealized complete-removal speedup of only 2.6–5.6% on those measured workloads. The T8 upper claim therefore particularly needs direct evidence.
+
+Even applying +7% to the historical 311.7 MB/s independent-worker ceiling yields only 333.5 MB/s, still below 351 MB/s. That arithmetic is illustrative, not a new ceiling measurement.
+
+**Disposition:** retain the experiment for measurement, but do not accept the additional ABI surface and default Rust switch as a demonstrated performance optimization yet. If a binary release decision is required today, withhold item 5.
+
+## 3. Evidence red flags
+
+### A. Whole-wave measurements are not per-commit attribution
+
+The nine-iteration engine comparisons are useful, but they compare entire wave states. Item 2 has excellent isolated corroboration; items 1 and 4 have less.
+
+Prioritize isolated reruns of:
+
+- Qwen Chinese **−9.6%**
+- GPT-2 Chinese **−6.0%**
+- Qwen English **−3.1%**
+- BERT agentic **58.2→43.9** in the noisy matrix
+
+The last result is not grounds for rejection, but a roughly 25% apparent regression deserves a proper repeated measurement. Likewise, the contradictory GPT-2 English matrix result should not simply be discarded without checking workload and harness differences.
+
+Report paired distributions and confidence intervals, not just iteration counts.
+
+### B. Self-time percentages can be misleading
+
+Use absolute cycles/byte, or approximately `self_fraction / throughput` when samples and execution conditions are comparable.
+
+For BERT `appendDecomposed`:
+
+- Before: `0.174 / 19.87` ≈ **8.76 ms/MB**
+- After: `0.211 / 24.04` ≈ **8.78 ms/MB**
+
+The estimated absolute decomposition cost is essentially unchanged. Its higher percentage is almost exactly what one would expect from accelerating everything else.
+
+Conversely, Qwen English `lookupHashRank` moving from 19.6% to 25.3% alongside lower throughput implies an approximately **33% increase in estimated absolute cost per byte**. That is a diagnostic anomaly to reproduce, not automatically a new algorithmic bottleneck.
+
+### C. Correctness coverage deserves targeted confirmation
+
+The 175/175 suite and 30/30 model-corpus verification are strong evidence, but I would explicitly check:
+
+- That the new differential and ABI tests are included in the directly executed binary, particularly since the reported suite count remains 175.
+- DeepSeek control/P/S boundaries around SIMD vector lengths, with both SIMD settings.
+- That the BERT `[` gate is valid for **every supported added-token configuration**, not merely the standard bracketed special tokens. Otherwise, make the gate conditional on model metadata.
+- Trusted-path parity at multibyte worker boundaries, and preservation of checked malformed-input rejection and capacity handling.
+
+The WSL protocol workaround itself is not a rejection reason.
+
+## 4. Ranked next measurement candidates
+
+**Priority zero:** resolve item 5 and the Qwen regression attribution before changing more Qwen code.
+
+### 1. Qwen English — `lookupHashRank` and `encodePreTokenImpl`
+
+Combined self-time: **45.5%**.
+
+This is the gate-critical target. A 20% cost reduction across both functions would yield approximately +10.0% throughput if the measured shares transfer to the gate workload. Closing the current 16.0% gap would require roughly a 30.3% combined cost reduction.
+
+First measure:
+
+- Absolute cycles and calls per input byte.
+- Positive versus negative lookup costs.
+- Probe-depth distributions and memory-stall attribution.
+- Line-level costs inside `encodePreTokenImpl`.
+- Whether the apparent lookup-cost increase reproduces on the Rust gate workload.
+
+Do not resurrect probe pipelining, memoization, or cache tuning.
+
+### 2. Qwen Chinese — `encodeReserved` and `lookupHashRank`
+
+Combined self-time: **61.9%**. This is audit #4's outstanding major candidate.
+
+A 20% reduction across that budget corresponds to approximately **+14.1% throughput**.
+
+Line-profile `encodeReserved` before proposing a fix. Separate actual encoding-loop work, output materialization, byte handling, and rank-table work. Identify whether the Chinese regression is increased work per byte or increased cost per operation.
+
+### 3. T5 English — second-pass `encodeGap` investigation
+
+**Absolutely worth another wave.** Not another speculative trie redesign, however.
+
+The function still occupies 93.5% of execution. A genuine 10% reduction inside it would deliver approximately **+10.3% end-to-end**.
+
+Repeat the line-level profile on the compacted representation. Measure:
+
+- Sibling comparisons and traversed edges per input byte.
+- Fan-out and traversal-depth distributions.
+- Remaining dependent loads, cache misses, and branch mispredictions.
+- Terminal processing versus Viterbi scoring and updates.
+
+If sibling traversal still dominates, investigate contiguous-range iteration or selective indexing of high-fan-out nodes. If scoring now dominates, abandon further trie work.
+
+The original profile is no longer sufficient evidence for another locality change.
+
+Separately, T5 Chinese's 11.2% validation self-time represents an idealized +12.6% complete-removal ceiling. Use it in the trusted-ABI experiment, not as evidence that the ABI already delivers this gain.
+
+### 4. BERT — explain the decomposition residue
+
+**Worth another investigation, conditional on attribution.**
+
+The leading hypothesis is that the ASCII bypass operates at too coarse a granularity: one non-ASCII character in an otherwise English slice may route the entire slice through generic normalization.
+
+Measure:
+
+1. ASCII fast-path hit rate by calls **and bytes**.
+2. ASCII bytes processed inside rejected mixed-Unicode slices.
+3. Decomposition calls for ASCII versus non-ASCII scalars.
+4. A four-way A/B: baseline, normalization-only, matching-gate-only, both.
+
+Test pure ASCII, English with isolated non-ASCII characters, the real English corpus, and Chinese.
+
+If mixed slices are responsible, investigate ASCII-run handling inside generic normalization while preserving Unicode semantics. Halving the current 21.1% decomposition budget would theoretically yield **+11.8%**.
+
+If normalization-only produces no measurable gain, remove the unsupported specialization rather than carrying it indefinitely.
+
+### 5. DeepSeek — `splitWithGrammarOptions`
+
+At 20.6% self-time, this is a legitimate but lower-priority candidate.
+
+First distinguish genuine wrapper overhead from compiler-inlined scanner work attributed to the wrapper. Measure dispatch branches, fallback frequency, and cycles per emitted pretoken.
+
+Do not rewrite the dispatcher merely because its symbol moved to the top of the profile.
+
+---
+
+**Bottom line:** Wave 5 validates grammar specialization and profile-directed data-layout optimization. The next wave should prioritize Qwen's unresolved gate and lookup costs, followed by another evidence-driven T5 investigation. BERT has a promising but unproven second opportunity. Trusted UTF-8 remains an experiment until the correct execution path is benchmarked.

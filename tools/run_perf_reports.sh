@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-OUT="$ROOT/metrics/perf-model-report"
+OUT="${PERF_OUT:-$ROOT/metrics/perf-model-report}"
 PERF=${PERF:-/usr/sbin/perf}
 ITERATIONS=${ITERATIONS:-9}
 DIAG_ITERATIONS=${DIAG_ITERATIONS:-5}

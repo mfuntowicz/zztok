@@ -1,0 +1,83 @@
+{
+  "label": "llama-3",
+  "model_path": "vendor/tokbench/data/models/llama-3/tokenizer.json",
+  "corpus_path": "fixtures/chinese.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 128000,
+  "merge_len": 280147,
+  "iterations": 5,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5245713,
+  "diagnostics_enabled": true,
+  "load_ms": 94.589406,
+  "read_ms": 3.349700,
+  "compile_ms": 91.239706,
+  "encode": {
+    "median_mb_s": 20.166348,
+    "min_mb_s": 17.361850,
+    "max_mb_s": 21.290084,
+    "median_ms": 260.122116,
+    "ids_per_iteration": 1614922,
+    "total_ids": 8074610,
+    "total_bytes": 26228565
+  },
+  "cache": {
+    "supported": true,
+    "scope": "single cold-cache diagnostic pass",
+    "hit_pct": 7.576248,
+    "lookups": 188497,
+    "lookup_bytes": 4942813,
+    "hits": 14281,
+    "hit_bytes": 114471,
+    "hit_ids": 38387,
+    "insertions": 57201,
+    "inserted_bytes": 608121,
+    "replacements": 53105,
+    "hash_reuses": 57201,
+    "length_histogram": [113, 5629, 17048, 48737, 116970]
+  },
+  "stage_attribution": {
+    "scope": "one representative cold-cache pass per mode; separate from throughput and perf counters",
+    "coarse_note": "cache/BPE counters enabled; wall-clock instrumentation",
+    "fine_note": "per-piece clock overhead; counters disabled",
+    "coarse": {
+      "total_ns": 278178216,
+      "stages": {
+        "validation": {"elapsed_ns": 3640100, "pct_of_total": 1.308550, "calls": 1, "ns_per_call": 3640100.000},
+        "added_scan": {"elapsed_ns": 409100, "pct_of_total": 0.147064, "calls": 1, "ns_per_call": 409100.000},
+        "nfc_verdict": {"elapsed_ns": 0, "pct_of_total": 0.000000, "calls": 0, "ns_per_call": 0.000},
+        "nfc_normalize": {"elapsed_ns": 0, "pct_of_total": 0.000000, "calls": 0, "ns_per_call": 0.000},
+        "scanner": {"elapsed_ns": 21480001, "pct_of_total": 7.721669, "calls": 1, "ns_per_call": 21480001.000},
+        "pre_tokens": {"elapsed_ns": 252365715, "pct_of_total": 90.720876, "calls": 1, "ns_per_call": 252365715.000},
+        "output_copy": {"elapsed_ns": 279700, "pct_of_total": 0.100547, "calls": 1, "ns_per_call": 279700.000}
+      }
+    },
+    "fine": {
+      "total_ns": 438818826,
+      "stages": {
+        "cache_lookup": {"elapsed_ns": 31990801, "pct_of_total": 7.290207, "calls": 188497, "ns_per_call": 169.715},
+        "bpe": {"elapsed_ns": 248437912, "pct_of_total": 56.615144, "calls": 174216, "ns_per_call": 1426.034},
+        "cache_insert": {"elapsed_ns": 25206602, "pct_of_total": 5.744193, "calls": 174216, "ns_per_call": 144.686},
+        "id_emit": {"elapsed_ns": 2236000, "pct_of_total": 0.509550, "calls": 14281, "ns_per_call": 156.572}
+      }
+    }
+  },
+  "bpe_counters": {
+    "pre_token_count": 174216,
+    "input_byte_count": 4828342,
+    "pre_token_length_max": 741,
+    "merge_iteration_count": 3368447,
+    "pair_candidate_count": 6097058,
+    "bitmap_rejected_count": 352151,
+    "operand_filter_rejected_count": 0,
+    "dense_hit_count": 1707390,
+    "dense_miss_count": 2836393,
+    "hash_hit_count": 1804335,
+    "hash_miss_count": 4147876,
+    "hash_hit_probe_count": 2158716,
+    "hash_miss_probe_count": 5914295,
+    "heap_push_count": 3071213,
+    "heap_pop_count": 3071213,
+    "heap_stale_pop_count": 109067
+  }
+}

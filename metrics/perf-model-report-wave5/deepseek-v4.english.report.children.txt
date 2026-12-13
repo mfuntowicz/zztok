@@ -1,0 +1,153 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 773  of event 'cycles:u'
+# Event count (approx.): 2855071334
+#
+# Children      Self  Command          Shared Object      Symbol                                                      
+# ........  ........  ...............  .................  ............................................................
+#
+    20.64%    20.64%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+    19.08%    19.08%  perf_model_repo  perf_model_report  [.] encode.encode.encodePreTokenImpl__func_1030
+    11.87%    11.87%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_206
+    10.29%    10.29%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     7.66%     7.66%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_291
+     7.17%     7.17%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1072
+     5.44%     5.44%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     2.57%     2.57%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     1.98%     1.98%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     1.98%     1.98%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     1.85%     1.85%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     1.03%     1.03%  perf_model_repo  perf_model_report  [.] encode.scanner.numberRunEnd
+     0.95%     0.95%  perf_model_repo  perf_model_report  [.] encode.bpe.encodeReserved
+     0.81%     0.81%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_1029
+     0.72%     0.72%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     0.66%     0.66%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_186
+     0.56%     0.56%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.50%     0.50%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.44%     0.44%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.39%     0.39%  perf_model_repo  perf_model_report  [.] encode.scanner.deepseekPunctuationEndFast__func_141
+     0.37%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126161690
+            |
+            ---0xffffb5a126161690
+               |          
+                --0.37%--0xffffb5a127295ed0
+                          |          
+                          |--0.26%--0xffffb5a127294f84
+                          |          0xffffb5a12618ce54
+                          |          0xffffb5a1272a8dc4
+                          |          |          
+                          |          |--0.13%--0xffffb5a1272a8710
+                          |          |          0xffffb5a1262cf2f0
+                          |          |          
+                          |           --0.13%--0xffffb5a1272a8740
+                          |                     0xffffb5a1264fbdbc
+                          |          
+                           --0.12%--0xffffb5a127294f7c
+
+     0.37%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127295ed0
+            |
+            ---0xffffb5a127295ed0
+               |          
+               |--0.26%--0xffffb5a127294f84
+               |          0xffffb5a12618ce54
+               |          0xffffb5a1272a8dc4
+               |          |          
+               |          |--0.13%--0xffffb5a1272a8710
+               |          |          0xffffb5a1262cf2f0
+               |          |          
+               |           --0.13%--0xffffb5a1272a8740
+               |                     0xffffb5a1264fbdbc
+               |          
+                --0.12%--0xffffb5a127294f7c
+
+     0.36%     0.36%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.33%     0.33%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+     0.27%     0.27%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.26%     0.26%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.26%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f84
+            |
+            ---0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               |          
+               |--0.13%--0xffffb5a1272a8710
+               |          0xffffb5a1262cf2f0
+               |          
+                --0.13%--0xffffb5a1272a8740
+                          0xffffb5a1264fbdbc
+
+     0.26%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12618ce54
+            |
+            ---0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               |          
+               |--0.13%--0xffffb5a1272a8710
+               |          0xffffb5a1262cf2f0
+               |          
+                --0.13%--0xffffb5a1272a8740
+                          0xffffb5a1264fbdbc
+
+     0.26%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8dc4
+            |
+            ---0xffffb5a1272a8dc4
+               |          
+               |--0.13%--0xffffb5a1272a8710
+               |          0xffffb5a1262cf2f0
+               |          
+                --0.13%--0xffffb5a1272a8740
+                          0xffffb5a1264fbdbc
+
+     0.25%     0.25%  perf_model_repo  perf_model_report  [.] encode.scanner.punctuationEnd
+     0.24%     0.24%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.24%     0.24%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] encode.scanner.appendRange
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] encode.scanner.matchDeepseekGeneral
+     0.13%     0.13%  perf_model_repo  [unknown]          [k] 0xffffb5a1262cf2f0
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a1262cf2f0
+
+     0.13%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8710
+            |
+            ---0xffffb5a1272a8710
+               0xffffb5a1262cf2f0
+
+     0.13%     0.13%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fbdbc
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbdbc
+
+     0.13%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8740
+            |
+            ---0xffffb5a1272a8740
+               0xffffb5a1264fbdbc
+
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] fmt.parseInt__func_57
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.12%     0.12%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f7c
+
+     0.11%     0.11%  perf_model_repo  perf_model_report  [.] sort.pdq.pdq__func_1293
+
+
+#
+# (Tip: To set sampling period of individual events use perf record -e cpu/cpu-cycles,period=100001/,cpu/branches,period=10001/ ...)
+#

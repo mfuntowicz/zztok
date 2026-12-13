@@ -1,0 +1,51 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cycles:u'
+# Event count (approx.): 10221178393
+#
+# Children      Self  Command          Shared Object      Symbol                                                      
+# ........  ........  ...............  .................  ............................................................
+#
+    36.00%    36.00%  perf_model_repo  perf_model_report  [.] encode.bpe.encodeReserved
+    29.78%    29.78%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_206
+     7.64%     7.64%  perf_model_repo  perf_model_report  [.] encode.encode.encodePreTokenImpl__func_1030
+     5.34%     5.34%  perf_model_repo  perf_model_report  [.] encode.scanner.numberRunEnd
+     4.98%     4.98%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+     4.70%     4.70%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     2.84%     2.84%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_291
+     1.63%     1.63%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     1.33%     1.33%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     0.88%     0.88%  perf_model_repo  perf_model_report  [.] encode.scanner.matchDeepseekGeneral
+     0.86%     0.86%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     0.66%     0.66%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     0.63%     0.63%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.56%     0.56%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.28%     0.28%  perf_model_repo  perf_model_report  [.] encode.scanner.punctuationEnd
+     0.27%     0.27%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_186
+     0.20%     0.20%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.16%     0.16%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     0.16%     0.16%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_1029
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1070
+     0.11%     0.11%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.07%     0.07%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     0.07%     0.07%  perf_model_repo  perf_model_report  [.] compiler.json.Parsed.deinit
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1072
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.04%     0.04%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).ensureUnusedCapacity
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] engine.compile
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.nextU32
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+
+
+#
+# (Tip: To show context switches in perf report sample context add --switch-events to perf record.)
+#

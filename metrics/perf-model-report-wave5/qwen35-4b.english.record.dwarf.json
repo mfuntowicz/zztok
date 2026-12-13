@@ -1,0 +1,30 @@
+{
+  "label": "qwen35-4b",
+  "model_path": "vendor/tokbench/data/models/qwen35-4b/tokenizer.json",
+  "corpus_path": "fixtures/english.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 248044,
+  "merge_len": 247587,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5247644,
+  "diagnostics_enabled": false,
+  "load_ms": 181.315205,
+  "read_ms": 5.880300,
+  "compile_ms": 175.434905,
+  "encode": {
+    "median_mb_s": 75.497194,
+    "min_mb_s": 61.939286,
+    "max_mb_s": 78.624649,
+    "median_ms": 69.507802,
+    "ids_per_iteration": 1182251,
+    "total_ids": 10640259,
+    "total_bytes": 47228796
+  },
+  "cache": {
+    "supported": true,
+    "note": "diagnostics disabled for perf-measured run; no piece cache counters collected"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

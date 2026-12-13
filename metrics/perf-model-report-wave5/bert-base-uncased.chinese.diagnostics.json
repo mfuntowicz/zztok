@@ -1,0 +1,30 @@
+{
+  "label": "bert-base-uncased",
+  "model_path": "vendor/tokbench/data/models/bert-base-uncased/tokenizer.json",
+  "corpus_path": "fixtures/chinese.txt",
+  "family": "wordpiece",
+  "vocab_len": 30522,
+  "merge_len": 0,
+  "iterations": 5,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5245713,
+  "diagnostics_enabled": true,
+  "load_ms": 8.725300,
+  "read_ms": 0.393000,
+  "compile_ms": 8.332300,
+  "encode": {
+    "median_mb_s": 20.329165,
+    "min_mb_s": 19.715272,
+    "max_mb_s": 20.384012,
+    "median_ms": 258.038781,
+    "ids_per_iteration": 1773892,
+    "total_ids": 8869460,
+    "total_bytes": 26228565
+  },
+  "cache": {
+    "supported": false,
+    "note": "no piece cache (family)"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

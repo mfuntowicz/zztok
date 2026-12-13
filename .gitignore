@@ -20,3 +20,6 @@ metrics/perf-model-report/*.fp.txt
 metrics/perf-model-report/*.log
 metrics/perf-model-report/*.fp.txt
 metrics/perf-model-report/*.log
+metrics/perf-model-report-wave5/*.fp.txt
+metrics/perf-model-report-wave5/*.log
+metrics/perf-model-report-wave5/*.stderr

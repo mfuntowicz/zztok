@@ -1,0 +1,117 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 793  of event 'cycles:u'
+# Event count (approx.): 2983495207
+#
+# Children      Self  Command          Shared Object      Symbol                                                      
+# ........  ........  ...............  .................  ............................................................
+#
+    26.36%    26.36%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_206
+    20.30%    20.30%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_1025
+     9.44%     9.44%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1072
+     9.36%     9.36%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     6.24%     6.24%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+     5.57%     5.57%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_186
+     4.82%     4.82%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     3.10%     3.10%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     1.81%     1.81%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     1.59%     1.59%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     1.42%     1.42%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     1.06%     1.06%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.91%     0.91%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).append
+     0.89%     0.89%  perf_model_repo  perf_model_report  [.] encode.scanner.appendRange
+     0.87%     0.87%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.77%     0.77%  perf_model_repo  perf_model_report  [.] encode.bpe.runHeap__func_193
+     0.69%     0.69%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.54%     0.54%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.52%     0.52%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiRunEnd__func_1081
+     0.46%     0.46%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.44%     0.44%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.39%     0.39%  perf_model_repo  perf_model_report  [.] encode.bpe.run__func_179
+     0.36%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126161690
+            |
+            ---0xffffb5a126161690
+               |          
+                --0.36%--0xffffb5a127295ed0
+                          |          
+                          |--0.24%--0xffffb5a127294f7c
+                          |          
+                           --0.11%--0xffffb5a127294f84
+                                     0xffffb5a12618ce54
+                                     0xffffb5a1272a8dc4
+                                     0xffffb5a1272a8710
+                                     0xffffb5a127276f74
+
+     0.36%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127295ed0
+            |
+            ---0xffffb5a127295ed0
+               |          
+               |--0.24%--0xffffb5a127294f7c
+               |          
+                --0.11%--0xffffb5a127294f84
+                          0xffffb5a12618ce54
+                          0xffffb5a1272a8dc4
+                          0xffffb5a1272a8710
+                          0xffffb5a127276f74
+
+     0.24%     0.24%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f7c
+
+     0.24%     0.24%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.remap
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] fmt.parseInt__func_57
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+     0.23%     0.23%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.22%     0.22%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.22%     0.22%  perf_model_repo  perf_model_report  [.] engine.compile
+     0.13%     0.13%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.put
+     0.13%     0.13%  perf_model_repo  perf_model_report  [.] encode.scanner.asciiPunctuationEndFast__func_1080
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.11%     0.11%  perf_model_repo  [unknown]          [k] 0xffffb5a127276f74
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276f74
+
+     0.11%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f84
+            |
+            ---0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276f74
+
+     0.11%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12618ce54
+            |
+            ---0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276f74
+
+     0.11%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8dc4
+            |
+            ---0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276f74
+
+     0.11%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8710
+            |
+            ---0xffffb5a1272a8710
+               0xffffb5a127276f74
+
+     0.10%     0.10%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+
+
+#
+# (Tip: To see callchains in a more compact form: perf report -g folded)
+#
