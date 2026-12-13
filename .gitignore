@@ -18,3 +18,5 @@ fixtures/*.bpe-trace
 fixtures/*.pretoken-trace
 metrics/perf-model-report/*.fp.txt
 metrics/perf-model-report/*.log
+metrics/perf-model-report/*.fp.txt
+metrics/perf-model-report/*.log

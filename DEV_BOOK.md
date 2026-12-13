@@ -1505,6 +1505,51 @@ The audits agreed on measurement discipline: interleaved paired runs,
 no standalone-win claims (three deaths + the incremental_flat reversal),
 and per-finding kill criteria with fast discriminating measurements.
 
+### 2026-12-13 - Perf evidence + advisor analysis: where the six models actually spend time
+
+The linux-perf skill's workflow ran over all six models (english +
+chinese, ARMv8 PMU, diagnostics separated from perf runs; reports in
+metrics/perf-model-report/). Advisor analysis: bench/advisor_perf_analysis.txt.
+
+Absolute cost ranking (equal-sized english encodes): T5 consumes 52.9%
+of the six-model total, BERT 20.3% — the four BPE models combined are
+only 26.8%. Headlines:
+
+- T5: 7.61 MB/s, 95% self-time in unigram.encodeGap, IPC 1.59, 61%
+  backend stalls, 12.78 L1D refills/byte (17x the others). Chinese T5
+  is 5.63x faster than english T5 — input-dependent unigram processing.
+  Most conspicuous data-locality problem in the suite; line-level
+  profiling mandated before any rewrite.
+- BERT: 19.87 MB/s, highest instruction count (58.98B, 8.7x qwen) at
+  IPC 5.42 — an excessive-work problem: wordpiece.encodeGap 47.2%,
+  nfd.appendDecomposed 17.4%, mem.eql 12.2%. ASCII decomposition
+  bypass is the lever (halving NFD ~ +9.5%).
+- GPT2/Llama/DeepSeek scanners: 45-67% of encode time; letterRunEnd
+  26-34%; DeepSeek executes 23.55B instructions (2.4x gpt2) at IPC 3.95
+  — too much predictable code, including 26.1% numberRunEnd. The Qwen
+  ASCII fast path never covered these grammars; porting the strategy
+  (grammar-specific, NOT transplanting qwen rules) projects +10-16%
+  each at a 20% scanner cut — the highest-confidence cross-model win.
+- Qwen: pre_tokens 68.9%; encodePreTokenImpl 20.6% + lookupHashRank
+  19.6% with 49% backend stalls; negative rank lookups generate 51.8%
+  of all probes. Probe PIPELINING strengthened (independent accesses,
+  not repeated keys — distinct from the dead memo). Cursor residency
+  remains assembly-gated.
+- Cache verdict: KEEP as-is. hash_reuses == insertions on every pass;
+  insertions - replacements = 4,095-4,096 on every model = the 90%
+  replacement rate is mechanically a cold direct-mapped cache filling
+  once, not policy failure; consistent with the capacity-sweep noise.
+  The 44.69% english hit rate is conditional on reaching the cache —
+  certification already removed most of the workload.
+- P0 (PairRank packed-lookup aliasing) fixed and verified before all
+  of this (width guard + regression test, suite 171/171).
+
+Revised advisor ranking: #1 scanner grammar specialization (gpt2/llama/
+deepseek), #2 T5 unigram locality investigation, #3 rank-probe
+scheduling, #4 BERT normalization bypass, #5 trusted-UTF-8 ABI. Dead
+paths remain dead. First moves: DeepSeek ASCII classifier fast path;
+T5 encodeGap line profiling; Qwen rank-probe interleaving A/B.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

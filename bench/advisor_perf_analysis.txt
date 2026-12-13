@@ -1,0 +1,318 @@
+## Part 1: Per-model time-spend interpretation
+
+**Measurement boundaries:** Throughput is uninstrumented, encode-only. Coarse stages are separate instrumented encode passes. Sampled self-time and PMU counters cover the entire process, including compilation and warmups. The reported refills/byte therefore have a broader numerator than denominator. PMU events ran approximately 49–58% of the time and were scaled. Treat the ratios as directional evidence, not precise attribution to individual functions.
+
+### 1. qwen35-4b — residual BPE and lookup latency
+
+**English: 83.35 MB/s, 62.96 ms/encode.**
+
+- `pre_tokens`: 41.56 ms (68.9%); scanner: 14.21 ms (23.6%).
+- `encodePreTokenImpl` 20.6%, `lookupHashRank` 19.6%, both `incrementalFlatCore` specializations combined 10.2%.
+- IPC 2.00, backend stalls 49.0%, frontend 7.2%, branch misses 3.23%, L1D refills/byte 0.885.
+
+The landed Qwen scanner specialization has changed the optimization landscape. The principal opportunities are now inside pretoken processing, particularly rank-table access and the common whole-piece path. The relatively low IPC and high backend stalls support investigating dependent loads.
+
+**Chinese:** 17.64 MB/s. `lookupHashRank` and `encodeReserved` account for 61.1% combined self-time. Refills rise to 2.95/byte. Backend stall percentage actually falls to 28.6%, suggesting substantially more algorithmic work per byte, not simply worse memory stalls.
+
+### 2. gpt2 — reference scanner overhead
+
+**English: 89.50 MB/s, 58.63 ms/encode.**
+
+- Scanner 46.7%, `pre_tokens` 47.9%.
+- `letterRunEnd` 29.6%, `isPunctuationTarget` 6.4%, `numberRunEnd` 3.0%.
+- `encodePreTokenImpl` 19.1%, `lookupHashRank` 7.9%.
+- IPC 3.64, backend stalls 34.1%, branch misses 1.87%.
+
+This is a comparatively efficient BPE implementation burdened by an expensive general-purpose scanner. The scanner consumes 34.29 ms in diagnostics versus Qwen's 14.21 ms on identical input.
+
+**Chinese:** 56.03 MB/s. `encodeReserved` becomes dominant at 41.6%; refills are only 0.352/byte. Investigate BPE execution work before assuming memory latency is limiting.
+
+### 3. llama-3 — two substantial bottlenecks
+
+**English: 56.21 MB/s, 93.37 ms/encode.**
+
+- Scanner 45.0%, `pre_tokens` 50.8%.
+- `letterRunEnd` 33.6%, `lookupHashRank` 17.5%, `encodeRanges` 14.6%.
+- IPC 3.12, backend stalls 49.4%, branch misses only 1.35%.
+
+The scanner is the largest individual target, but rank-table access is independently significant. Low branch-miss rates argue against prioritizing branch-prediction tricks over eliminating classification work and investigating memory dependencies.
+
+**Chinese:** 21.12 MB/s. `lookupHashRank` 50.3% plus `runHeap` 24.3% accounts for **74.6% of sampled cycles**. IPC falls to 1.88, refills reach 3.25/byte, and branch misses reach 4.90%. This is the strongest BPE kernel investigation target in the Chinese results.
+
+### 4. deepseek-v4 — excessive scanner instruction count
+
+**English: 39.17 MB/s, 133.98 ms/encode.**
+
+- Scanner: **91.79 ms (67.2%)**; `pre_tokens`: 39.07 ms (28.6%).
+- `letterRunEnd` 29.4%, `numberRunEnd` 26.1%, `splitIsolated` 7.0%.
+- IPC 3.95, backend stalls 32.2%, cache misses 0.74%, branch misses 1.02%.
+
+DeepSeek executes 23.55 billion process-wide instructions versus GPT2's 9.77 billion on the same English workload. Its high IPC is not evidence of efficiency: it is executing too much relatively predictable code.
+
+The 26.1% numerical scanner deserves immediate investigation, including unsuccessful numeric classifications on nonnumeric input.
+
+**Chinese:** 20.48 MB/s. `encodeReserved` 35.2% and `lookupHashRank` 28.9% replace the English scanner bottleneck. English scanner improvements will not address most of this cost.
+
+### 5. bert-base-uncased — normalization and matching work
+
+**English: 19.87 MB/s, 264.09 ms/encode.**
+
+- `wordpiece.encodeGap` 47.2%, `nfd.appendDecomposed` 17.4%, `mem.eql` 12.2%, `utf8.append` 5.5%.
+- IPC 5.42, backend stalls 24.3%, cache misses 0.24%, branch misses 0.59%.
+
+BERT has the **highest IPC and highest instruction count**: 58.98 billion process-wide instructions, approximately 8.7 times Qwen's. It is predominantly an excessive-work problem, not an obvious memory-latency problem.
+
+**Chinese:** 16.47 MB/s, with remarkably similar hotspot distribution and IPC 5.26. The normalization/matching pipeline deserves attention across both corpora.
+
+### 6. t5-base — severe Unigram data-access pressure
+
+**English: 7.61 MB/s, 689.39 ms/encode.**
+
+- `unigram.encodeGap` **95.0% self-time**.
+- IPC 1.59, backend stalls 61.2%, frontend stalls 4.6%.
+- 603.6 million L1D refills, or **12.78/byte**.
+- Cache misses 3.51%, branch misses 1.81%.
+
+T5 executes fewer instructions than BERT (46.12 versus 58.98 billion), yet consumes 2.67 times as many cycles. It generates approximately **17 times as many L1D refills**.
+
+**Chinese:** 42.85 MB/s, IPC 4.21, refills 0.723/byte, backend stalls 39.4%. A 5.63× throughput improvement and 17.7× reduction in reported refills/byte strongly implicate input-dependent Unigram processing.
+
+This is the most conspicuous algorithm/data-layout problem in the entire suite.
+
+---
+
+## Part 2: Cache verdict
+
+**Keep the piece cache as implemented. Its mechanism is working; the evidence does not justify another capacity or policy campaign.**
+
+### The accounting reconciles
+
+| English | Lookups | Hits | Actual miss-path BPE calls | Hit rate | Hit bytes/input |
+|---|---:|---:|---:|---:|---:|
+| Qwen | 77,113 | 34,463 | 42,650 | 44.69% | 3.32% |
+| GPT2 | 75,571 | 30,739 | 44,832 | 40.68% | 3.57% |
+| Llama | 60,232 | 17,416 | 42,816 | 28.91% | 2.63% |
+| DeepSeek | 61,745 | 18,271 | 43,474 | 29.59% | 2.68% |
+
+For Qwen specifically:
+
+- `77,113 − 34,463 = 42,650` BPE executions.
+- `533,685 − 174,041 = 359,644` BPE input bytes.
+- `42,650 − 42,042 = 608` noninserted misses, matching the 17+ byte bucket.
+- 42,042 insertions reused 42,042 previously calculated hashes.
+
+The cache is bypassing genuine BPE work. The previous campaign's 77,113 residual pretokens must not be interpreted as 77,113 full BPE executions in this diagnostic configuration.
+
+However, **44.69% is conditional on reaching the cache**, not a hit rate across all pretokens. The certified whole-piece shortcut has already removed most of the workload. Qwen cache hits supply 73,634 IDs, approximately 6.2% of total emitted IDs.
+
+### Why 90% replacement does not justify resizing
+
+An important derived result:
+
+| Model | Insertions − replacements |
+|---|---:|
+| Qwen | 4,095 |
+| GPT2 | 4,096 |
+| Llama | 4,095 |
+| DeepSeek | 4,095 |
+
+These numbers are consistent with filling approximately 4,096 direct-mapped slots, followed by replacement on essentially every subsequent insertion.
+
+A cold cache receiving 42,000 insertions has an approximately 90% replacement rate almost mechanically once populated. That statistic does **not** establish that the evicted keys would have been reused.
+
+The prior capacity sweep measuring noise is entirely consistent with this result. More capacity may retain primarily dead entries while increasing footprint and lookup costs.
+
+### Chinese qualification
+
+Hit rates are GPT2 37.30%, Qwen 16.50%, Llama 7.58%, DeepSeek 6.55%. The last two warrant a cache-disabled control experiment **if Chinese becomes a priority**, not speculative redesign.
+
+English 17+ byte keys represent under 1% of lookups everywhere; extending the key limit is not supported.
+
+The counters establish operational use, not semantic correctness or net speedup independently. Retain differential ID testing. WordPiece and Unigram correctly have no such cache.
+
+---
+
+## Part 3: Bottleneck ranking
+
+For equal-sized English encodes, the six median times sum to 1.302 seconds. T5 consumes 52.9% of that total and BERT 20.3%. **The four BPE models combined consume only 26.8%.** That is the absolute cost ranking; engineering priorities additionally depend on deployment frequency, confidence and implementation effort.
+
+### (a) T5: Unigram prefix exploration and Viterbi locality — NEW
+
+A SentencePiece Unigram encoder normally performs normalization and whitespace transformation, enumerates vocabulary pieces beginning at eligible positions, evaluates candidate segmentations through Viterbi-style score updates, and reconstructs the winning token sequence.
+
+Potential sources of T5's pathological English behavior include:
+
+- Dependent vocabulary-prefix traversal or repeated vocabulary probes.
+- Numerous overlapping candidate pieces per starting position.
+- Scattered score, candidate and backpointer accesses.
+- Excessive intermediate-state materialization.
+- Expensive normalization or grapheme processing inlined into `encodeGap`.
+
+English plausibly produces substantially more viable vocabulary prefixes than Chinese for this vocabulary. Chinese may terminate searches sooner or use unknown-token handling more frequently. UTF-8 positions per byte also differ.
+
+**These are hypotheses, not established internal attribution.** The 95% symbol is too broad to distinguish the prefix matcher from DP state or normalization. Do not rewrite Viterbi until line-level profiling identifies the expensive accesses.
+
+The evidence strongly supports a data-locality investigation. It does not establish DRAM saturation: ARM backend stalls include other dependency and execution-resource stalls, and generic cache events are not reliable LLC-miss attribution.
+
+### (b) GPT2/Llama/DeepSeek: port the scanner optimization strategy — NEW, highest-confidence shared win
+
+The most compelling cross-model comparison is:
+
+| English | Scanner ms | Pretoken ms | BPE bytes | Merge iterations |
+|---|---:|---:|---:|---:|
+| Qwen | 14.21 | 41.56 | 359,644 | 261,185 |
+| GPT2 | 34.29 | 35.17 | 371,387 | 263,082 |
+| Llama | 41.28 | 46.69 | 362,004 | 261,746 |
+| DeepSeek | 91.79 | 39.07 | 359,630 | 258,418 |
+
+Residual English BPE workloads are remarkably similar. Scanner wall times differ by **6.46×** between Qwen and DeepSeek.
+
+Audit #5 treated scanner optimization primarily as a modest SWAR refinement (#8). That was reasonable for already-specialized Qwen. It substantially underestimated the opportunity across the other grammars.
+
+Implement grammar-specific ASCII dispatch, direct ASCII letter runs, cheap negative numeric classification, and specialized digit runs. Preserve each grammar's contraction, whitespace, punctuation, numerical-length and Unicode boundary semantics. Do not transplant Qwen's splitting rules.
+
+Illustrative Amdahl projections using coarse scanner shares:
+
+| Model | Scanner time reduced 20% | Scanner time halved |
+|---|---:|---:|
+| GPT2 | +10.3% throughput | +30.5% |
+| Llama | +9.9% | +29.0% |
+| DeepSeek | +15.5% | +50.6% |
+
+These are conditional projections, not measured improvements. Even the modest scenario substantially exceeds most audit #5 encode opportunities.
+
+### (c) Qwen `lookupHashRank`: promote probe pipelining (#10)
+
+**The evidence strengthens #10, independently of the dead memoization experiments.**
+
+Qwen's diagnostic hash-rank activity:
+
+| Metric | Value |
+|---|---:|
+| Hash queries | 377,446 |
+| Negative queries | 126,171 (33.4%) |
+| Probes/successful query | 1.077 |
+| Probes/negative query | 2.300 |
+| Total probes | 560,770 |
+| Share of probes belonging to negative queries | 51.8% |
+
+Negative lookups generate more than half of all probes. Rank lookup takes 19.6% sampled self-time, while the process records 49% backend stalls.
+
+This supports testing memory-level parallelism: initiate the first bucket access for an independent subsequent rank query before resolving the current one. Initial adjacent-pair rank construction is a natural candidate.
+
+The prior memo died because repeated keys were rare. **Pipelining requires independent accesses, not repeated accesses.** It is a different hypothesis.
+
+Nevertheless, backend stalls are process-wide; they have not been attributed specifically to rank-table loads. Short pieces and sequential merge dependencies may leave too few independent queries. Promote to a high-priority experiment, not a presumed win.
+
+At this runner's Qwen median, 1% of encode time is 0.630 ms, equivalent to approximately 1.67 ns per hash-rank query if every query benefits. This is a demanding but credible target.
+
+### (d) BERT: eliminate unnecessary normalization and matching work — NEW
+
+WordPiece pays for Unicode cleanup, lowercasing, decomposition/accent handling, token boundary processing, and vocabulary matching with continuation-piece semantics.
+
+`appendDecomposed` alone consumes 17.4%. For eligible ASCII spans, canonical decomposition is identity. Investigate bypassing general decomposition machinery while retaining required lowercasing, control-character handling and normalization behavior at non-ASCII boundaries.
+
+`mem.eql` at 12.2% suggests significant byte-comparison work, potentially from repeated vocabulary candidate comparisons during longest-match-first segmentation. Establish its callers before attributing that entire cost to matching.
+
+Halving the decomposition component alone would imply approximately **9.5% throughput improvement**, assuming sampled exposure transfers to encode time.
+
+With IPC 5.42 and extremely low miss rates, reducing instructions and repeated transformations is more promising than prefetching.
+
+### (e) Qwen `encodePreTokenImpl`: cursor residency remains conditional
+
+The 20.6% self-time is consistent with audit A1#1 (master #6), but does **not** demonstrate cursor spills.
+
+This symbol may contain inlined whole-piece lookup, certification, dispatch, output-capacity handling and direct emission. The prior 91.57% certified-positive rate makes the common path important, but not necessarily inefficient.
+
+Inspect ReleaseFast AArch64 assembly for cursor loads/stores across iterations, stack traffic, calls and redundant capacity checks. Abandon the cursor change if LLVM already keeps the state resident.
+
+**Reject the fine-stage emission interpretation.** Qwen's fine pass reports 149.6 ms for `id_emit`, despite the entire uninstrumented encode taking 63.0 ms. Per-piece clocks dominate that measurement. It cannot establish emission as the bottleneck.
+
+---
+
+## Part 4: Revised master ranking
+
+**P0 remains mandatory:** fix audit #5 B§4's `PairRank.rankImpl` packed-key alias before performance work. Apply the operand-width guard and regression-test stored `(5,0)` against query `(0,5 << 18)`. No PMU evidence changes this requirement.
+
+The following ranks expected engineering return for the English-first, BPE-led campaign, while recognizing independent family opportunities. Gains are throughput unless specified. Conditional projections use \(1/(1-fd)-1\), where \(f\) is observed exposure and \(d\) is the fraction eliminated. Probabilities concern obtaining a material improvement, not achieving the illustrated magnitude.
+
+| Rank | Path | Model(s) | Expected gain | Probability | Evidence link |
+|---|---|---|---|---|---|
+| 1 | **NEW: grammar-specific ASCII scanner specialization**; expand #8 | GPT2, Llama, DeepSeek | +10–16% if scanner cost falls 20% | High | [45–67% scanner](metrics/perf-model-report/SUMMARY.md#english-bottleneck-readout) |
+| 2 | **NEW: Unigram lookup/DP locality investigation** | T5 English | +10.5% if gap cost falls 10%; larger potential | Medium | [95% gap, 12.78 refills/B](metrics/perf-model-report/SUMMARY.md#primary-english) |
+| 3 | **↑ #10: independent rank-probe scheduling** | Qwen, Llama, CJK BPE | +0–3% Qwen prior; +5.3% Llama Chinese if rank cost falls 10% | Medium-low | [19.6–50.3% rank exposure](metrics/perf-model-report/SUMMARY.md#secondary-chinese) |
+| 4 | **NEW: ASCII normalization bypass and matching audit** | BERT | +9.5% if decomposition cost halves | Medium | [17.4% NFD, 12.2% equality](metrics/perf-model-report/SUMMARY.md#primary-english) |
+| 5 | #3 Trusted UTF-8 ABI | BPE Rust callers | Prior +1–2% T1; +3–7% T8 unverified | High conditional | Coarse validation 2.55–5.33%; C#2 |
+| 6 | **NEW: Chinese reserved-BPE/heap specialization** | Llama, GPT2, Qwen, DeepSeek | +2–5% conditional; profile first | Medium-low | [24.3% heap; 30–42% reserved](metrics/perf-model-report/SUMMARY.md#secondary-chinese) |
+| 7 | ↓ #5 Packed authoritative `BytesToId` slots | BPE | Prior +1–4%, unconfirmed | Medium | Qwen `mem.eql` 7.3%; caller attribution needed |
+| 8 | #9 Flat-core argmin/compaction fusion | BPE | Prior +0.5–2% | Medium | Qwen flat specializations 10.2% combined |
+| 9 | #6 Cursor residency and outlined residual | Qwen, GPT2 | +0–2%; assembly-gated | Medium-low | Qwen/GPT2 pretoken self 20.6/19.1% |
+| 10 | #2 Startup/memory cluster — retain separate priority | Especially Qwen | Double-digit load reduction plausible; prior memory savings | High | Qwen 194.6 ms load, 167.9 ms compile |
+| 11 | #4 Direct decode into Rust-owned output | Rust adapter | Prior tens of percent decode-only | High conditional | C#1; not measured by this campaign |
+
+### What changes from audit #5
+
+- **Scanner moves decisively upward**, but through grammar coverage rather than another tiny Qwen-only SWAR optimization.
+- **Probe scheduling moves upward.** The evidence concerns pair-rank access, not necessarily the authoritative whole-piece `BytesToId` index. Do not conflate them.
+- **Two previously unranked family-specific projects enter the top four:** Unigram locality and WordPiece normalization.
+- Startup remains first priority for cold-start deployments. Qwen compilation accounts for 86.3% of load time; total loading costs roughly three of these English encodes. Its throughput ranking is separate.
+- Trusted UTF-8 gains some support from measured validation costs. The T8 benefit remains untested.
+- Two-byte transitions (#7), certification piggyback (#14), and remaining memory-only projects stay below the primary throughput line. The residual-cache length histogram cannot establish total two-byte whole-vocabulary lookup volume.
+
+**Dead paths remain dead:** short-key accelerator, front cache, probe memo, cache capacity/policy tuning, scheduler tuning, changing the incremental-flat default, and isolated sub-1% stage shaves. The scalar PMU evidence does not overturn the T8 waiver or explain away the different tokbench throughput scale.
+
+---
+
+## Part 5: Top-3 next measurements
+
+### 1. Scanner specialization — start with DeepSeek English
+
+**Question:** Is the numerical scanner doing expensive work predominantly on failed classifications, and how much reference Unicode machinery can ASCII input avoid?
+
+1. Use `perf annotate` on `numberRunEnd`, `letterRunEnd`, and `splitIsolated`.
+2. In a separate diagnostic build, count function entries, zero-length results, ASCII-only runs, bytes consumed, Unicode fallbacks and repeated classifications.
+3. Implement independent A/B changes: cheap ASCII numeric rejection first, specialized ASCII letter continuation second, combined version third.
+4. Repeat on GPT2 and Llama with grammar-specific implementations.
+
+**PMU discriminators:** instructions/byte, cycles/byte, branch mispredictions/byte. Expect the primary gain from fewer instructions, not necessarily improved branch-miss percentage.
+
+**Decision:** advance if encode-only cycles/byte fall reproducibly and scanner boundary differential tests remain exact. DeepSeek is the fastest way to establish whether this is a substantial new campaign.
+
+### 2. T5 — locate the 603 million refills before redesigning anything
+
+**Question:** Is vocabulary traversal, normalization, or Viterbi state responsible?
+
+1. Obtain annotated instruction-level samples inside `unigram.encodeGap`. Sample L1D refills where the PMU permits.
+2. In a diagnostic build, separate normalization, candidate enumeration, DP update and traceback into identifiable non-inlined regions. Avoid per-candidate clocks.
+3. Record normalized positions, vocabulary probes, candidate edges, unknown transitions, DP-state bytes and peak scratch footprint.
+4. Compare English and Chinese both per byte and **per eligible starting position**. Add English input-length sweeps to expose working-set thresholds.
+
+**PMU discriminators:** refills/position, refills/candidate, instructions/position, backend-stall cycles/position, cycles/position.
+
+**Decision:** if vocabulary accesses dominate, prototype compact hot-prefix transitions or improved vocabulary layout. If DP state dominates, compact the necessary state and eliminate unnecessary traversal/materialization. Preserve exact scoring, tie-breaking and unknown-token behavior.
+
+This measurement prevents an expensive rewrite of the wrong subsystem.
+
+### 3. Rank-probe scheduling — Qwen English and Llama Chinese
+
+**Question:** Can independent rank accesses overlap enough to reduce exposed latency?
+
+1. Annotate `lookupHashRank` and its calling loops. Identify bucket loads, collision chains, hash arithmetic and dependency edges.
+2. Count the fraction of rank queries occurring in legally independent groups, separately for flat initialization, subsequent merges and heap processing.
+3. Compare unchanged baseline against two-query interleaving and one-query lookahead/prefetch. Keep table layout, hashing, merge order and logical lookup count unchanged.
+
+**PMU discriminators:** cycles/byte, backend-stall cycles/byte, instructions/byte, L1D refills/byte and normalized cost per rank query.
+
+A successful latency-overlap experiment can reduce stall cycles **without reducing refill count**. That is precisely why this is distinct from cache or memoization work.
+
+**Decision:** kill quickly if independent-query coverage is inadequate, additional instructions absorb the savings, or end-to-end throughput remains within noise.
+
+### Measurement protocol for all three
+
+- Gate perf collection around measured encodes only; exclude model compilation and warmups from both numerator and denominator.
+- Pin execution to a consistent CPU. Collect smaller PMU event groups to approach 100% running time.
+- Use repeated interleaved ReleaseFast baseline/candidate measurements, identical targets, statistics disabled, reporting paired deltas and uncertainty.
+- Retain cold piece-cache resets and separate diagnostic builds.
+- Require the six-model, five-corpus oracle differential gate, then confirm production relevance in the original tokbench harness.
+
+**My first implementation would be the DeepSeek ASCII classification fast path. My first profiling investigation would be T5's `encodeGap`. My first Qwen experiment would be independent rank-probe scheduling.** Those are the three strongest new directions established by this evidence.
