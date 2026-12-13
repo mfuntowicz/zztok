@@ -14,3 +14,5 @@ oracle/py/.venv/
 .*_root.zig
 tokenizer_bench_results.json
 bench/logs/
+fixtures/*.bpe-trace
+fixtures/*.pretoken-trace

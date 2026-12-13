@@ -1,0 +1,254 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024000,
+    "total_characters": 1021731,
+    "corpus": "agentic-swe",
+    "model": "qwen35-4b",
+    "reps": 1,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "hf-tokenizers",
+      "total_tokens_produced": 305387,
+      "mean_execution_time_seconds": 0.0957147,
+      "engine_version": "0.23.1",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "byte offsets, word ids, attention mask",
+      "internally_parallel": false,
+      "load_ms": 265.9547,
+      "mbps": 5.101423814732742,
+      "ns_per_byte": 186.9427734375,
+      "ids_hash": "08186e374fc1b418",
+      "verified": true
+    },
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 305387,
+      "mean_execution_time_seconds": 0.010333,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 3280.785957,
+      "mbps": 47.25454853382367,
+      "ns_per_byte": 20.181640625,
+      "ids_hash": "08186e374fc1b418",
+      "verified": true
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1021731,
+        "corpus": "agentic-swe",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 305387,
+          "mean_execution_time_seconds": 0.0957147,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 265.9547,
+          "mbps": 5.101423814732742,
+          "ns_per_byte": 186.9427734375,
+          "ids_hash": "08186e374fc1b418",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 305387,
+          "mean_execution_time_seconds": 0.010333,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3280.785957,
+          "mbps": 47.25454853382367,
+          "ns_per_byte": 20.181640625,
+          "ids_hash": "08186e374fc1b418",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024101,
+        "total_characters": 379900,
+        "corpus": "chinese",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 236531,
+          "mean_execution_time_seconds": 0.087791096,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 255.96738800000003,
+          "mbps": 5.562440505505091,
+          "ns_per_byte": 171.44890187363052,
+          "ids_hash": "c095d5152c7ab577",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 236531,
+          "mean_execution_time_seconds": 0.039987598,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3224.525254,
+          "mbps": 12.212105073505189,
+          "ns_per_byte": 78.09254102106418,
+          "ids_hash": "c095d5152c7ab577",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.120665395,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 275.72688800000003,
+          "mbps": 4.046572341639457,
+          "ns_per_byte": 235.674599609375,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.007982999,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3086.591865,
+          "mbps": 61.16513981775521,
+          "ns_per_byte": 15.591794921874998,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024089,
+        "total_characters": 367937,
+        "corpus": "japanese",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 206634,
+          "mean_execution_time_seconds": 0.078228694,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 265.33348,
+          "mbps": 6.242227491632279,
+          "ns_per_byte": 152.77788540783763,
+          "ids_hash": "99d0fba3f22ccc11",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 206634,
+          "mean_execution_time_seconds": 0.039843997,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 3053.8806680000002,
+          "mbps": 12.255831269169333,
+          "ns_per_byte": 77.81392346721557,
+          "ids_hash": "99d0fba3f22ccc11",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1015420,
+        "corpus": "math-latex",
+        "model": "qwen35-4b",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 283950,
+          "mean_execution_time_seconds": 0.118554691,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 267.74608,
+          "mbps": 4.118616023384515,
+          "ns_per_byte": 231.552130859375,
+          "ids_hash": "9d4abb7a90669912",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 283950,
+          "mean_execution_time_seconds": 0.008348599,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 2954.216227,
+          "mbps": 58.4866095496981,
+          "ns_per_byte": 16.305857421875,
+          "ids_hash": "9d4abb7a90669912",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

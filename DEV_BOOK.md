@@ -1227,6 +1227,74 @@ conformance failure whose cause is one ULP in a JSON number parser, caught
 only because the matrix gate reads the verified field and not the summary
 column.
 
+### 2026-12-13 - Part D settled: the pre_tokens rise was variance, not regression
+
+Advisor review #2 asked why the instrumented pre_tokens stage rose
+91.6 -> 113.5 ms after wave 1 while total time fell. Full pretoken-loop
+replay (tools/bench_pretoken_loop.zig: all 1,087,271 ranges captured,
+cache off, comptime variants A-D = {1-byte bypass on/off} x {original,
+specialized} dispatch, 8 ABBA-interleaved passes, exact production ID
+verification, counters reconciled): A 89.06 / B 90.47 / C 90.65 / D 88.51
+ms. The bypass effect FLIPS SIGN between dispatch modes (A->B +1.41 ms,
+C->D -2.14 ms) and every delta sits inside the run spreads. Verdict:
+host/clock variance. The instrumented coarse pass (113.5 ms) was inflated
+by clocks/glue; the clean loop is ~88.5-90.6 ms in all four variants, and
+the production configuration (D) is the fastest. Lesson: single-pass
+instrumented attribution on a volatile WSL host cannot resolve 1-2%
+deltas — factorial replays with interleaved passes can.
+
+### 2026-12-13 - Wave 2: certified whole-piece shortcut (91.6% coverage) + threading infrastructure
+
+Advisor review #2's top path — the certified whole-piece vocabulary
+shortcut — landed with the predicted magnitude. The output-cardinality
+bound (~90% of pretokens finish as one ID) was the key insight: with
+~5.07M initial symbols minus 4.065M merges leaving ~1.005M IDs across
+914,960 BPE-reaching pretokens, most pretokens are ordinary vocabulary
+pieces that BPE would resolve to a single ID anyway.
+
+Certification (model-owned immutable bitset, built once per model):
+- 240,755/240,909 eligible entries (lengths 2-16) certified by running
+  baseline bpe.encode per entry and accepting ONLY exact single-ID==
+  candidate results; never membership alone (review #2's binding don't).
+- Construction 49.71 ms median; bitset 31,008 bytes; +11.07 ms more
+  certifies lengths 17-64 but English had only 72 hits / 1,298 bytes
+  there — the 16-byte ceiling stays.
+- English coverage: 837,847/914,960 certified hits (91.57%), covering
+  89.49% of BPE bytes. Residual BPE workload collapsed: 77,113
+  pretokens (was 914,960), 361,592 merges (was 4,065,393), 1,964,879
+  candidates (was 14,603,000).
+- Placement after the 1-byte path, before PieceCache: certified-first
+  beat cache-first (55.42 vs 49.05 median).
+- T1: zztok median 55.42 MB/s (42.92-57.38, 5 trials) — +25% over the
+  44.35 wave-1 baseline; tokie 68.66. Gap narrowed 1.54x -> 1.24x.
+- #4 (exact 2-byte table) REJECTED by measurement: 15,124 extra skips,
+  no win (50.45 vs 52.14 median) — certification already covers it.
+- #2 (compact short-key index) REJECTED: 14.48 ns/attempt vs 14.14 for
+  the full-hash baseline including negatives, +3 MiB. The hash lookup
+  is already cheap enough; the certification hit rate is the win.
+
+Threading (wave 2A, infrastructure milestone): persistent
+caller-participating pool (src/threading/pool.zig), range-parallel BPE
+(src/encode/parallel.zig: byte-balanced coarse jobs, lane-local scratch
+and caches, prefix-sum ordered concatenation, atomic .space_left,
+non-ASCII serial fallback, 128 KiB threshold), new C ABI
+zztok_worker_set_threads + Rust adapter set_threads(n)->bool.
+set_threads(1) keeps the direct path with zero synchronization.
+166/166 suite; C7 differentials at 1/2/4/8 threads over randomized
+boundaries and the full adversarial class; qwen 5/5 verified.
+Scaling measured flat (1T 54.24 / 8T 57.35 MB/s): tokbench's ~10 KiB
+encode chunks sit below any sane intra-chunk parallel threshold (the
+8 KiB experiment measured SLOWER: 54.51 -> 46.79 at 8T). tokie's
+345-355 MB/s native point comes from batch fan-out across input
+strings (has_native_batch + encode_batch), not intra-document
+partitioning. Wave 2B: encode_batch fan-out through the pool is the
+T8 gate path.
+
+Blog angle: the certification bitset is 31 KiB and the shortcut is a
+two-line check — the entire 25% win came from believing an
+output-cardinality bound (~90% single-ID pretokens) enough to build a
+proof table, and from measuring away two "obvious" follow-ups (#4, #2).
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
