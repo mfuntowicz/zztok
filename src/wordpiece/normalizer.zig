@@ -11,7 +11,40 @@ pub fn normalize(
     out: *std.ArrayList(u8),
 ) !void {
     try utf8.validate(text);
+    if (isAscii(text)) {
+        try normalizeAscii(allocator, text, out);
+        return;
+    }
+    try normalizeGeneric(allocator, text, out);
+}
 
+/// ASCII needs only control removal, whitespace canonicalization, and lowercase
+/// mapping. NFD, accent stripping, Chinese spacing, and UTF-8 transcoding are
+/// all identities on the bytes that survive those stages.
+fn normalizeAscii(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(u8),
+) !void {
+    try out.ensureUnusedCapacity(allocator, text.len);
+    for (text) |byte| {
+        if (byte < 0x20) {
+            switch (byte) {
+                '\t', '\n', '\r' => out.appendAssumeCapacity(' '),
+                else => {},
+            }
+            continue;
+        }
+        if (byte == 0x7f) continue;
+        out.appendAssumeCapacity(std.ascii.toLower(byte));
+    }
+}
+
+fn normalizeGeneric(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(u8),
+) !void {
     var cleaned: std.ArrayList(u8) = .empty;
     defer cleaned.deinit(allocator);
     try cleanAndSpaceChinese(allocator, text, &cleaned);
@@ -20,6 +53,13 @@ pub fn normalize(
     defer decomposed.deinit(allocator);
     try nfd.nfd(allocator, cleaned.items, &decomposed);
     try stripAccentsAndLowercase(allocator, decomposed.items, out);
+}
+
+fn isAscii(text: []const u8) bool {
+    for (text) |byte| {
+        if (byte >= 0x80) return false;
+    }
+    return true;
 }
 
 fn cleanAndSpaceChinese(
@@ -128,6 +168,35 @@ test "normalizer spaces every specified CJK ideograph independently" {
     try expectNormalized("abc\u{4E2D}\u{6587}xyz", "abc \u{4E2D}  \u{6587} xyz");
     try expectNormalized("\u{306E}\u{AC00}", "\u{306E}\u{1100}\u{1161}");
     try expectNormalized("\u{20000}", " \u{20000} ");
+}
+
+test "ASCII normalization bypass matches the generic pipeline exhaustively" {
+    // Every one- and two-byte ASCII input covers all controls, whitespace,
+    // uppercase mappings, DEL, and their interactions without Unicode tables.
+    const allocator = std.testing.allocator;
+    var expected: std.ArrayList(u8) = .empty;
+    defer expected.deinit(allocator);
+    var actual: std.ArrayList(u8) = .empty;
+    defer actual.deinit(allocator);
+
+    var input: [2]u8 = undefined;
+    for (0..128) |first| {
+        input[0] = @intCast(first);
+        expected.clearRetainingCapacity();
+        actual.clearRetainingCapacity();
+        try normalizeGeneric(allocator, input[0..1], &expected);
+        try normalize(allocator, input[0..1], &actual);
+        try std.testing.expectEqualStrings(expected.items, actual.items);
+
+        for (0..128) |second| {
+            input[1] = @intCast(second);
+            expected.clearRetainingCapacity();
+            actual.clearRetainingCapacity();
+            try normalizeGeneric(allocator, &input, &expected);
+            try normalize(allocator, &input, &actual);
+            try std.testing.expectEqualStrings(expected.items, actual.items);
+        }
+    }
 }
 
 test "normalizer cleans controls before canonicalizing whitespace" {
