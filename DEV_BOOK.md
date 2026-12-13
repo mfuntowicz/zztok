@@ -2052,6 +2052,189 @@ track on three atomic facts (throughput improved? output correct? advisor-keep?)
 4. T5: reprofile the T1-only hotspot (the old profile is obsolete after +59.5%).
 5. Record model-load time + persistent memory alongside throughput in future ablations.
 
+### 8e. HF v4 rerun: external validation and the qwen-median trap
+
+After Wave 1/2 + the T2 revert, rebuilt the container (`v4`) and reran the 5x Zen2
+"cpu-upgrade" tokbench matrix. Standings (median MB/s across 5 machines):
+
+| model | v3 zztok | v4 zztok | v3->v4 | tokie v4 | zztok/tokie | verdict |
+|---|---|---|---|---|---|---|
+| qwen35-4b | 18.58 | 12.33 | 0.66x | 11.17 | 1.10x | WIN |
+| gpt2 | 37.27 | 37.74 | 1.01x | 34.94 | 1.08x | WIN |
+| llama-3 | 18.89 | 20.76 | 1.10x | 11.73 | 1.77x | WIN |
+| deepseek-v4 | 11.21 | 14.20 | 1.27x | 13.82 | 1.03x | WIN |
+| bert-base-uncased | 7.12 | 13.38 | 1.88x | 30.65 | 0.44x | lose |
+| t5-base | 5.42 | 6.25 | 1.15x | 17.69 | 0.35x | lose |
+
+zztok now wins **4/6** (deepseek flipped from a loss). bert improved 1.88x, deepseek 1.27x,
+t5 1.15x on HF. The remaining losses are **bert (0.44x)** and **t5 (0.35x)** — the focus of the
+next optimization round. t5's HF gain (1.15x) is smaller than its local gain (1.57x): T1's trie
+win is smaller on Zen2/AVX2 than on A725/SVE2, and the Viterbi DP (not the trie lookup) is now
+the t5 wall.
+
+**The qwen-median trap (methodological lesson).** The v3->v4 qwen median looks like a 34%
+regression (18.58 -> 12.33). It is not. Per-machine qwen numbers are **bimodal** — a slow
+cluster (~11.7-12.3 MB/s) and a fast cluster (~16-20 MB/s) — and *both clusters are stable
+across v3 and v4*. v3 happened to sample 3 fast machines (median = first fast value, 18.58);
+v4 happened to sample 3 slow machines (median = last slow value, 12.33). The median of 5 flips
+with the fast/slow *composition* of the sampled machines, not with the code. Corroboration:
+tokie's qwen is tight (~11-12.6, low variance) and zztok qwen >= tokie qwen in *both* modes;
+and the controlled local encode measurement (same machine, same harness) showed qwen +3.5%,
+i.e. no regression. Lesson: a median across heterogeneous cloud machines is unreliable for
+bimodal workloads — report per-machine spread, or use paired same-machine comparisons, before
+claiming a regression. (gpt2, by contrast, is unimodal and tight: 34.3-38.9 across v4.)
+
+### 8f. Wave 3 planning — reprofile + advisor bottleneck roadmap
+
+After Wave 1/2 shipped, re-profiled all 6 models on the optimized code (`perf record -F 999 -g`,
+armv8 PMU cycles, 5.7K-9.4K samples/model, encode-only harness) and asked the advisor
+(gpt-6.3-astra, max) to find bottleneck tracks towards beating tokie without regressing the
+three BPE winners.
+
+**Bottleneck map (self-time, current optimized code):**
+
+| model | dominant cost | inner structure |
+|---|---|---|
+| t5-base | 86% `unigram.encodeGap` | Viterbi DP `encode` ~28% + `enumerate` trie-walk ~28% + `findChild` ~21%; 3 ArrayLists per gap + PathNode[] per pretoken |
+| bert | 35% `wordpiece.encodeGap` + 19% `mem.eql` + 17% `engine.encode` | O(word²) suffix probing (each candidate = full Wyhash + probe); mem.eql inside the hash-probe; encodeSlice temp ArrayList + memcpy |
+| qwen/gpt2/llama/deepseek | `encodePreTokenImpl` 16-20% + `lookupHashRank` 9-18% + scanner + page churn | certified-hit fast path already present; distributed, least headroom |
+
+**Remaining gaps on v4 (HF, multiplier to tie tokie):** bert needs **2.29×** (13.38 vs 30.65),
+t5 needs **2.83×** (6.25 vs 17.69). deepseek already wins (1.03×). So Wave 3 targets bert + t5;
+deepseek is measurement-gated, not a priority.
+
+**Advisor's roadmap (prioritized, measurement-gated):**
+
+- **Wave 3A (high confidence):** collect decision counters → **B3** exact inline-key WordPiece
+  dictionary (bert; the 19% `mem.eql` is direct evidence; ≤8-byte keys inline in hash slots +
+  length/fingerprint metadata for long keys + 256-entry single-byte tables; ceiling 1.23×) →
+  **T3** bounded exact pretoken-result cache (t5; bypasses the entire Viterbi on a hit;
+  shadow-simulate coverage first) → **E1** reusable non-BPE workspace (per-gap ArrayList reuse +
+  reusable temp output; benefits both losers) → reprofile.
+- **Wave 3B (algorithmic):** **B4** greedy prefix trie on whole-word misses (conditional on
+  lookups-per-word amplification) → **T4** certified whole-piece Viterbi bypass (conditional on
+  residual coverage after T3; certification mandatory — a vocabulary hit is not optimal
+  segmentation) → **T5/T6** specialized trie-start transitions + compact 16-byte DP state.
+- **Wave 3C (DeepSeek):** stats-disabled Zen2 production profile → **D2** DeepSeek-only
+  pair-rank acceleration (conditional; dense initial-byte table or small pair cache) → **D3**
+  grammar-specific ASCII runs (bounded ~1.04×).
+
+**Methodological anchors (advisor):**
+
+- Amdahl ceilings bound each track: bert cannot be solved by `mem.eql` alone (1.23× ceiling);
+  t5 needs to *reduce the amount* of Viterbi work, not speed up instructions (encodeGap ceiling
+  7.14×). Do not sum overlapping call-graph percentages.
+- Measurement-first: B4 gated on candidate-lookups-per-word; T3 gated on simulated cache hit
+  rate; D2 gated on production pair-rank cost. Shadow-simulate caches before building them.
+- Explicitly rejected: another Aho-Corasick for T5 (the T2 lesson), f64→f32 Viterbi (conformance
+  risk), uncertified whole-word shortcuts, further bert normalization (2.4% left), a common BPE
+  merge rewrite (winner-regression risk), disabling UTF-8 validation.
+- Data correction: T1's local gain is **+71%** (8.6→14.7 MB/s), not the +57% quoted earlier.
+
+**Acceptance criteria (every track):** exact oracle ids_hash on all 6 models × corpora;
+differential vs the previous zztok; cold + warmed benchmarks; interleaved same-core runs with
+confidence intervals; no statistically supported regression on gpt2/llama/qwen; profiling
+counters excluded from production builds.
+
+### 8g. Wave 3 — t5 +41% (pretoken cache + certified bypass), bert +52% (added-token scan); B3/B4 reverted
+
+Three subagent tracks landed on disjoint files: **B3+B4+E1-wp** (WordPiece inline-key
+dictionary + prefix-trie fallback + scratch reuse, `src/wordpiece/`), **T3+T4+E1-uni**
+(bounded exact pretoken cache + certified whole-piece Viterbi bypass + scratch reuse,
+`src/unigram/`), **E1-engine** (thread-local reusable temp buffer, `src/engine.zig`).
+One fix-up: a redundant `_ = stats; _ = shadows;` discard the compiler flagged as
+"pointless" (the params are used later) — removed inline.
+
+**Gold-standard interleaved A/B** (4 order-balanced pairs, same machine, `.so` swapped via
+RUNPATH, encprof encode-only harness, median MB/s):
+
+| model | wave3 | base | Δ | attribution |
+|---|---|---|---|---|
+| **t5-base** | 19.97 | 14.13 | **+41.3%** | T3+T4+E1-uni — decisive, distributions fully disjoint (wave3 min 19.06 > base max 14.39) |
+| **bert-base-uncased** | 35.97 | 38.17 | **−5.8%** | B3+B4+E1-wp — real regression, near-disjoint (wave3 max 36.77 < base min 37.63) |
+| qwen35-4b | 75.80 | 72.13 | +5.1% | clean |
+| gpt2 | 98.45 | 97.31 | +1.2% | clean |
+| llama-3 | 77.89 | 76.76 | +1.5% | clean |
+| deepseek-v4 | 77.44 | 78.20 | −1.0% | clean |
+
+A first sequential paired run had shown bert −11.4%, but that was **thermal bias** — the
+post-change window ran immediately after a 171 s test gate. An idle-machine re-run gave
+bert 35.77 (−3%), and the interleaved protocol settled it at −5.8%. Lesson: for small
+deltas, interleave; sequential pairs inherit machine drift.
+
+**Correctness held throughout:** `zig build test` green (tier_differential + conformance +
+the new cache/trie differentials), and HF-oracle conformance matched `ids_hash` on all
+6 models (verified=True). The bert regression is performance-only; output is bit-identical.
+
+**The bert finding — B3 targeted the wrong `mem.eql` consumer.** The flat profile still
+showed `mem.eql` at 18.76% (≈ the pre-change 19%), so B3's inline-key dictionary did not
+remove it. The call graph explains why: the dominant `mem.eql` is `matchAddedAt` (23.47%
+subtree) — added-token matching run at **every byte position** of the text, iterating all
+added tokens with `mem.eql`. B3 optimized `BytesIndex.get` (the `getShort` path is active
+in the profile), but the 19% was never mostly dictionary probing. The roadmap's B3
+hypothesis was misattributed by the flat-profile signal. B4's trie path and B3's enlarged
+dictionary footprint add overhead without removing the real cost → net −5.8%.
+
+**t5 confirmed:** `encodeGap` dropped 86% → 46% (T3 cache bypass + T4 certified-terminal
+short-circuit), `encodeWithScratch` 46%, plus visible `utf8Decode` 6.7% /
+`utf8ValidateSlice` 3.3% as the next residual.
+
+**Advisor verdict (gpt-6.3-astra):** revert B3+B4 *and* engine.zig; keep T3/T4/E1-uni; implement
+**B5** (added-token scanning). Two findings drove this:
+
+1. **P0 — `engine.zig` allocator-ownership bug.** The E1-engine TLS scratch freed memory
+   populated through `model.allocator` via `std.heap.page_allocator` (mismatched free), retained
+   one model's allocator memory across engines on the same thread (use-after-free), and had no
+   ownership teardown. Tests passed because the trigger sequence never fired — a latent hazard.
+   Reverted completely. (Also confirmed encprof calls `zztok_encode` → `encodeSlice`, so the TLS
+   path was measured, but it was performance-neutral; the bug is correctness, not speed.)
+2. **B3 targeted the wrong `mem.eql` consumer.** The roadmap's B3 hypothesis was misattributed by
+   the flat-profile signal; caller attribution (the call graph) showed the 19% `mem.eql` is
+   `matchAddedAt`, not dictionary probing. The advisor: "I should have required caller attribution
+   before recommending a dictionary representation change." Individual B3-vs-B4 attribution would
+   need a W0–W3 re-ablation matrix, deferred — the clean restored baseline is the right start.
+
+**B5 (next):** BERT's five pinned added tokens ([PAD]/[UNK]/[CLS]/[SEP]/[MASK]) all start with
+`[`. Replace the per-byte `matchAddedAt` scan (≈25M comparisons on 5 MB) with a bulk `indexOfScalar`
+search for the next `[`, invoking the unchanged exact matcher only at candidates; keep the
+search/gap-start distinction so unmatched brackets stay in the ordinary gap; comptime-guard the
+`[`-prefix invariant. Ceiling ≈ +30% on bert; acceptance target ≥ +15% over the 38.17 baseline.
+
+**Clean-baseline validation (interleaved, 3 pairs):** t5 **20.43 vs 14.63 (+39.6%)** — the win
+survived the revert; bert **37.74 vs 38.55** and gpt2 **102.38 vs 102.22** — identical code on
+both sides (wordpiece/engine/bpe all at HEAD), so these confirm nothing leaked from the unigram
+changes. Clean baseline = HEAD + T3/T4/E1-uni.
+
+**B5 shipped — +51.9% on bert.** The wordpiece agent replaced the per-byte loop with
+`std.mem.indexOfScalar(u8, …, '[')`. Because `Model.added` is runtime data (a private pinned
+array in `model.zig`), the `[`-prefix invariant is enforced by a *runtime point-of-use guard*:
+non-empty `[`-prefixed added tokens take the bulk path, any other model falls back to the
+original per-byte scanner (`encodeGenericAddedScan`) — so arbitrary added-token sets stay
+correct. `matchAddedAt` and `encodeGap` are untouched; the search/gap-start split keeps
+unmatched brackets inside the ordinary gap. A test-only `scanAddedTokensReference` plus a
+full-ID-stream differential covers the advisor's 13 boundary categories, invalid UTF-8, 4096
+unmatched brackets, bracket-heavy randomized generation, and the greedy `ab` vs `a + ##bc`
+rollback regression with preexisting output.
+
+Verification: `zig build test` green (differential suite), HF-oracle `ids_hash` MATCH on all
+6 models. Interleaved ablation vs the clean baseline (4 order-balanced pairs):
+
+| model | B5 | clean | Δ |
+|---|---|---|---|
+| **bert-base-uncased** | **55.95** | 36.83 | **+51.9%** (disjoint: B5 min 55.08 > clean max 38.18) |
+| t5-base | 19.92 | 20.21 | −1.4% (noise; B5 is wordpiece-only) |
+| gpt2 | 98.02 | 95.71 | +2.4% (noise; B5 is wordpiece-only) |
+
+This beat the advisor's +15% acceptance target *and* their ~+30% ceiling. The miss was in the
+Amdahl input: they used the flat `mem.eql` share (19%), but the true per-byte scanner cost —
+loop dispatch + `matchAddedAt` iteration + `mem.eql` — was ~35%, and a vectorized bulk search
+removes ~95% of it. bert is now ~56 MB/s vs ~38 pre-Wave-3 (**+47% cumulative**).
+
+**Wave 3 final:** T5 (+41% t5) and B5 (+52% bert) ship; B3/B4 and the engine TLS scratch are
+reverted (B3 wrong target; engine carried a latent P0 allocator-ownership bug). The lesson for
+the blog: *attribute a flat-profile symbol to its callers before changing its data structure* —
+the B3 misread cost a wasted track, and the call graph that caught it is what found B5.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

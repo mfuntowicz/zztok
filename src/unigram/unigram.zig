@@ -1,17 +1,239 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const sentencepiece = @import("../sentencepiece/root.zig");
 const added_filter = @import("../encode/added_filter.zig");
 const viterbi = @import("viterbi.zig");
+const piece_cache = @import("piece_cache.zig");
 
 test {
     // Direct module tests also register the Viterbi and SentencePiece units.
     _ = &viterbi;
     _ = &sentencepiece;
+    _ = &piece_cache;
 }
 
 const expected_vocab_len: usize = 32100;
 const expected_added_len: usize = 103;
 const first_extra_id: u32 = 32000;
+const pretoken_cache_capacity = 256;
+const PretokenCache = piece_cache.PieceCache(pretoken_cache_capacity);
+
+pub const CacheSimulationStats = struct {
+    capacity: u32,
+    lookups: u64 = 0,
+    hits: u64 = 0,
+    reference_cpu_ns: u64 = 0,
+    avoided_cpu_ns: u64 = 0,
+};
+
+/// Explicit test-only measurements. The cache simulations rerun the exact
+/// reference DP, so their hit rates and avoided CPU time are cycle-weighted by
+/// the work each pretoken actually required rather than by pretoken count.
+pub const EncodeStats = struct {
+    documents: u64 = 0,
+    gaps: u64 = 0,
+    scratch_allocations: u64 = 0,
+    pretokens: u64 = 0,
+    pretokens_over_64: u64 = 0,
+    /// Bounds are 1, 2, 4, 8, 16, 32, and 64 bytes; the last bucket is larger.
+    pretoken_length_histogram: [8]u64 = @splat(0),
+    cache_hits: u64 = 0,
+    cache_misses: u64 = 0,
+    cache_simulations: [4]CacheSimulationStats = .{
+        .{ .capacity = 16 },
+        .{ .capacity = 64 },
+        .{ .capacity = 256 },
+        .{ .capacity = 1024 },
+    },
+    optimized_viterbi: viterbi.EncodeStats = .{},
+    reference_viterbi: viterbi.EncodeStats = .{},
+    vocabulary_terminals: u32 = 0,
+    certified_terminals: u32 = 0,
+};
+
+const StatsParameter = if (builtin.is_test) ?*EncodeStats else void;
+
+fn noStats() StatsParameter {
+    return if (builtin.is_test) null else {};
+}
+
+fn testNow() i96 {
+    std.debug.assert(builtin.is_test);
+    return std.Io.Timestamp.now(std.testing.io, .cpu_thread).nanoseconds;
+}
+
+fn testElapsed(started_ns: i96) u64 {
+    std.debug.assert(builtin.is_test);
+    const elapsed_ns = testNow() - started_ns;
+    std.debug.assert(elapsed_ns >= 0);
+    return @intCast(elapsed_ns);
+}
+
+const EncodeScratch = struct {
+    normalized: std.ArrayList(u8) = .empty,
+    pretoken_bytes: std.ArrayList(u8) = .empty,
+    pretokens: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty,
+    viterbi: viterbi.Scratch = .empty,
+    cache: PretokenCache = .empty,
+    reference_ids: std.ArrayList(u32) = .empty,
+
+    fn deinit(self: *EncodeScratch, allocator: std.mem.Allocator) void {
+        self.reference_ids.deinit(allocator);
+        self.viterbi.deinit(allocator);
+        self.pretokens.deinit(allocator);
+        self.pretoken_bytes.deinit(allocator);
+        self.normalized.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
+const ShadowCaches = if (builtin.is_test) struct {
+    cache_16: piece_cache.PieceCache(16) = .empty,
+    cache_64: piece_cache.PieceCache(64) = .empty,
+    cache_256: piece_cache.PieceCache(256) = .empty,
+    cache_1024: piece_cache.PieceCache(1024) = .empty,
+
+    fn simulate(
+        self: *@This(),
+        key: []const u8,
+        reference_ids: []const u32,
+        reference_cpu_ns: u64,
+        stats: *EncodeStats,
+    ) !void {
+        try simulateCache(
+            16,
+            &self.cache_16,
+            key,
+            reference_ids,
+            reference_cpu_ns,
+            &stats.cache_simulations[0],
+        );
+        try simulateCache(
+            64,
+            &self.cache_64,
+            key,
+            reference_ids,
+            reference_cpu_ns,
+            &stats.cache_simulations[1],
+        );
+        try simulateCache(
+            256,
+            &self.cache_256,
+            key,
+            reference_ids,
+            reference_cpu_ns,
+            &stats.cache_simulations[2],
+        );
+        try simulateCache(
+            1024,
+            &self.cache_1024,
+            key,
+            reference_ids,
+            reference_cpu_ns,
+            &stats.cache_simulations[3],
+        );
+    }
+} else struct {};
+
+fn simulateCache(
+    comptime capacity: usize,
+    cache: *piece_cache.PieceCache(capacity),
+    key: []const u8,
+    reference_ids: []const u32,
+    reference_cpu_ns: u64,
+    stats: *CacheSimulationStats,
+) !void {
+    std.debug.assert(builtin.is_test);
+    std.debug.assert(stats.capacity == @as(u32, @intCast(capacity)));
+    stats.lookups += 1;
+    stats.reference_cpu_ns += reference_cpu_ns;
+    if (cache.get(key)) |cached_ids| {
+        if (!std.mem.eql(u32, cached_ids, reference_ids)) {
+            return error.CacheResultMismatch;
+        }
+        stats.hits += 1;
+        stats.avoided_cpu_ns += reference_cpu_ns;
+    } else {
+        cache.put(key, reference_ids);
+    }
+}
+
+/// Counts only the scratch allocator's actual alloc/remap requests. The
+/// forwarding resize/free operations retain the parent's exact behavior.
+const AllocationCounter = if (builtin.is_test) struct {
+    parent: std.mem.Allocator,
+    allocations: u64 = 0,
+
+    const Self = @This();
+    const vtable: std.mem.Allocator.VTable = .{
+        .alloc = alloc,
+        .resize = resize,
+        .remap = remap,
+        .free = free,
+    };
+
+    fn allocator(self: *Self) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &vtable };
+    }
+
+    fn fromPointer(context: *anyopaque) *Self {
+        return @ptrCast(@alignCast(context));
+    }
+
+    fn alloc(
+        context: *anyopaque,
+        len: usize,
+        alignment: std.mem.Alignment,
+        return_address: usize,
+    ) ?[*]u8 {
+        const self = fromPointer(context);
+        const result = self.parent.rawAlloc(len, alignment, return_address);
+        if (result != null) self.allocations += 1;
+        return result;
+    }
+
+    fn resize(
+        context: *anyopaque,
+        memory: []u8,
+        alignment: std.mem.Alignment,
+        new_len: usize,
+        return_address: usize,
+    ) bool {
+        const self = fromPointer(context);
+        return self.parent.rawResize(memory, alignment, new_len, return_address);
+    }
+
+    fn remap(
+        context: *anyopaque,
+        memory: []u8,
+        alignment: std.mem.Alignment,
+        new_len: usize,
+        return_address: usize,
+    ) ?[*]u8 {
+        const self = fromPointer(context);
+        const result = self.parent.rawRemap(memory, alignment, new_len, return_address);
+        if (result != null) self.allocations += 1;
+        return result;
+    }
+
+    fn free(
+        context: *anyopaque,
+        memory: []u8,
+        alignment: std.mem.Alignment,
+        return_address: usize,
+    ) void {
+        const self = fromPointer(context);
+        self.parent.rawFree(memory, alignment, return_address);
+    }
+} else struct {};
+
+fn pretokenLengthBucket(byte_len: usize) usize {
+    const bounds = [_]usize{ 1, 2, 4, 8, 16, 32, 64 };
+    for (bounds, 0..) |bound, bucket| {
+        if (byte_len <= bound) return bucket;
+    }
+    return bounds.len;
+}
 
 pub const Model = struct {
     vocabulary: viterbi.Vocabulary,
@@ -446,29 +668,182 @@ fn matchAddedAt(model: *const Model, text: []const u8, index: usize) ?AddedMatch
     return best;
 }
 
-fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32)) !void {
+fn encodeGap(
+    model: *const Model,
+    gap: []const u8,
+    out: *std.ArrayList(u32),
+    scratch: *EncodeScratch,
+    shadows: *ShadowCaches,
+    scratch_allocator: std.mem.Allocator,
+    stats: StatsParameter,
+) !void {
     std.debug.assert(gap.len > 0);
-    var normalized: std.ArrayList(u8) = .empty;
-    defer normalized.deinit(model.allocator);
-    try model.chars_map.normalize(model.allocator, gap, &normalized);
+    if (comptime builtin.is_test) {
+        if (stats) |measurements| measurements.gaps += 1;
+    }
+    scratch.normalized.clearRetainingCapacity();
+    scratch.pretoken_bytes.clearRetainingCapacity();
+    scratch.pretokens.clearRetainingCapacity();
+    try model.chars_map.normalize(scratch_allocator, gap, &scratch.normalized);
 
-    var pretoken_bytes: std.ArrayList(u8) = .empty;
-    defer pretoken_bytes.deinit(model.allocator);
-    var pretokens: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty;
-    defer pretokens.deinit(model.allocator);
     try sentencepiece.pre_tokenizer.split(
-        model.allocator,
-        normalized.items,
-        &pretoken_bytes,
-        &pretokens,
+        scratch_allocator,
+        scratch.normalized.items,
+        &scratch.pretoken_bytes,
+        &scratch.pretokens,
     );
-    for (pretokens.items) |range| {
+    for (scratch.pretokens.items) |range| {
         std.debug.assert(range.start < range.end);
-        std.debug.assert(range.end <= pretoken_bytes.items.len);
-        try model.vocabulary.encode(
-            model.allocator,
-            pretoken_bytes.items[range.start..range.end],
+        std.debug.assert(range.end <= scratch.pretoken_bytes.items.len);
+        const piece = scratch.pretoken_bytes.items[range.start..range.end];
+        if (comptime builtin.is_test) {
+            if (stats) |measurements| {
+                measurements.pretokens += 1;
+                measurements.pretoken_length_histogram[pretokenLengthBucket(piece.len)] += 1;
+                if (piece.len > 64) measurements.pretokens_over_64 += 1;
+            }
+        }
+
+        const output_start = out.items.len;
+        var cache_hit = false;
+        if (scratch.cache.get(piece)) |ids| {
+            // Emission starts with previous_unknown=false for every pretoken;
+            // final ids are therefore independent of neighboring gap output.
+            try out.appendSlice(model.allocator, ids);
+            cache_hit = true;
+            if (comptime builtin.is_test) {
+                if (stats) |measurements| measurements.cache_hits += 1;
+            }
+        } else {
+            if (comptime builtin.is_test) {
+                if (stats) |measurements| measurements.cache_misses += 1;
+            }
+            const optimized_stats: viterbi.StatsParameter = if (builtin.is_test)
+                (if (stats) |measurements| &measurements.optimized_viterbi else null)
+            else {};
+            try model.vocabulary.encodeWithScratch(
+                scratch_allocator,
+                &scratch.viterbi,
+                piece,
+                out,
+                .{ .use_certified = true, .stats = optimized_stats },
+            );
+        }
+
+        if (comptime builtin.is_test) {
+            if (stats) |measurements| {
+                // Shadow mode proves every optimized result against the exact
+                // DP and measures what each simulated cache capacity would save.
+                scratch.reference_ids.clearRetainingCapacity();
+                const reference_started_ns = testNow();
+                try model.vocabulary.encodeWithScratch(
+                    model.allocator,
+                    &scratch.viterbi,
+                    piece,
+                    &scratch.reference_ids,
+                    .{
+                        .use_certified = false,
+                        .stats = &measurements.reference_viterbi,
+                    },
+                );
+                const reference_cpu_ns = testElapsed(reference_started_ns);
+                if (!std.mem.eql(
+                    u32,
+                    out.items[output_start..],
+                    scratch.reference_ids.items,
+                )) {
+                    return error.OptimizedResultMismatch;
+                }
+                try shadows.simulate(
+                    piece,
+                    scratch.reference_ids.items,
+                    reference_cpu_ns,
+                    measurements,
+                );
+            }
+        }
+        if (!cache_hit) scratch.cache.put(piece, out.items[output_start..]);
+    }
+}
+
+fn encodeInternal(
+    model: *const Model,
+    text: []const u8,
+    out: *std.ArrayList(u32),
+    stats: StatsParameter,
+) !void {
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    var scratch: EncodeScratch = .{};
+    defer scratch.deinit(model.allocator);
+    var shadows: ShadowCaches = .{};
+    var allocation_counter: AllocationCounter = if (builtin.is_test)
+        .{ .parent = model.allocator }
+    else
+        .{};
+    _ = &allocation_counter;
+    const scratch_allocator: std.mem.Allocator = if (builtin.is_test)
+        (if (stats != null) allocation_counter.allocator() else model.allocator)
+    else
+        model.allocator;
+    if (comptime builtin.is_test) {
+        if (stats) |measurements| {
+            measurements.documents += 1;
+            measurements.vocabulary_terminals = model.vocabulary.len();
+            measurements.certified_terminals = model.vocabulary.certifiedCount();
+        }
+    }
+    defer {
+        if (comptime builtin.is_test) {
+            if (stats) |measurements| {
+                measurements.scratch_allocations += allocation_counter.allocations;
+            }
+        }
+    }
+
+    if (model.use_added_first_byte_skip) {
+        if (text.len <= std.math.maxInt(u32)) {
+            return encodeFiltered(
+                model,
+                text,
+                out,
+                &scratch,
+                &shadows,
+                scratch_allocator,
+                stats,
+            );
+        }
+    }
+    var gap_start: usize = 0;
+    var index: usize = 0;
+    while (index < text.len) {
+        if (matchAddedAt(model, text, index)) |match| {
+            if (index > gap_start) {
+                try encodeGap(
+                    model,
+                    text[gap_start..index],
+                    out,
+                    &scratch,
+                    &shadows,
+                    scratch_allocator,
+                    stats,
+                );
+            }
+            try out.append(model.allocator, match.id);
+            index = match.end;
+            gap_start = match.end;
+        } else {
+            index += 1;
+        }
+    }
+    if (gap_start < text.len) {
+        try encodeGap(
+            model,
+            text[gap_start..],
             out,
+            &scratch,
+            &shadows,
+            scratch_allocator,
+            stats,
         );
     }
 }
@@ -477,39 +852,57 @@ fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32)) !vo
 /// TemplateProcessing inserts no automatic EOS. Ordinary gaps are independent
 /// normalization boundaries around each raw added-token match.
 pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
-    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
-    if (model.use_added_first_byte_skip) {
-        if (text.len <= std.math.maxInt(u32)) {
-            return encodeFiltered(model, text, out);
-        }
-    }
-    var gap_start: usize = 0;
-    var index: usize = 0;
-    while (index < text.len) {
-        if (matchAddedAt(model, text, index)) |match| {
-            if (index > gap_start) try encodeGap(model, text[gap_start..index], out);
-            try out.append(model.allocator, match.id);
-            index = match.end;
-            gap_start = match.end;
-        } else {
-            index += 1;
-        }
-    }
-    if (gap_start < text.len) try encodeGap(model, text[gap_start..], out);
+    return encodeInternal(model, text, out, noStats());
 }
 
-fn encodeFiltered(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
+fn encodeForTest(
+    model: *const Model,
+    text: []const u8,
+    out: *std.ArrayList(u32),
+    stats: *EncodeStats,
+) !void {
+    std.debug.assert(builtin.is_test);
+    return encodeInternal(model, text, out, stats);
+}
+
+fn encodeFiltered(
+    model: *const Model,
+    text: []const u8,
+    out: *std.ArrayList(u32),
+    scratch: *EncodeScratch,
+    shadows: *ShadowCaches,
+    scratch_allocator: std.mem.Allocator,
+    stats: StatsParameter,
+) !void {
     var gap_start: usize = 0;
     var search_start: usize = 0;
     while (model.added_matcher.nextMatch(text, search_start)) |match| {
         if (match.start > gap_start) {
-            try encodeGap(model, text[gap_start..match.start], out);
+            try encodeGap(
+                model,
+                text[gap_start..match.start],
+                out,
+                scratch,
+                shadows,
+                scratch_allocator,
+                stats,
+            );
         }
         try out.append(model.allocator, match.id);
         search_start = match.end;
         gap_start = match.end;
     }
-    if (gap_start < text.len) try encodeGap(model, text[gap_start..], out);
+    if (gap_start < text.len) {
+        try encodeGap(
+            model,
+            text[gap_start..],
+            out,
+            scratch,
+            shadows,
+            scratch_allocator,
+            stats,
+        );
+    }
 }
 
 /// Decodes with skip_special_tokens=false. Validation is a separate first pass
@@ -650,6 +1043,32 @@ test "T5 unit probes cover Viterbi unknowns whitespace specials and decode" {
     try decoded.appendSlice(std.testing.allocator, "unchanged");
     try std.testing.expectError(error.InvalidId, decode(&model, &.{ 21820, 32100 }, &decoded));
     try std.testing.expectEqualStrings("unchanged", decoded.items);
+}
+
+test "cache and certification shadow the exact reference on repeated pretokens" {
+    // Repeated ▁hello pieces exercise one cold certified miss followed by two
+    // exact-key hits. Shadow mode compares every emitted span with reference DP.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var stats: EncodeStats = .{};
+    try encodeForTest(&model, "hello hello hello", &actual, &stats);
+
+    try std.testing.expectEqualSlices(u32, &.{ 21820, 21820, 21820 }, actual.items);
+    try std.testing.expectEqual(@as(u64, 1), stats.documents);
+    try std.testing.expectEqual(@as(u64, 1), stats.gaps);
+    try std.testing.expectEqual(@as(u64, 3), stats.pretokens);
+    try std.testing.expectEqual(@as(u64, 1), stats.cache_misses);
+    try std.testing.expectEqual(@as(u64, 2), stats.cache_hits);
+    try std.testing.expectEqual(@as(u64, 1), stats.optimized_viterbi.calls);
+    try std.testing.expectEqual(@as(u64, 1), stats.optimized_viterbi.certified_bypasses);
+    try std.testing.expectEqual(@as(u64, 3), stats.reference_viterbi.calls);
+    try std.testing.expectEqual(@as(u64, 3), stats.reference_viterbi.whole_terminal_hits);
+    try std.testing.expectEqual(@as(u64, 3), stats.reference_viterbi.certified_terminal_hits);
+    try std.testing.expectEqual(stats.cache_hits, stats.cache_simulations[2].hits);
+    try std.testing.expect(stats.certified_terminals > 0);
+    try std.testing.expectEqual(model.vocabulary.len(), stats.vocabulary_terminals);
 }
 
 test "all five T5 golden categories match encode ids and decode bytes" {

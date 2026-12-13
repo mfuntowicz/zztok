@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const none = std.math.maxInt(u32);
 
@@ -45,6 +46,59 @@ const Arc = struct {
     token_id: u32,
     unknown: bool,
 };
+
+/// Test-only measurements are passed explicitly, keeping release encodes free
+/// of counters and ensuring concurrent encoders never share mutable state.
+pub const EncodeStats = struct {
+    calls: u64 = 0,
+    whole_terminal_hits: u64 = 0,
+    certified_terminal_hits: u64 = 0,
+    certified_bypasses: u64 = 0,
+    certified_tail_cpu_ns: u64 = 0,
+};
+
+pub const StatsParameter = if (builtin.is_test) ?*EncodeStats else void;
+
+pub const EncodeOptions = struct {
+    use_certified: bool,
+    stats: StatsParameter,
+};
+
+/// Capacity survives pretokens within one encoder invocation. Small paths stay
+/// on the stack; large paths and diagnostic arc lists reuse these allocations.
+pub const Scratch = struct {
+    path: std.ArrayList(PathNode) = .empty,
+    arcs: std.ArrayList(Arc) = .empty,
+
+    pub const empty: Scratch = .{};
+
+    pub fn deinit(self: *Scratch, allocator: std.mem.Allocator) void {
+        self.arcs.deinit(allocator);
+        self.path.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
+const TestTailTiming = if (builtin.is_test) struct {
+    active: bool = false,
+    started_ns: i96 = 0,
+} else struct {};
+
+fn noStats() StatsParameter {
+    return if (builtin.is_test) null else {};
+}
+
+fn testNow() i96 {
+    std.debug.assert(builtin.is_test);
+    return std.Io.Timestamp.now(std.testing.io, .cpu_thread).nanoseconds;
+}
+
+fn testElapsed(started_ns: i96) u64 {
+    std.debug.assert(builtin.is_test);
+    const elapsed_ns = testNow() - started_ns;
+    std.debug.assert(elapsed_ns >= 0);
+    return @intCast(elapsed_ns);
+}
 
 const alphabet_size = 256;
 const small_child_count_max = 4;
@@ -321,6 +375,8 @@ pub const Vocabulary = struct {
     strings: []const u8,
     offsets: []const u32,
     scores: []const f64,
+    certified_words: []const u64,
+    certified_count: u32,
     trie: FinalizedTrie,
     /// Diagnostic force-off switches; production defaults to both fast paths.
     use_small_word_scratch: bool,
@@ -407,11 +463,19 @@ pub const Vocabulary = struct {
         defer allocator.free(owned_nodes);
         const linked_edges = try edges.toOwnedSlice(allocator);
         defer allocator.free(linked_edges);
-        const finalized_trie = try FinalizedTrie.init(allocator, owned_nodes, linked_edges);
-        return .{
+        var finalized_trie = try FinalizedTrie.init(allocator, owned_nodes, linked_edges);
+        errdefer finalized_trie.deinit(allocator);
+
+        const certified_word_count = (entries.len + 63) / 64;
+        const certified_words = try allocator.alloc(u64, certified_word_count);
+        errdefer allocator.free(certified_words);
+        @memset(certified_words, 0);
+        var vocabulary: Vocabulary = .{
             .strings = strings,
             .offsets = offsets,
             .scores = scores,
+            .certified_words = certified_words,
+            .certified_count = 0,
             .trie = finalized_trie,
             .use_small_word_scratch = true,
             .use_root_index = true,
@@ -421,10 +485,37 @@ pub const Vocabulary = struct {
             .max_piece_bytes = max_piece_bytes,
             .allocator = allocator,
         };
+
+        // Certification always runs the reference DP with the bypass disabled.
+        // A bit therefore proves exact equality, including strict f64 tie rules,
+        // rather than merely proving that the complete piece is in the trie.
+        var scratch: Scratch = .empty;
+        defer scratch.deinit(allocator);
+        var ids: std.ArrayList(u32) = .empty;
+        defer ids.deinit(allocator);
+        for (entries, 0..) |entry, entry_index| {
+            if (entry_index == @as(usize, unk_id)) continue;
+            ids.clearRetainingCapacity();
+            try vocabulary.encodeWithScratch(
+                allocator,
+                &scratch,
+                entry.bytes,
+                &ids,
+                .{ .use_certified = false, .stats = noStats() },
+            );
+            if (ids.items.len == 1 and ids.items[0] == @as(u32, @intCast(entry_index))) {
+                const word_index = entry_index / 64;
+                const bit_index: u6 = @intCast(entry_index % 64);
+                certified_words[word_index] |= @as(u64, 1) << bit_index;
+                vocabulary.certified_count += 1;
+            }
+        }
+        return vocabulary;
     }
 
     pub fn deinit(self: *Vocabulary) void {
         self.trie.deinit(self.allocator);
+        self.allocator.free(self.certified_words);
         self.allocator.free(self.scores);
         self.allocator.free(self.offsets);
         self.allocator.free(self.strings);
@@ -433,6 +524,18 @@ pub const Vocabulary = struct {
 
     pub fn len(self: *const Vocabulary) u32 {
         return @intCast(self.scores.len);
+    }
+
+    pub fn certifiedCount(self: *const Vocabulary) u32 {
+        return self.certified_count;
+    }
+
+    fn isCertified(self: *const Vocabulary, id: u32) bool {
+        std.debug.assert(id < self.len());
+        if (id == self.unk_id) return false;
+        const word_index = @as(usize, id) / 64;
+        const bit_index: u6 = @intCast(id % 64);
+        return (self.certified_words[word_index] & (@as(u64, 1) << bit_index)) != 0;
     }
 
     pub fn string(self: *const Vocabulary, id: u32) []const u8 {
@@ -448,16 +551,22 @@ pub const Vocabulary = struct {
         return self.trie.findChild(node, byte, self.use_root_index);
     }
 
+    const Enumeration = struct {
+        has_scalar_candidate: bool,
+        whole_terminal_id: u32,
+    };
+
     fn enumerate(
         self: *const Vocabulary,
         bytes: []const u8,
         start: usize,
         scalar_len: usize,
         path: []PathNode,
-    ) !bool {
+    ) !Enumeration {
         var node_index: u32 = 0;
         var end = start;
         var has_scalar_candidate = false;
+        var whole_terminal_id: u32 = none;
         while (end < bytes.len) {
             if (end - start >= self.max_piece_bytes) break;
             node_index = self.findChild(node_index, bytes[end]) orelse break;
@@ -466,11 +575,15 @@ pub const Vocabulary = struct {
             if (token_id != none) {
                 const token_len = end - start;
                 if (token_len == scalar_len) has_scalar_candidate = true;
+                if (end == bytes.len) whole_terminal_id = token_id;
                 const score = path[start].score + self.scores[token_id];
                 relax(&path[end], score, start, token_id, false);
             }
         }
-        return has_scalar_candidate;
+        return .{
+            .has_scalar_candidate = has_scalar_candidate,
+            .whole_terminal_id = whole_terminal_id,
+        };
     }
 
     /// Runs deterministic f64 Viterbi over one already-pretokenized string.
@@ -481,6 +594,25 @@ pub const Vocabulary = struct {
         bytes: []const u8,
         out: *std.ArrayList(u32),
     ) !void {
+        var scratch: Scratch = .empty;
+        defer scratch.deinit(allocator);
+        return self.encodeWithScratch(
+            allocator,
+            &scratch,
+            bytes,
+            out,
+            .{ .use_certified = true, .stats = noStats() },
+        );
+    }
+
+    pub fn encodeWithScratch(
+        self: *const Vocabulary,
+        allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        options: EncodeOptions,
+    ) !void {
         if (bytes.len == 0) return;
         if (bytes.len > std.math.maxInt(u32)) return error.InputTooLong;
         if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
@@ -488,11 +620,13 @@ pub const Vocabulary = struct {
         const stack_bytes_max = 64;
         var stack_path: [stack_bytes_max + 1]PathNode = undefined;
         const use_stack = self.use_small_word_scratch and bytes.len <= stack_bytes_max;
-        const path = if (use_stack)
+        const path: []PathNode = if (use_stack)
             stack_path[0 .. bytes.len + 1]
-        else
-            try allocator.alloc(PathNode, bytes.len + 1);
-        defer if (!use_stack) allocator.free(path);
+        else blk: {
+            scratch.path.clearRetainingCapacity();
+            try scratch.path.resize(allocator, bytes.len + 1);
+            break :blk scratch.path.items;
+        };
         for (path) |*node| {
             node.* = .{
                 .score = -std.math.inf(f64),
@@ -503,6 +637,11 @@ pub const Vocabulary = struct {
         }
         path[0].score = 0;
 
+        var tail_timing: TestTailTiming = .{};
+        _ = &tail_timing;
+        if (comptime builtin.is_test) {
+            if (options.stats) |stats| stats.calls += 1;
+        }
         var start: usize = 0;
         while (start < bytes.len) {
             const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
@@ -510,12 +649,41 @@ pub const Vocabulary = struct {
             };
             if (scalar_len > bytes.len - start) return error.InvalidUtf8;
             if (path[start].score != -std.math.inf(f64)) {
-                const has_scalar = try self.enumerate(bytes, start, scalar_len, path);
-                if (!has_scalar) {
+                const enumeration = try self.enumerate(bytes, start, scalar_len, path);
+                var certified = false;
+                if (start == 0) {
+                    if (enumeration.whole_terminal_id != none) {
+                        certified = self.isCertified(enumeration.whole_terminal_id);
+                    }
+                    if (comptime builtin.is_test) {
+                        if (options.stats) |stats| {
+                            if (enumeration.whole_terminal_id != none) {
+                                stats.whole_terminal_hits += 1;
+                            }
+                            if (certified) stats.certified_terminal_hits += 1;
+                        }
+                    }
+                    if (options.use_certified and certified) {
+                        if (comptime builtin.is_test) {
+                            if (options.stats) |stats| stats.certified_bypasses += 1;
+                        }
+                        // Certification used this exact reference implementation,
+                        // so one known id is the complete emitted result.
+                        try out.append(allocator, enumeration.whole_terminal_id);
+                        return;
+                    }
+                }
+                if (!enumeration.has_scalar_candidate) {
                     const end = start + scalar_len;
                     const arc_score = self.min_score - 10.0;
                     const unknown_score = path[start].score + arc_score;
                     relax(&path[end], unknown_score, start, self.unk_id, true);
+                }
+                if (comptime builtin.is_test) {
+                    if (start == 0 and certified) {
+                        tail_timing.active = true;
+                        tail_timing.started_ns = testNow();
+                    }
                 }
             }
             start += scalar_len;
@@ -523,9 +691,17 @@ pub const Vocabulary = struct {
 
         if (path[bytes.len].predecessor == none) return error.NoViterbiPath;
         if (self.use_reverse_emit) {
-            return self.emitReverse(allocator, path, bytes.len, out);
+            try self.emitReverse(allocator, path, bytes.len, out);
+        } else {
+            try self.emitArcs(allocator, scratch, path, bytes, use_stack, out);
         }
-        return self.emitArcs(allocator, path, bytes, use_stack, out);
+        if (comptime builtin.is_test) {
+            if (tail_timing.active) {
+                if (options.stats) |stats| {
+                    stats.certified_tail_cpu_ns += testElapsed(tail_timing.started_ns);
+                }
+            }
+        }
     }
 
     /// Backtrack directly into the output and reverse one small id span. This
@@ -573,6 +749,7 @@ pub const Vocabulary = struct {
     fn emitArcs(
         self: *const Vocabulary,
         allocator: std.mem.Allocator,
+        scratch: *Scratch,
         path: []const PathNode,
         bytes: []const u8,
         use_stack: bool,
@@ -580,11 +757,13 @@ pub const Vocabulary = struct {
     ) !void {
         const stack_bytes_max = 64;
         var stack_arcs: [stack_bytes_max]Arc = undefined;
-        const arcs = if (use_stack)
+        const arcs: []Arc = if (use_stack)
             stack_arcs[0..bytes.len]
-        else
-            try allocator.alloc(Arc, bytes.len);
-        defer if (!use_stack) allocator.free(arcs);
+        else blk: {
+            scratch.arcs.clearRetainingCapacity();
+            try scratch.arcs.resize(allocator, bytes.len);
+            break :blk scratch.arcs.items;
+        };
         var arc_count: usize = 0;
         var end = bytes.len;
         while (end > 0) {
@@ -705,6 +884,8 @@ test "Viterbi chooses the maximum-score segmentation with f64 arithmetic" {
     defer ids.deinit(std.testing.allocator);
     try vocabulary.encode(std.testing.allocator, "▁tokenization", &ids);
     try std.testing.expectEqualSlices(u32, &.{ 2, 3 }, ids.items);
+    try std.testing.expect(vocabulary.isCertified(2));
+    try std.testing.expect(!vocabulary.isCertified(4));
 }
 
 test "strict score improvement preserves the first equal-score path" {
