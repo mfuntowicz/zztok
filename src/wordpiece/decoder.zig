@@ -34,7 +34,85 @@ pub fn decode(model: *const Model, ids: []const u32, out: *std.ArrayList(u8)) !v
     }
 }
 
+/// Tokens up to this length are cleaned in fixed stack buffers: the decode
+/// path must stay allocation-free per token (the page allocator turns every
+/// deinit into a munmap, which dominated bert decode at ~50 us/token).
+const stack_token_cap = 512;
+
 fn appendDecodedToken(
+    model: *const Model,
+    token: []const u8,
+    index: usize,
+    out: *std.ArrayList(u8),
+) !void {
+    if (token.len + 1 <= stack_token_cap) {
+        try appendDecodedTokenStack(model, token, index, out);
+        return;
+    }
+    try appendDecodedTokenHeap(model, token, index, out);
+}
+
+fn appendDecodedTokenStack(
+    model: *const Model,
+    token: []const u8,
+    index: usize,
+    out: *std.ArrayList(u8),
+) !void {
+    var left_buf: [stack_token_cap]u8 = undefined;
+    var right_buf: [stack_token_cap]u8 = undefined;
+
+    var left: []u8 = left_buf[0..];
+    var left_len: usize = 0;
+    if (index == 0) {
+        @memcpy(left[0..token.len], token);
+        left_len = token.len;
+    } else if (std.mem.startsWith(u8, token, "##")) {
+        @memcpy(left[0 .. token.len - 2], token[2..]);
+        left_len = token.len - 2;
+    } else {
+        left[0] = ' ';
+        @memcpy(left[1 .. token.len + 1], token);
+        left_len = token.len + 1;
+    }
+
+    // The oracle runs the ordered replacement chain separately on each token,
+    // not over the joined output. This distinction affects multi-token phrases.
+    // Every rule maps to.len <= from.len, so a buffer of source length always
+    // suffices for the replacement output.
+    var source: []u8 = left[0..left_len];
+    var target: []u8 = right_buf[0..];
+    var source_len = left_len;
+    for (cleanup_rules) |rule| {
+        const written = applyRuleToBuffer(source[0..source_len], rule, target);
+        const previous = source;
+        source = target;
+        target = previous;
+        source_len = written;
+    }
+    try out.appendSlice(model.allocator, source[0..source_len]);
+}
+
+fn applyRuleToBuffer(input: []const u8, rule: CleanupRule, out: []u8) usize {
+    std.debug.assert(rule.from.len > 0);
+    std.debug.assert(rule.to.len <= rule.from.len);
+    var index: usize = 0;
+    var written: usize = 0;
+    while (index < input.len) {
+        if (std.mem.startsWith(u8, input[index..], rule.from)) {
+            @memcpy(out[written..][0..rule.to.len], rule.to);
+            written += rule.to.len;
+            index += rule.from.len;
+        } else {
+            out[written] = input[index];
+            written += 1;
+            index += 1;
+        }
+    }
+    std.debug.assert(written <= input.len);
+    return written;
+}
+
+fn appendDecodedTokenHeap(
     model: *const Model,
     token: []const u8,
     index: usize,
@@ -129,6 +207,20 @@ test "decode applies cleanup independently to each token" {
     defer model.deinit();
     try expectDecode(&model, &.{ 3, 5, 4, 6 }, "hello, world!");
     try expectDecode(&model, &.{ 7, 8, 9 }, "can ' t");
+}
+
+test "oversized token uses the heap fallback with identical output" {
+    var long_buf: [600]u8 = undefined;
+    @memset(&long_buf, 'x');
+    const long_token: []const u8 = &long_buf;
+    const vocab = &[_][]const u8{ "[UNK]", long_token, "##y" };
+    var model = try model_module.initFromVocab(std.testing.allocator, vocab, 0);
+    defer model.deinit();
+    var expect_buf: [604]u8 = undefined;
+    @memcpy(expect_buf[0..4], "##y ");
+    @memcpy(expect_buf[4..604], long_token);
+    try expectDecode(&model, &.{1}, long_token);
+    try expectDecode(&model, &.{ 2, 1 }, &expect_buf);
 }
 
 test "decode rejects an invalid id before changing output" {
