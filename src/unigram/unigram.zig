@@ -4,12 +4,14 @@ const sentencepiece = @import("../sentencepiece/root.zig");
 const added_filter = @import("../encode/added_filter.zig");
 const viterbi = @import("viterbi.zig");
 const piece_cache = @import("piece_cache.zig");
+const ascii_frontend = @import("ascii_frontend.zig");
 
 test {
     // Direct module tests also register the Viterbi and SentencePiece units.
     _ = &viterbi;
     _ = &sentencepiece;
     _ = &piece_cache;
+    _ = &ascii_frontend;
 }
 
 const expected_vocab_len: usize = 32100;
@@ -35,6 +37,7 @@ pub const EncodeStats = struct {
     scratch_allocations: u64 = 0,
     pretokens: u64 = 0,
     pretokens_over_64: u64 = 0,
+    pretoken_buffer_high_water: u64 = 0,
     /// Bounds are 1, 2, 4, 8, 16, 32, and 64 bytes; the last bucket is larger.
     pretoken_length_histogram: [8]u64 = @splat(0),
     cache_hits: u64 = 0,
@@ -70,9 +73,7 @@ fn testElapsed(started_ns: i96) u64 {
 }
 
 const EncodeScratch = struct {
-    normalized: std.ArrayList(u8) = .empty,
     pretoken_bytes: std.ArrayList(u8) = .empty,
-    pretokens: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty,
     viterbi: viterbi.Scratch = .empty,
     cache: PretokenCache = .empty,
     reference_ids: std.ArrayList(u32) = .empty,
@@ -80,9 +81,7 @@ const EncodeScratch = struct {
     fn deinit(self: *EncodeScratch, allocator: std.mem.Allocator) void {
         self.reference_ids.deinit(allocator);
         self.viterbi.deinit(allocator);
-        self.pretokens.deinit(allocator);
         self.pretoken_bytes.deinit(allocator);
-        self.normalized.deinit(allocator);
         self.* = undefined;
     }
 };
@@ -238,6 +237,7 @@ fn pretokenLengthBucket(byte_len: usize) usize {
 pub const Model = struct {
     vocabulary: viterbi.Vocabulary,
     chars_map: sentencepiece.CharsMap,
+    frontend: ascii_frontend.Table,
     added_tokens: []added_filter.Token,
     added_matcher: added_filter.Matcher(added_filter.Token),
     use_added_first_byte_skip: bool,
@@ -583,6 +583,7 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
 
     var chars_map = try sentencepiece.CharsMap.parse(allocator, encoded_map);
     errdefer chars_map.deinit();
+    const frontend = try ascii_frontend.Table.init(allocator, &chars_map);
     const entries = try allocator.alloc(viterbi.Entry, vocab_values.len);
     defer allocator.free(entries);
     for (vocab_values, 0..) |value, entry_index| {
@@ -620,6 +621,7 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
     return .{
         .vocabulary = vocabulary,
         .chars_map = chars_map,
+        .frontend = frontend,
         .added_tokens = added_tokens,
         .added_matcher = added_matcher,
         .use_added_first_byte_skip = true,
@@ -681,21 +683,8 @@ fn encodeGap(
     if (comptime builtin.is_test) {
         if (stats) |measurements| measurements.gaps += 1;
     }
-    scratch.normalized.clearRetainingCapacity();
-    scratch.pretoken_bytes.clearRetainingCapacity();
-    scratch.pretokens.clearRetainingCapacity();
-    try model.chars_map.normalize(scratch_allocator, gap, &scratch.normalized);
-
-    try sentencepiece.pre_tokenizer.split(
-        scratch_allocator,
-        scratch.normalized.items,
-        &scratch.pretoken_bytes,
-        &scratch.pretokens,
-    );
-    for (scratch.pretokens.items) |range| {
-        std.debug.assert(range.start < range.end);
-        std.debug.assert(range.end <= scratch.pretoken_bytes.items.len);
-        const piece = scratch.pretoken_bytes.items[range.start..range.end];
+    var stream = ascii_frontend.Stream.init(&model.frontend, &model.chars_map, gap);
+    while (try stream.next(scratch_allocator, &scratch.pretoken_bytes)) |piece| {
         if (comptime builtin.is_test) {
             if (stats) |measurements| {
                 measurements.pretokens += 1;
@@ -763,6 +752,14 @@ fn encodeGap(
             }
         }
         if (!cache_hit) scratch.cache.put(piece, out.items[output_start..]);
+    }
+    if (comptime builtin.is_test) {
+        if (stats) |measurements| {
+            measurements.pretoken_buffer_high_water = @max(
+                measurements.pretoken_buffer_high_water,
+                @as(u64, @intCast(scratch.pretoken_bytes.capacity)),
+            );
+        }
     }
 }
 
@@ -966,6 +963,143 @@ fn loadFixtureModel(allocator: std.mem.Allocator) !Model {
     return compileFromJson(allocator, source);
 }
 
+const FrontendReferenceScratch = struct {
+    normalized: std.ArrayList(u8) = .empty,
+    pretoken_bytes: std.ArrayList(u8) = .empty,
+    pretokens: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty,
+    streamed: std.ArrayList(u8) = .empty,
+    viterbi: viterbi.Scratch = .empty,
+
+    fn deinit(self: *FrontendReferenceScratch, allocator: std.mem.Allocator) void {
+        self.viterbi.deinit(allocator);
+        self.streamed.deinit(allocator);
+        self.pretokens.deinit(allocator);
+        self.pretoken_bytes.deinit(allocator);
+        self.normalized.deinit(allocator);
+        self.* = undefined;
+    }
+
+    fn clear(self: *FrontendReferenceScratch) void {
+        self.normalized.clearRetainingCapacity();
+        self.pretoken_bytes.clearRetainingCapacity();
+        self.pretokens.clearRetainingCapacity();
+        self.streamed.clearRetainingCapacity();
+    }
+};
+
+/// Compares the exact cache keys and pretoken order, independently of Viterbi.
+fn expectFrontendMatchesReferenceLimit(
+    model: *const Model,
+    text: []const u8,
+    scratch: *FrontendReferenceScratch,
+    run_bytes_max: ?usize,
+) !void {
+    scratch.clear();
+    try model.chars_map.normalize(
+        std.testing.allocator,
+        text,
+        &scratch.normalized,
+    );
+    try sentencepiece.pre_tokenizer.split(
+        std.testing.allocator,
+        scratch.normalized.items,
+        &scratch.pretoken_bytes,
+        &scratch.pretokens,
+    );
+
+    var stream = ascii_frontend.Stream.init(&model.frontend, &model.chars_map, text);
+    var pretoken_index: usize = 0;
+    while (true) {
+        const maybe_piece = if (run_bytes_max) |limit|
+            try stream.nextChunkedForTest(std.testing.allocator, &scratch.streamed, limit)
+        else
+            try stream.next(std.testing.allocator, &scratch.streamed);
+        const piece = maybe_piece orelse break;
+        try std.testing.expect(pretoken_index < scratch.pretokens.items.len);
+        const range = scratch.pretokens.items[pretoken_index];
+        const expected = scratch.pretoken_bytes.items[range.start..range.end];
+        try std.testing.expectEqualStrings(expected, piece);
+        pretoken_index += 1;
+    }
+    try std.testing.expectEqual(scratch.pretokens.items.len, pretoken_index);
+}
+
+fn expectFrontendMatchesReference(
+    model: *const Model,
+    text: []const u8,
+    scratch: *FrontendReferenceScratch,
+) !void {
+    return expectFrontendMatchesReferenceLimit(model, text, scratch, null);
+}
+
+fn encodeGapReferenceForTest(
+    model: *const Model,
+    gap: []const u8,
+    out: *std.ArrayList(u32),
+    scratch: *FrontendReferenceScratch,
+) !void {
+    scratch.clear();
+    try model.chars_map.normalize(model.allocator, gap, &scratch.normalized);
+    try sentencepiece.pre_tokenizer.split(
+        model.allocator,
+        scratch.normalized.items,
+        &scratch.pretoken_bytes,
+        &scratch.pretokens,
+    );
+    const reference_stats: viterbi.StatsParameter = if (builtin.is_test) null else {};
+    for (scratch.pretokens.items) |range| {
+        const piece = scratch.pretoken_bytes.items[range.start..range.end];
+        try model.vocabulary.encodeWithScratch(
+            model.allocator,
+            &scratch.viterbi,
+            piece,
+            out,
+            .{ .use_certified = true, .stats = reference_stats },
+        );
+    }
+}
+
+/// This is the pre-streaming pipeline, retained only as a differential oracle.
+fn encodeReferenceForTest(
+    model: *const Model,
+    text: []const u8,
+    out: *std.ArrayList(u32),
+) !void {
+    std.debug.assert(builtin.is_test);
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    var scratch: FrontendReferenceScratch = .{};
+    defer scratch.deinit(model.allocator);
+
+    var gap_start: usize = 0;
+    var search_start: usize = 0;
+    while (model.added_matcher.nextMatch(text, search_start)) |match| {
+        if (match.start > gap_start) {
+            try encodeGapReferenceForTest(
+                model,
+                text[gap_start..match.start],
+                out,
+                &scratch,
+            );
+        }
+        try out.append(model.allocator, match.id);
+        search_start = match.end;
+        gap_start = match.end;
+    }
+    if (gap_start < text.len) {
+        try encodeGapReferenceForTest(model, text[gap_start..], out, &scratch);
+    }
+}
+
+fn expectEncodeMatchesReference(model: *const Model, text: []const u8) !void {
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try encodeReferenceForTest(model, text, &expected);
+    try encode(model, text, &actual);
+    try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+}
+
 test "compileFromJson accepts the legacy fixture and rejects another pipeline" {
     // Loading the real 32K vocabulary verifies dense ids, scores, all 103
     // aliases, the chars map, and every serialized pipeline component.
@@ -992,6 +1126,180 @@ test "compileFromJson accepts the legacy fixture and rejects another pipeline" {
     try std.testing.expectError(
         error.InvalidJson,
         compileFromJson(std.testing.allocator, "{"),
+    );
+}
+
+test "ASCII actions and every ASCII pair match the materialized frontend" {
+    // Model-load certification covers all 128 entries. Exhaustive pairs prove
+    // the UAX #29 fast boundary, especially CR-LF, against the old pipeline.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var scratch: FrontendReferenceScratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+
+    try std.testing.expectEqual(
+        @as(u16, 128),
+        model.frontend.certifiedCount() + model.frontend.genericCount(),
+    );
+    try std.testing.expect(model.frontend.certifiedCount() > 0);
+    try std.testing.expect(model.frontend.genericCount() >= 2);
+
+    for (0..128) |first_index| {
+        const first: u8 = @intCast(first_index);
+        const first_scalar = [1]u8{first};
+        scratch.normalized.clearRetainingCapacity();
+        try model.chars_map.normalize(
+            std.testing.allocator,
+            &first_scalar,
+            &scratch.normalized,
+        );
+        const action = model.frontend.actions[first_index];
+        switch (action.kind) {
+            .identity => try std.testing.expectEqualStrings(
+                &first_scalar,
+                scratch.normalized.items,
+            ),
+            .replacement => try std.testing.expectEqualStrings(
+                action.bytes,
+                scratch.normalized.items,
+            ),
+            .generic => {},
+        }
+        try expectFrontendMatchesReference(&model, &first_scalar, &scratch);
+
+        for (0..128) |second_index| {
+            const pair = [2]u8{ first, @intCast(second_index) };
+            try expectFrontendMatchesReference(&model, &pair, &scratch);
+        }
+    }
+}
+
+test "streaming frontend matches benchmark corpus pretokens exactly" {
+    // These are byte-level pretoken differentials, so even multi-megabyte
+    // corpora do not spend test time recomputing an independent Viterbi DP.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var scratch: FrontendReferenceScratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+    const paths = [_][]const u8{
+        "fixtures/english.txt",
+        "fixtures/chinese.txt",
+        "fixtures/agentic-swe.txt",
+    };
+    for (paths) |path| {
+        const text = try std.Io.Dir.cwd().readFileAlloc(
+            std.testing.io,
+            path,
+            std.testing.allocator,
+            .limited(64 * 1024 * 1024),
+        );
+        defer std.testing.allocator.free(text);
+        try expectFrontendMatchesReference(&model, text, &scratch);
+    }
+}
+
+test "adversarial Unicode metaspace and added gaps match reference ids" {
+    // Each probe crosses a normalization or pretoken boundary that an ASCII
+    // shortcut could plausibly mishandle. Both pretoken bytes and final ids
+    // are checked, with unknown fusion restarting at every pretoken.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var scratch: FrontendReferenceScratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+    const probes = [_][]const u8{
+        "",
+        "ordinary ASCII words, punctuation 12345 and symbols !@#$%^&*()",
+        "cafe\u{0301} re\u{0301}sume\u{0301} Ａ\u{0301} Ａ\u{0301}\u{0301}",
+        "\r\n\r\na\r\nb\ra\nb\r\r\n\n",
+        "a\u{0009}b\u{000a}c\u{000b}d\u{000c}e\u{000d}f\u{0020}g\u{0085}h" ++
+            "\u{00a0}i\u{1680}j\u{2000}k\u{2001}l\u{2002}m\u{2003}n" ++
+            "\u{2004}o\u{2005}p\u{2006}q\u{2007}r\u{2008}s\u{2009}t" ++
+            "\u{200a}u\u{2028}v\u{2029}w\u{202f}x\u{205f}y\u{3000}z",
+        "hello▁world ▁ ▁▁ x▁y ▁already",
+        "e\u{0301} \u{0301}e a\u{200d}🚀 👩\u{200d}🚀 🇷🇸🇮🇴 a\u{200b}b",
+        "क्क क\u{094d}\u{200c}क क\u{094d}\u{200d}क",
+        "🤖😀 🤖😀 🤖😀🚀",
+        "a🤖<pad>b☃</s>c<extra_id_0>d",
+        "<pad>e\u{0301}<unk>\r\nx<extra_id_99>▁y",
+        "\x00\x01\x1f\x7f a\x00b\x7fc",
+        "oœuf ﬁnance ＡＢＣ １２３ Привет мир",
+    };
+    for (probes) |probe| {
+        try expectFrontendMatchesReference(&model, probe, &scratch);
+        try expectEncodeMatchesReference(&model, probe);
+    }
+}
+
+test "randomized ASCII run chunks preserve every materialized pretoken" {
+    // Limits as small as one force arbitrary splits inside otherwise bulk-
+    // copied runs, including transitions into decomposed clusters and markers.
+    const text = "alpha beta gamma delta epsilon cafe\u{0301} x▁y " ++
+        "punctuation-and-digits-0123456789 🤖emoji zeta";
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var scratch: FrontendReferenceScratch = .{};
+    defer scratch.deinit(std.testing.allocator);
+    var random_state: u64 = 0xd1b54a32d192ed03;
+    for (0..64) |_| {
+        random_state = random_state *% 6364136223846793005 +% 1442695040888963407;
+        const limit = 1 + @as(usize, @intCast(random_state % 65));
+        try expectFrontendMatchesReferenceLimit(&model, text, &scratch, limit);
+    }
+}
+
+test "randomized whitespace chunk splits preserve the complete id stream" {
+    // Public encode calls may only be split between WhitespaceSplit words;
+    // splitting inside a word or grapheme intentionally changes SentencePiece
+    // semantics. Randomized cuts on both sides of separators exercise carry
+    // drainage and per-call finalization without changing that contract.
+    const text = "alpha beta  gamma delta   epsilon zeta eta theta " ++
+        "iota kappa lambda mu nu xi omicron pi rho sigma tau";
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var whole: std.ArrayList(u32) = .empty;
+    defer whole.deinit(std.testing.allocator);
+    var chunked: std.ArrayList(u32) = .empty;
+    defer chunked.deinit(std.testing.allocator);
+    try encodeReferenceForTest(&model, text, &whole);
+
+    var random_state: u64 = 0x9e3779b97f4a7c15;
+    for (0..64) |_| {
+        chunked.clearRetainingCapacity();
+        var chunk_start: usize = 0;
+        while (chunk_start < text.len) {
+            random_state = random_state *% 6364136223846793005 +% 1442695040888963407;
+            var chunk_end = chunk_start + 1 + @as(
+                usize,
+                @intCast(random_state % (text.len - chunk_start)),
+            );
+            while (chunk_end < text.len and text[chunk_end] != ' ') {
+                chunk_end += 1;
+            }
+            if (chunk_end < text.len and (random_state & 1) != 0) chunk_end += 1;
+            try encode(&model, text[chunk_start..chunk_end], &chunked);
+            chunk_start = chunk_end;
+        }
+        try std.testing.expectEqualSlices(u32, whole.items, chunked.items);
+    }
+}
+
+test "streaming scratch high water is independent of document word count" {
+    // Repeated short words previously allocated normalized, metaspace, and
+    // range buffers proportional to the whole gap. Only the largest pretoken
+    // now survives between cache/DP invocations.
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    for (0..128) |_| try text.appendSlice(std.testing.allocator, "hello ");
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    var stats: EncodeStats = .{};
+    try encodeForTest(&model, text.items, &ids, &stats);
+    try std.testing.expectEqual(@as(u64, 128), stats.pretokens);
+    try std.testing.expect(stats.pretoken_buffer_high_water > 0);
+    try std.testing.expect(
+        stats.pretoken_buffer_high_water < @as(u64, @intCast(text.items.len)),
     );
 }
 

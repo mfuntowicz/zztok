@@ -51,8 +51,18 @@ const Arc = struct {
 /// of counters and ensuring concurrent encoders never share mutable state.
 pub const EncodeStats = struct {
     calls: u64 = 0,
+    scalar_starts: u64 = 0,
+    trie_transitions: u64 = 0,
+    root_transition_searches: u64 = 0,
+    negative_root_searches: u64 = 0,
+    candidate_relaxations: u64 = 0,
+    successful_relaxations: u64 = 0,
+    path_nodes_initialized: u64 = 0,
+    stack_scratch_calls: u64 = 0,
+    dynamic_scratch_calls: u64 = 0,
     whole_terminal_hits: u64 = 0,
     certified_terminal_hits: u64 = 0,
+    /// Certified returns are counted here; bypass is the production name.
     certified_bypasses: u64 = 0,
     certified_tail_cpu_ns: u64 = 0,
 };
@@ -358,7 +368,17 @@ const FinalizedTrie = struct {
     }
 };
 
-fn relax(node: *PathNode, score: f64, start: usize, token_id: u32, unknown: bool) void {
+fn relax(
+    node: *PathNode,
+    score: f64,
+    start: usize,
+    token_id: u32,
+    unknown: bool,
+    stats: StatsParameter,
+) void {
+    if (comptime builtin.is_test) {
+        if (stats) |measurements| measurements.candidate_relaxations += 1;
+    }
     // Strict comparison is the tie-breaking rule: the path discovered first
     // remains installed when another path has exactly the same f64 score.
     if (score > node.score) {
@@ -368,6 +388,9 @@ fn relax(node: *PathNode, score: f64, start: usize, token_id: u32, unknown: bool
             .token_id = token_id,
             .unknown = unknown,
         };
+        if (comptime builtin.is_test) {
+            if (stats) |measurements| measurements.successful_relaxations += 1;
+        }
     }
 }
 
@@ -547,8 +570,27 @@ pub const Vocabulary = struct {
         return self.strings[start..end];
     }
 
-    fn findChild(self: *const Vocabulary, node: u32, byte: u8) ?u32 {
-        return self.trie.findChild(node, byte, self.use_root_index);
+    fn findChild(
+        self: *const Vocabulary,
+        node: u32,
+        byte: u8,
+        stats: StatsParameter,
+    ) ?u32 {
+        if (comptime builtin.is_test) {
+            if (stats) |measurements| {
+                measurements.trie_transitions += 1;
+                if (node == 0) measurements.root_transition_searches += 1;
+            }
+        }
+        const target = self.trie.findChild(node, byte, self.use_root_index);
+        if (comptime builtin.is_test) {
+            if (node == 0) {
+                if (target == null) {
+                    if (stats) |measurements| measurements.negative_root_searches += 1;
+                }
+            }
+        }
+        return target;
     }
 
     const Enumeration = struct {
@@ -562,6 +604,7 @@ pub const Vocabulary = struct {
         start: usize,
         scalar_len: usize,
         path: []PathNode,
+        stats: StatsParameter,
     ) !Enumeration {
         var node_index: u32 = 0;
         var end = start;
@@ -569,7 +612,7 @@ pub const Vocabulary = struct {
         var whole_terminal_id: u32 = none;
         while (end < bytes.len) {
             if (end - start >= self.max_piece_bytes) break;
-            node_index = self.findChild(node_index, bytes[end]) orelse break;
+            node_index = self.findChild(node_index, bytes[end], stats) orelse break;
             end += 1;
             const token_id = self.trie.nodes[node_index].terminal_id;
             if (token_id != none) {
@@ -577,7 +620,7 @@ pub const Vocabulary = struct {
                 if (token_len == scalar_len) has_scalar_candidate = true;
                 if (end == bytes.len) whole_terminal_id = token_id;
                 const score = path[start].score + self.scores[token_id];
-                relax(&path[end], score, start, token_id, false);
+                relax(&path[end], score, start, token_id, false, stats);
             }
         }
         return .{
@@ -640,7 +683,15 @@ pub const Vocabulary = struct {
         var tail_timing: TestTailTiming = .{};
         _ = &tail_timing;
         if (comptime builtin.is_test) {
-            if (options.stats) |stats| stats.calls += 1;
+            if (options.stats) |stats| {
+                stats.calls += 1;
+                stats.path_nodes_initialized += @intCast(path.len);
+                if (use_stack) {
+                    stats.stack_scratch_calls += 1;
+                } else {
+                    stats.dynamic_scratch_calls += 1;
+                }
+            }
         }
         var start: usize = 0;
         while (start < bytes.len) {
@@ -648,8 +699,17 @@ pub const Vocabulary = struct {
                 return error.InvalidUtf8;
             };
             if (scalar_len > bytes.len - start) return error.InvalidUtf8;
+            if (comptime builtin.is_test) {
+                if (options.stats) |stats| stats.scalar_starts += 1;
+            }
             if (path[start].score != -std.math.inf(f64)) {
-                const enumeration = try self.enumerate(bytes, start, scalar_len, path);
+                const enumeration = try self.enumerate(
+                    bytes,
+                    start,
+                    scalar_len,
+                    path,
+                    options.stats,
+                );
                 var certified = false;
                 if (start == 0) {
                     if (enumeration.whole_terminal_id != none) {
@@ -677,7 +737,7 @@ pub const Vocabulary = struct {
                     const end = start + scalar_len;
                     const arc_score = self.min_score - 10.0;
                     const unknown_score = path[start].score + arc_score;
-                    relax(&path[end], unknown_score, start, self.unk_id, true);
+                    relax(&path[end], unknown_score, start, self.unk_id, true, options.stats);
                 }
                 if (comptime builtin.is_test) {
                     if (start == 0 and certified) {
@@ -801,6 +861,164 @@ pub const Vocabulary = struct {
         }
     }
 };
+
+fn expectRootIndexMatches(
+    vocabulary: *Vocabulary,
+    scratch: *Scratch,
+    bytes: []const u8,
+) !void {
+    var indexed_ids: std.ArrayList(u32) = .empty;
+    defer indexed_ids.deinit(std.testing.allocator);
+    var generic_ids: std.ArrayList(u32) = .empty;
+    defer generic_ids.deinit(std.testing.allocator);
+    defer vocabulary.use_root_index = true;
+
+    vocabulary.use_root_index = true;
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        scratch,
+        bytes,
+        &indexed_ids,
+        .{ .use_certified = false, .stats = noStats() },
+    );
+    vocabulary.use_root_index = false;
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        scratch,
+        bytes,
+        &generic_ids,
+        .{ .use_certified = false, .stats = noStats() },
+    );
+    try std.testing.expectEqualSlices(u32, indexed_ids.items, generic_ids.items);
+}
+
+test "direct root transitions preserve DP results on entries and substrings" {
+    // Equal-score whole/split paths, a multi-scalar dead end, unknown scalars,
+    // and metaspace prefixes cover the transition-specific DP invariants.
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "ab", .score = -2 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "▁", .score = -0.5 },
+        .{ .bytes = "▁a", .score = -1.5 },
+        .{ .bytes = "▁ab", .score = -2.5 },
+        .{ .bytes = "🤖x", .score = -1 },
+        .{ .bytes = "xy", .score = -1 },
+        .{ .bytes = "x", .score = -1 },
+        .{ .bytes = "c", .score = -1 },
+        .{ .bytes = "bc", .score = -2 },
+    };
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+
+    for (entries) |entry| try expectRootIndexMatches(&vocabulary, &scratch, entry.bytes);
+    const fixed_probes = [_][]const u8{
+        "ab",
+        "bc",
+        "▁ab",
+        "🤖x",
+        "🤖xy",
+        "😀🚀",
+        "▁a🤖x",
+        "😀▁ab🚀bc",
+    };
+    for (fixed_probes) |probe| try expectRootIndexMatches(&vocabulary, &scratch, probe);
+
+    var prng = std.Random.DefaultPrng.init(0x745f_2026_12_13);
+    const random = prng.random();
+    var probe_index: usize = 0;
+    while (probe_index < 256) : (probe_index += 1) {
+        const entry = entries[random.uintLessThan(usize, entries.len)];
+        const first = random.uintLessThan(usize, entry.bytes.len);
+        const length = 1 + random.uintLessThan(usize, entry.bytes.len - first);
+        const probe = entry.bytes[first..][0..length];
+        if (!std.unicode.utf8ValidateSlice(probe)) continue;
+        try expectRootIndexMatches(&vocabulary, &scratch, probe);
+    }
+}
+
+test "DP instrumentation counts transitions, relaxation ties, and scratch" {
+    // The direct ab and a+b paths tie, so only three of four candidates win.
+    // A missing emoji root still contributes an unknown-scalar relaxation.
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "ab", .score = -2 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "▁", .score = -0.5 },
+        .{ .bytes = "▁a", .score = -1.5 },
+    };
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    var stats: EncodeStats = .{};
+
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        &scratch,
+        "ab🤖",
+        &ids,
+        .{ .use_certified = false, .stats = &stats },
+    );
+    try std.testing.expectEqualSlices(u32, &.{ 2, 0 }, ids.items);
+    try std.testing.expectEqual(@as(u64, 1), stats.calls);
+    try std.testing.expectEqual(@as(u64, 3), stats.scalar_starts);
+    try std.testing.expectEqual(@as(u64, 6), stats.trie_transitions);
+    try std.testing.expectEqual(@as(u64, 3), stats.root_transition_searches);
+    try std.testing.expectEqual(@as(u64, 1), stats.negative_root_searches);
+    try std.testing.expectEqual(@as(u64, 4), stats.candidate_relaxations);
+    try std.testing.expectEqual(@as(u64, 3), stats.successful_relaxations);
+    try std.testing.expectEqual(@as(u64, 7), stats.path_nodes_initialized);
+    try std.testing.expectEqual(@as(u64, 1), stats.stack_scratch_calls);
+    try std.testing.expectEqual(@as(u64, 0), stats.dynamic_scratch_calls);
+    try std.testing.expectEqual(@as(u64, 0), stats.certified_bypasses);
+
+    stats = .{};
+    ids.clearRetainingCapacity();
+    const long_bytes: [65]u8 = @splat('a');
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        &scratch,
+        &long_bytes,
+        &ids,
+        .{ .use_certified = false, .stats = &stats },
+    );
+    try std.testing.expectEqual(@as(usize, long_bytes.len), ids.items.len);
+    for (ids.items) |id| try std.testing.expectEqual(@as(u32, 1), id);
+    try std.testing.expectEqual(@as(u64, 65), stats.scalar_starts);
+    try std.testing.expectEqual(@as(u64, 129), stats.trie_transitions);
+    try std.testing.expectEqual(@as(u64, 65), stats.root_transition_searches);
+    try std.testing.expectEqual(@as(u64, 0), stats.negative_root_searches);
+    try std.testing.expectEqual(@as(u64, 65), stats.candidate_relaxations);
+    try std.testing.expectEqual(@as(u64, 65), stats.successful_relaxations);
+    try std.testing.expectEqual(@as(u64, 66), stats.path_nodes_initialized);
+    try std.testing.expectEqual(@as(u64, 0), stats.stack_scratch_calls);
+    try std.testing.expectEqual(@as(u64, 1), stats.dynamic_scratch_calls);
+
+    stats = .{};
+    ids.clearRetainingCapacity();
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        &scratch,
+        "ab",
+        &ids,
+        .{ .use_certified = true, .stats = &stats },
+    );
+    try std.testing.expectEqualSlices(u32, &.{2}, ids.items);
+    try std.testing.expectEqual(@as(u64, 1), stats.scalar_starts);
+    try std.testing.expectEqual(@as(u64, 2), stats.trie_transitions);
+    try std.testing.expectEqual(@as(u64, 2), stats.candidate_relaxations);
+    try std.testing.expectEqual(@as(u64, 2), stats.successful_relaxations);
+    try std.testing.expectEqual(@as(u64, 1), stats.whole_terminal_hits);
+    try std.testing.expectEqual(@as(u64, 1), stats.certified_terminal_hits);
+    try std.testing.expectEqual(@as(u64, 1), stats.certified_bypasses);
+}
 
 test "adaptive finalized children exhaustively match linked trie lookups" {
     // Every layout, including the direct root and its fallback, is compared

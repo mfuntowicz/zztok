@@ -1,4 +1,5 @@
 const std = @import("std");
+const linmaxmatch = @import("linmaxmatch.zig");
 const pipeline = @import("pipeline.zig");
 const utf8 = @import("utf8.zig");
 
@@ -136,10 +137,12 @@ pub const Model = struct {
     added: [5]AddedToken,
     base_index: BytesIndex,
     continuation_index: BytesIndex,
+    automaton: linmaxmatch.Automaton,
     allocator: std.mem.Allocator,
 
     pub fn deinit(self: *Model) void {
         const allocator = self.allocator;
+        self.automaton.deinit(allocator);
         self.continuation_index.deinit(allocator);
         self.base_index.deinit(allocator);
         allocator.free(self.vocab_offsets);
@@ -214,6 +217,12 @@ pub fn initFromVocab(
         2,
     );
     errdefer continuation_index.deinit(allocator);
+    var automaton = try linmaxmatch.build(
+        allocator,
+        vocab_strings,
+        vocab_offsets,
+    );
+    errdefer automaton.deinit(allocator);
 
     return .{
         .vocab_strings = vocab_strings,
@@ -223,6 +232,7 @@ pub fn initFromVocab(
         .added = pinned_added,
         .base_index = base_index,
         .continuation_index = continuation_index,
+        .automaton = automaton,
         .allocator = allocator,
     };
 }
@@ -297,6 +307,10 @@ test "vocabulary indexes distinguish base and continuation spellings" {
     try std.testing.expectEqual(@as(?u32, 2), model.lookupContinuation("ing"));
     try std.testing.expectEqual(@as(?u32, null), model.lookupContinuation("play"));
     try std.testing.expectEqualStrings("##ing", model.vocabString(2));
+}
+
+test {
+    _ = &linmaxmatch;
 }
 
 test "duplicate vocabulary strings fail closed" {

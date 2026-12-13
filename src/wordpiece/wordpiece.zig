@@ -1,4 +1,5 @@
 const std = @import("std");
+const linmaxmatch = @import("linmaxmatch.zig");
 const model_module = @import("model.zig");
 const normalizer = @import("normalizer.zig");
 const pretokenizer = @import("pretokenizer.zig");
@@ -138,69 +139,31 @@ fn encodeWord(model: *const Model, word: []const u8, out: *std.ArrayList(u32)) !
     std.debug.assert(word.len > 0);
     const allocator = model.allocator;
 
-    var scalar_count: u32 = 0;
-    var count_offset: usize = 0;
-    while (count_offset < word.len) {
-        const decoded = try utf8.decodeAt(word, count_offset);
-        count_offset += decoded.len;
-        scalar_count += 1;
-        if (scalar_count > max_input_chars_per_word) {
-            try out.append(allocator, model.unk_id);
-            return;
-        }
-    }
-
-    const first_new_id = out.items.len;
-    var start: usize = 0;
-    var piece_count: u32 = 0;
-    while (start < word.len) {
-        std.debug.assert(piece_count < max_input_chars_per_word);
-        var end: usize = word.len;
-        var attempts: u32 = 0;
-        var matched_id: ?u32 = null;
-
-        while (end > start) {
-            std.debug.assert(attempts < max_input_chars_per_word);
-            const candidate = word[start..end];
-            const candidate_id = if (start == 0)
-                model.lookupBase(candidate)
-            else
-                model.lookupContinuation(candidate);
-            if (candidate_id) |id| {
-                matched_id = id;
-                break;
+    // Normalization and scalar-aligned pretoken ranges guarantee valid UTF-8.
+    // Every scalar uses at least one byte, so a short byte string cannot exceed
+    // the scalar limit and needs no decode pass. Longer strings still require
+    // exact counting: 100 two-byte scalars are legal despite occupying 200 bytes.
+    var scalar_count: u32 = max_input_chars_per_word;
+    if (word.len <= max_input_chars_per_word) {
+        scalar_count = @intCast(word.len);
+    } else {
+        scalar_count = 0;
+        var count_offset: usize = 0;
+        while (count_offset < word.len) {
+            const decoded = try utf8.decodeAt(word, count_offset);
+            count_offset += decoded.len;
+            scalar_count += 1;
+            if (scalar_count > max_input_chars_per_word) {
+                try out.append(allocator, model.unk_id);
+                return;
             }
-            end = previousScalarStart(word, start, end);
-            attempts += 1;
-        }
-
-        if (matched_id) |id| {
-            try out.append(allocator, id);
-            start = end;
-            piece_count += 1;
-        } else {
-            // Roll back every tentative piece from this word. OOV is atomic,
-            // even when a valid prefix had already produced ids.
-            out.items.len = first_new_id;
-            try out.append(allocator, model.unk_id);
-            return;
         }
     }
+
+    const piece_count = try model.automaton.encode(allocator, word, model.unk_id, out);
+    // For the B6 fast path scalar_count is the byte-length upper bound; on the
+    // exact-count path it is the true scalar count. Both bound the id count.
     std.debug.assert(piece_count <= scalar_count);
-}
-
-fn previousScalarStart(text: []const u8, start: usize, end: usize) usize {
-    std.debug.assert(start < end);
-    std.debug.assert(end <= text.len);
-    var previous = end - 1;
-    var steps: u8 = 0;
-    while (previous > start and (text[previous] & 0xC0) == 0x80) {
-        previous -= 1;
-        steps += 1;
-        std.debug.assert(steps < 4);
-    }
-    std.debug.assert((text[previous] & 0xC0) != 0x80);
-    return previous;
 }
 
 const toy_vocab = [_][]const u8{
@@ -224,6 +187,93 @@ fn initToy() !Model {
     return model_module.initFromVocab(std.testing.allocator, &toy_vocab, 0);
 }
 
+fn referencePreviousScalarStart(text: []const u8, start: usize, end: usize) usize {
+    std.debug.assert(start < end);
+    std.debug.assert(end <= text.len);
+    var previous = end - 1;
+    var steps: u8 = 0;
+    while (previous > start and (text[previous] & 0xC0) == 0x80) {
+        previous -= 1;
+        steps += 1;
+        std.debug.assert(steps < 4);
+    }
+    std.debug.assert((text[previous] & 0xC0) != 0x80);
+    return previous;
+}
+
+fn encodeWordReference(
+    model: *const Model,
+    word: []const u8,
+    out: *std.ArrayList(u32),
+) !void {
+    std.debug.assert(word.len > 0);
+    const allocator = model.allocator;
+    var scalar_count: u32 = 0;
+    var count_offset: usize = 0;
+    while (count_offset < word.len) {
+        const decoded = try utf8.decodeAt(word, count_offset);
+        count_offset += decoded.len;
+        scalar_count += 1;
+        if (scalar_count > max_input_chars_per_word) {
+            try out.append(allocator, model.unk_id);
+            return;
+        }
+    }
+
+    const first_new_id = out.items.len;
+    var start: usize = 0;
+    var piece_count: u32 = 0;
+    while (start < word.len) {
+        std.debug.assert(piece_count < max_input_chars_per_word);
+        var end: usize = word.len;
+        var attempts: u32 = 0;
+        var matched_id: ?u32 = null;
+        while (end > start) {
+            std.debug.assert(attempts < max_input_chars_per_word);
+            const candidate = word[start..end];
+            const candidate_id = if (start == 0)
+                model.lookupBase(candidate)
+            else
+                model.lookupContinuation(candidate);
+            if (candidate_id) |id| {
+                matched_id = id;
+                break;
+            }
+            end = referencePreviousScalarStart(word, start, end);
+            attempts += 1;
+        }
+
+        if (matched_id) |id| {
+            try out.append(allocator, id);
+            start = end;
+            piece_count += 1;
+        } else {
+            out.items.len = first_new_id;
+            try out.append(allocator, model.unk_id);
+            return;
+        }
+    }
+    std.debug.assert(piece_count <= scalar_count);
+}
+
+fn encodeGapReference(
+    model: *const Model,
+    gap: []const u8,
+    normalized: *std.ArrayList(u8),
+    splits: *std.ArrayList(pretokenizer.Range),
+    out: *std.ArrayList(u32),
+) !void {
+    std.debug.assert(gap.len > 0);
+    const allocator = model.allocator;
+    normalized.clearRetainingCapacity();
+    splits.clearRetainingCapacity();
+    try normalizer.normalize(allocator, gap, normalized);
+    try pretokenizer.split(allocator, normalized.items, splits);
+    for (splits.items) |range| {
+        try encodeWordReference(model, normalized.items[range.start..range.end], out);
+    }
+}
+
 fn scanAddedTokensReference(
     model: *const Model,
     text: []const u8,
@@ -236,14 +286,14 @@ fn scanAddedTokensReference(
     var splits: std.ArrayList(pretokenizer.Range) = .empty;
     defer splits.deinit(allocator);
 
-    // Keep the original byte-at-a-time state machine independent of the optimized
-    // scanner so differential tests can detect gap-boundary regressions.
+    // Keep both the byte-at-a-time scanner and the suffix-probe encoder as an
+    // independent reference for every optimized added-token differential.
     var gap_start: usize = 0;
     var index: usize = 0;
     while (index < text.len) {
         if (matchAddedAt(model, text, index)) |added_token| {
             if (index > gap_start) {
-                try encodeGap(
+                try encodeGapReference(
                     model,
                     text[gap_start..index],
                     &normalized,
@@ -259,7 +309,7 @@ fn scanAddedTokensReference(
         }
     }
     if (gap_start < text.len) {
-        try encodeGap(model, text[gap_start..], &normalized, &splits, out);
+        try encodeGapReference(model, text[gap_start..], &normalized, &splits, out);
     }
 }
 
@@ -284,6 +334,221 @@ fn expectEncode(model: *const Model, text: []const u8, expected: []const u32) !v
     defer actual.deinit(std.testing.allocator);
     try encode(model, text, &actual);
     try std.testing.expectEqualSlices(u32, expected, actual.items);
+}
+
+fn expectWordMatchesReference(model: *const Model, word: []const u8) !void {
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try expected.append(std.testing.allocator, 777);
+    try actual.append(std.testing.allocator, 777);
+    try encodeWordReference(model, word, &expected);
+    try encodeWord(model, word, &actual);
+    try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+}
+
+test "LinMaxMatch matches every sampled entry prefix and suffix" {
+    // Scalar-boundary substrings cover all prefixes, all suffixes, and their
+    // combinations without handing malformed UTF-8 to the trusted word kernel.
+    var model = try initToy();
+    defer model.deinit();
+    const samples = [_][]const u8{ "play", "playing", "##ing", "hello", "é", "##é", "aaa" };
+    for (samples) |sample| {
+        var boundaries: [16]usize = undefined;
+        var boundary_count: usize = 1;
+        boundaries[0] = 0;
+        var offset: usize = 0;
+        while (offset < sample.len) {
+            const decoded = try utf8.decodeAt(sample, offset);
+            offset += decoded.len;
+            boundaries[boundary_count] = offset;
+            boundary_count += 1;
+        }
+        for (0..boundary_count - 1) |start_index| {
+            for (start_index + 1..boundary_count) |end_index| {
+                try expectWordMatchesReference(
+                    &model,
+                    sample[boundaries[start_index]..boundaries[end_index]],
+                );
+            }
+        }
+    }
+    for (toy_vocab) |entry| try expectWordMatchesReference(&model, entry);
+}
+
+test "LinMaxMatch matches randomized multibyte Unicode words" {
+    // The alphabet mixes known fragments, brackets, suffix markers, accents,
+    // combining marks, CJK, and four-byte scalars to exercise atomic failure.
+    var model = try initToy();
+    defer model.deinit();
+    const scalars = [_]u21{
+        'a', 'b', 'c', 'd',    'x',    'y',    'z',    'p',     'l', 'i', 'n', 'g',
+        '#', '[', ']', 0x00e9, 0x0301, 0x4f60, 0x597d, 0x1f916,
+    };
+    var word: std.ArrayList(u8) = .empty;
+    defer word.deinit(std.testing.allocator);
+    var prng = std.Random.DefaultPrng.init(0x11aa_2026_12_13);
+    const random = prng.random();
+    for (0..512) |_| {
+        word.clearRetainingCapacity();
+        const scalar_count = random.uintLessThan(usize, 24) + 1;
+        for (0..scalar_count) |_| {
+            const scalar = scalars[random.uintLessThan(usize, scalars.len)];
+            try utf8.append(std.testing.allocator, scalar, &word);
+        }
+        try expectWordMatchesReference(&model, word.items);
+    }
+}
+
+test "LinMaxMatch bare suffix marker preserves original greedy corner cases" {
+    var model = try initToy();
+    defer model.deinit();
+    try expectWordMatchesReference(&model, "##");
+
+    const literal_vocab = [_][]const u8{ "[UNK]", "##" };
+    var literal_model = try model_module.initFromVocab(
+        std.testing.allocator,
+        &literal_vocab,
+        0,
+    );
+    defer literal_model.deinit();
+    try expectWordMatchesReference(&literal_model, "##");
+    try expectWordMatchesReference(&literal_model, "#");
+    try expectWordMatchesReference(&literal_model, "##x");
+    // Direct encodeWord emits literal id 1. Full encode isolates each '#'
+    // punctuation scalar first, so each one-scalar pretoken is independently UNK.
+    try expectEncode(&literal_model, "##", &.{ 0, 0 });
+    try expectAddedScanMatchesReference(&literal_model, "##");
+
+    const split_vocab = [_][]const u8{ "[UNK]", "#", "###" };
+    var split_model = try model_module.initFromVocab(
+        std.testing.allocator,
+        &split_vocab,
+        0,
+    );
+    defer split_model.deinit();
+    try expectWordMatchesReference(&split_model, "##");
+    try expectWordMatchesReference(&split_model, "#");
+    try expectWordMatchesReference(&split_model, "##x");
+    // The direct greedy split is "#" + "###" (ids 1, 2). At pipeline level the
+    // two isolated '#' pretokens instead use the same base entry independently.
+    try expectEncode(&split_model, "##", &.{ 1, 1 });
+    try expectAddedScanMatchesReference(&split_model, "##");
+
+    const marker_vocab = [_][]const u8{ "[UNK]", "##", "##x", "a", "####" };
+    var marker_model = try model_module.initFromVocab(
+        std.testing.allocator,
+        &marker_vocab,
+        0,
+    );
+    defer marker_model.deinit();
+    const marker_inputs = [_][]const u8{ "##", "#", "##x", "a##", "a##x" };
+    for (marker_inputs) |input| try expectWordMatchesReference(&marker_model, input);
+
+    // A valid prefix followed by an unmatchable literal marker must still roll
+    // back the whole word rather than leaking that prefix into the output.
+    try expectWordMatchesReference(&model, "play##");
+}
+
+test "LinMaxMatch scalar-limit differentials include multibyte byte overflow" {
+    // Each case crosses the byte threshold before the scalar threshold. The old
+    // loop is authoritative for 99/100/101 scalars and rollback after prefix ids.
+    var model = try initToy();
+    defer model.deinit();
+    var ascii: [101]u8 = undefined;
+    @memset(&ascii, 'a');
+    try expectWordMatchesReference(&model, ascii[0..99]);
+    try expectWordMatchesReference(&model, ascii[0..100]);
+    try expectWordMatchesReference(&model, ascii[0..101]);
+
+    var unicode: std.ArrayList(u8) = .empty;
+    defer unicode.deinit(std.testing.allocator);
+    for (0..101) |_| try unicode.appendSlice(std.testing.allocator, "é");
+    try expectWordMatchesReference(&model, unicode.items[0..198]);
+    try expectWordMatchesReference(&model, unicode.items[0..200]);
+    try expectWordMatchesReference(&model, unicode.items[0..202]);
+
+    try expectWordMatchesReference(&model, "play\u{1F916}ing");
+    try expectWordMatchesReference(&model, "xy\u{1F916}z");
+}
+
+test "LinMaxMatch failure-pop instrumentation covers vocabulary and English corpus" {
+    // PopStats is explicit caller state, so this measurement never mutates the
+    // immutable automaton and the production build compiles the observer away.
+    const allocator = std.testing.allocator;
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "vendor/tokbench/data/models/bert-base-uncased/tokenizer.json",
+        allocator,
+        .limited(2 * 1024 * 1024),
+    );
+    defer allocator.free(source);
+    var model = try model_module.compileFromJson(allocator, source);
+    defer model.deinit();
+    const english = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "fixtures/english.txt",
+        allocator,
+        .limited(8 * 1024 * 1024),
+    );
+    defer allocator.free(english);
+
+    var vocabulary_stats: linmaxmatch.PopStats = .{};
+    var corpus_stats: linmaxmatch.PopStats = .{};
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(allocator);
+    for (0..model.vocab_len) |id| {
+        ids.clearRetainingCapacity();
+        _ = try model.automaton.encodeWithStats(
+            allocator,
+            model.vocabString(@intCast(id)),
+            model.unk_id,
+            &ids,
+            &vocabulary_stats,
+        );
+    }
+
+    var normalized: std.ArrayList(u8) = .empty;
+    defer normalized.deinit(allocator);
+    var splits: std.ArrayList(pretokenizer.Range) = .empty;
+    defer splits.deinit(allocator);
+    try normalizer.normalize(allocator, english, &normalized);
+    try pretokenizer.split(allocator, normalized.items, &splits);
+    for (splits.items) |range| {
+        ids.clearRetainingCapacity();
+        _ = try model.automaton.encodeWithStats(
+            allocator,
+            normalized.items[range.start..range.end],
+            model.unk_id,
+            &ids,
+            &corpus_stats,
+        );
+    }
+    vocabulary_stats.print("bert-base-uncased vocabulary");
+    corpus_stats.print("fixtures/english.txt");
+    try std.testing.expect(vocabulary_stats.transitions > 0);
+    try std.testing.expect(corpus_stats.transitions > 0);
+}
+
+test "LinMaxMatch added-token bracket candidates match suffix-probe reference" {
+    // False '[' candidates stay in normalized gaps, while literal added tokens
+    // split those gaps; both paths must agree with the independent old encoder.
+    var model = try initToy();
+    defer model.deinit();
+    const inputs = [_][]const u8{
+        "[",
+        "[[",
+        "[CL",
+        "[CLS",
+        "[garbage",
+        "x[CLS]y",
+        "play[MASK]ing",
+        "[SEP]xy[",
+        "[UNK",
+        "é[é",
+    };
+    for (inputs) |input| try expectAddedScanMatchesReference(&model, input);
 }
 
 test "WordPiece uses longest match and continuation chains" {
