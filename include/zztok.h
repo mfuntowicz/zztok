@@ -15,8 +15,9 @@
  *   - An output buffer that is too small yields ZZ_ERR_SPACE_LEFT and sets
  *     the corresponding `required_*` out parameter. A truncated success is
  *     never returned. Callers may pass NULL with cap 0 to probe capacity.
- *   - `text` must be valid UTF-8; invalid UTF-8 yields ZZ_ERR_INVALID_ARG.
- *     Empty text is valid and yields zero IDs / zero bytes.
+ *   - `text` must be valid UTF-8; checked entry points reject invalid UTF-8
+ *     with ZZ_ERR_INVALID_ARG. The explicitly named valid_utf8 entry points
+ *     assume validity instead of checking it. Empty text yields zero IDs.
  *   - Invalid token IDs in `decode` yield ZZ_ERR_INVALID_ID with no output.
  *
  * Threading: model construction and worker construction are not required to
@@ -105,6 +106,34 @@ void zztok_worker_reset(zztok_worker *worker);
 zztok_status zztok_encode(zztok_worker *worker, const uint8_t *text,
                           size_t text_len, uint32_t *out_ids, size_t out_cap,
                           size_t *out_len, size_t *required_ids);
+
+/* Encode text already known to be valid UTF-8, for callers such as Rust &str
+ * adapters. The caller guarantees validity for the duration of the call;
+ * violating that precondition is a contract violation. Pointer, length,
+ * output-capacity and status handling are identical to zztok_encode. The input
+ * is borrowed only for the call and is never retained. */
+zztok_status zztok_encode_valid_utf8(
+    zztok_worker *worker, const uint8_t *text, size_t text_len,
+    uint32_t *out_ids, size_t out_cap, size_t *out_len, size_t *required_ids);
+
+/* Borrowed text descriptor for batch encoding. Descriptors and their bytes
+ * must remain alive and immutable for the duration of the call. */
+typedef struct {
+    const uint8_t *bytes;
+    size_t len;
+} zztok_text;
+
+/* Encode a batch in input order. This operation is available for byte-level
+ * BPE workers; other model families yield ZZ_ERR_UNSUPPORTED_MODEL. */
+zztok_status zztok_encode_batch(
+    zztok_worker *worker, const zztok_text *texts, size_t text_count,
+    uint32_t *out_ids, size_t out_cap, size_t *out_len, size_t *required_ids);
+
+/* Trusted-UTF-8 batch counterpart. Every descriptor must contain valid UTF-8;
+ * all pointer, length, output-capacity and status checks remain in force. */
+zztok_status zztok_encode_batch_valid_utf8(
+    zztok_worker *worker, const zztok_text *texts, size_t text_count,
+    uint32_t *out_ids, size_t out_cap, size_t *out_len, size_t *required_ids);
 
 /* Exact token count for the same semantics, without materializing ids.
  * A distinct API: counts never stand in for materialized ids. */
