@@ -2274,6 +2274,90 @@ signal — and even those wobble when the numerator's median flips bands: tokie 
 **Standing after v5: 4/6 wins, bert 0.44× → 0.80×, t5 0.35× → 0.46×.** The two remaining
 losses both shrank substantially; bert is within 20% of tokie.
 
+### 8i. Wave-4 reconnaissance — dual-track analysis (advisor gap map + R&D structures)
+
+Two parallel analyses after v5: **(A)** the advisor on fresh post-Wave-3 profiles of bert/t5
+(the two losses: bert needs 1.243×, t5 needs 2.181× to flip); **(B)** an R&D agent covering
+all six models, with new diagnostics neither profile alone provided: a 1 MiB T5 cache
+simulation with exact reference-DP comparison, static merge-order certificates on all four
+model JSONs, English residual-pretoken captures for the BPE models, and caller-attributed
+call trees. Full texts: `/tmp/advisor-gap-response.md`, `/tmp/rd-all-models.md`.
+
+**Fresh profile shifts (post-Wave-3):**
+- bert: `encodeGap` 53.5% self (the O(word²) suffix-probe loop; `mem.eql` gone after B5),
+  `utf8.append` 8.3%, ~12% kernel page churn — source **unattributed** (advisor: NFD blamed
+  without evidence; instrument allocation sites first). Inclusive attribution shows the
+  normalize/split branches are large siblings under `encodeGap` (inlined frames double-count;
+  never sum with self-time).
+- t5: `encodeWithScratch` 46.1% + `encodeGap` 35.5%; page churn nearly gone (E1-uni worked).
+  **Correction:** the 17.8% `cmn w8,#0x1` is an integer compare vs 0xffffffff — a trie
+  `none`-sentinel check, not the f64 `-inf` DP cost assumed earlier. That strengthens
+  transition-search work over any PathNode redesign.
+
+**Amdahl budgets (the decisive math):** bert needs −19.5% exec time; killing 24% of
+`encodeGap` self + 60% of churn ≈ 1.25× — *parity is reachable without any rewrite*. t5
+needs −54.1%; even a free Viterbi caps at 1.854× — t5 requires **two fronts**: cheaper
+vocabulary traversal AND cheaper SentencePiece frontend (normalize+split ≈ 38.7% inclusive).
+
+**Where the two tracks agree (convergent evidence):**
+- bert endgame = linear-time matching automaton. Advisor: hybrid 2-root byte trie (B11,
+  1.12–1.32×, 250–500 LOC, only after cheap steps); R&D: LinMaxMatch with failure
+  links/pops (EMNLP 2021, 1.25–1.45×, 400–800 LOC) — explicitly *not* the failed B4
+  (no failure pops, no pipeline fusion there).
+- t5 frontend = run-based ASCII fast path + streaming (advisor T7 1.08–1.17×; R&D Rank 2
+  1.30–1.50× incl. fused Whitespace+Metaspace streaming). Run-based, not gap-based: one
+  typographic quote must not disable megabytes of trivial text.
+- t5 Viterbi = direct end-ordered relaxation (advisor's gated automaton spike ≈1.23×;
+  R&D Rank 3 1.14–1.30×). Both stress the T2 distinction: **no candidate buffer, no
+  replay** — relax immediately at each endpoint in reference tie order, f64 untouched.
+- Caches: measure recoverable work first. R&D's simulation quantified it: current 256-entry
+  T3 cache avoids 39.2% of reference-DP time; 1024 entries would avoid 50.8% (+11.6 pp) —
+  real headroom for admission/retention policy (advisor T8 / R&D Rank 7), not blind growth.
+- Scratch/churn: worker-owned session slabs with allocator-correct teardown (R&D Rank 4) —
+  the ownership-correct version of E1-uni's idea and of bert's churn fix (advisor B8);
+  TLS remains disqualifying.
+
+**Where they diverge (the real decision):** bert route. Advisor: B6 (skip scalar-count pass
+when `word.len ≤ max` — scalars ≤ bytes; 10–25 LOC, "cleanest opportunity in all the
+supplied code") + B7 (feasible-length probe bitmasks per first byte) + B8 (churn) ≈ 1.25×
+at low risk. R&D: straight to LinMaxMatch ≈ 1.29–1.43× at high risk. Compatible sequencing:
+B6 and the churn/scratch work survive *any* bert endgame; B7 is only worth it if the
+automaton is NOT built; the cheap trio reaches bare parity, the automaton buys headroom.
+
+**New R&D evidence that re-ranked things:**
+- Residual traces: certification already removes 91%+ of BPE pretokens (qwen: 837,847 of
+  1,087,271 certified); the residual is rare-vocab/OOV (77K pretokens), 99.84% first-occurrence
+  hash probes → **memo caches on the BPE path are dead** (confirms prior ablations).
+- Merge-order certificates: gpt2/deepseek proper (0 violations), qwen 27 violations, llama
+  non-proper (49,630 operand-order violations) → the BPE-transducer DFA wildcard (arXiv
+  2405.07671) applies cleanly only to gpt2/deepseek; qwen/llama need properization first.
+- 13-item "not worth it" list (B3-style inline keys, T2-style buffered AC, TLS scratch,
+  pair-memo caches, rank-probe pipelining, monotone radix heap, approximate Viterbi/f32,
+  …) so future waves don't re-propose dead ends.
+
+**Correctness landmines catalogued (both tracks):** the T5 `out`-list allocator split
+(cache-hit path uses `model.allocator`, DP path `scratch_allocator`) is **latent, not
+active** — production sets them equal (unigram.zig:785); hardening = explicit
+`out_allocator` parameter. Plus: T3 cache slice-lifetime audit, atomic OOV rollback,
+`has_scalar_candidate` ≠ `has_any_candidate`, pretoken-local unknown emission, f64 tie
+order (integer scores rejected — one-ULP sensitivity already proven on T5).
+
+**Converged Wave-4 sequence:** 0) instrumentation counters + allocator hardening →
+1) B6 (orthogonal, survives every bert endgame) → 2) worker-owned scratch/churn (bert B8 /
+R&D Rank 4) → 3) t5 ASCII-run streaming frontend (T7/Rank 2) → 4) t5 direct transitions
+(T6) → then, on residual profiles: bert automaton decision (B11 vs LinMaxMatch) and t5
+end-ordered AC relaxation (Rank 3); isolated BPE follow-ups = exact MPHF pair map
+(Rank 5, HF tokenizers precedent) + hot/cold merge queue (Rank 6, llama's 19.3% runHeap).
+Every step: interleaved paired ablation vs `d623b53`, oracle-gated on all 6 models,
+per-machine distributions on HF (the 8e/8h median trap is now documented twice).
+
+**Blog lesson:** dual-track recon — a focused advisor on the two losses + a broad R&D agent
+with fresh diagnostics — converged independently on the same two-front t5 story and the same
+automaton endgame for bert. The diagnostics that changed rankings (cache simulation,
+merge-order certificates, residual traces) mattered more than either profile alone; and the
+advisor's correction of my assembly misreading (`cmn` = trie sentinel, not -inf scores)
+prevented a wasted PathNode redesign.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
