@@ -147,6 +147,13 @@ pub fn reset(engine: *Engine) void {
     }
 }
 
+pub fn setThreads(engine: *Engine, thread_count: usize) !void {
+    switch (engine.*) {
+        .bpe_byte_level => |bpe| try bpe.worker.setThreads(thread_count),
+        .wordpiece, .unigram_sentencepiece => return error.Unsupported,
+    }
+}
+
 pub fn encode(
     engine: *Engine,
     text: []const u8,
@@ -194,6 +201,23 @@ pub fn count(engine: *Engine, text: []const u8) !usize {
             try encode(engine, text, &ids);
             return ids.items.len;
         },
+    }
+}
+
+pub fn encodeBatchSlice(
+    engine: *Engine,
+    texts: []const worker_module.BatchText,
+    out_ids: []u32,
+) !SliceOutcome {
+    switch (engine.*) {
+        .bpe_byte_level => |bpe| {
+            const outcome = try bpe.worker.encodeBatchSlice(texts, out_ids);
+            return switch (outcome) {
+                .ok => |written| .{ .ok = written },
+                .space_left => |required| .{ .space_left = required },
+            };
+        },
+        .wordpiece, .unigram_sentencepiece => return error.Unsupported,
     }
 }
 

@@ -6,6 +6,8 @@ const bpe = @import("../encode/bpe.zig");
 const encode_pipeline = @import("../encode/encode.zig");
 const decode_pipeline = @import("../decode/decode.zig");
 const compiler = @import("../compiler/compile.zig");
+const pool_module = @import("../threading/pool.zig");
+const parallel = @import("../encode/parallel.zig");
 
 pub const Backend = enum {
     auto,
@@ -16,6 +18,9 @@ pub const Backend = enum {
 pub const WorkerOptions = struct {
     cache_capacity: usize = 4096,
     backend: Backend = .auto,
+    /// One retains the original direct path. Higher counts own a persistent
+    /// caller-participating pool; zero and excessive counts are unsupported.
+    thread_count: usize = 1,
     /// Zero disables retained decode scratch: decoding keeps the independent 16 KiB
     /// stack allowance, then immediately uses the two-pass fallback without heap staging.
     /// Zero does not mean unlimited retention. Positive values retain bounded staging and
@@ -212,6 +217,96 @@ fn cacheIndex(hash: u64, capacity: usize) usize {
     return @intCast(hash % wide_capacity);
 }
 
+pub const thread_count_max: usize = 64;
+pub const BatchText = parallel.BatchText;
+pub const InitError = error{Unsupported} || std.mem.Allocator.Error || std.Thread.SpawnError;
+
+const ParallelLane = struct {
+    worker: Worker,
+    /// Ordered results for every range or text claimed by this lane.
+    ids: std.ArrayList(u32),
+
+    fn init(
+        model: *const model_module.Model,
+        cache_capacity: usize,
+    ) !ParallelLane {
+        // A full serial worker preserves normalization, added tokens,
+        // certification, and caching for whole-text batch jobs. Its allocator
+        // is safe for growth on any pool thread.
+        var lane_worker = try Worker.initWithAllocator(
+            model,
+            std.heap.page_allocator,
+            .{ .cache_capacity = cache_capacity },
+        );
+        errdefer lane_worker.deinit();
+        return .{
+            .worker = lane_worker,
+            .ids = .empty,
+        };
+    }
+
+    fn deinit(self: *ParallelLane) void {
+        self.ids.deinit(self.worker.gpa);
+        self.worker.deinit();
+        self.* = undefined;
+    }
+};
+
+pub const ParallelState = struct {
+    pool: pool_module.Pool,
+    lanes: []ParallelLane,
+    pieces: std.ArrayList(parallel.Piece),
+    jobs: std.ArrayList(parallel.Job),
+    jobs_per_thread: usize,
+    min_bytes: usize,
+
+    fn create(
+        allocator: std.mem.Allocator,
+        model: *const model_module.Model,
+        thread_count: usize,
+        cache_capacity: usize,
+    ) !*ParallelState {
+        std.debug.assert(thread_count >= 2);
+        std.debug.assert(thread_count <= thread_count_max);
+        const self = try allocator.create(ParallelState);
+        errdefer allocator.destroy(self);
+        self.* = .{
+            .pool = .empty,
+            .lanes = &.{},
+            .pieces = .empty,
+            .jobs = .empty,
+            .jobs_per_thread = parallel.jobs_per_thread_default,
+            .min_bytes = parallel.min_input_bytes,
+        };
+        errdefer self.pieces.deinit(allocator);
+        errdefer self.jobs.deinit(allocator);
+        try self.pool.init(allocator, thread_count);
+        errdefer self.pool.deinit();
+
+        self.lanes = try std.heap.page_allocator.alloc(ParallelLane, thread_count);
+        var initialized_count: usize = 0;
+        errdefer {
+            for (self.lanes[0..initialized_count]) |*lane| lane.deinit();
+            std.heap.page_allocator.free(self.lanes);
+            self.lanes = &.{};
+        }
+        for (self.lanes) |*lane| {
+            lane.* = try ParallelLane.init(model, cache_capacity);
+            initialized_count += 1;
+        }
+        return self;
+    }
+
+    fn deinit(self: *ParallelState, allocator: std.mem.Allocator) void {
+        self.pool.deinit();
+        for (self.lanes) |*lane| lane.deinit();
+        std.heap.page_allocator.free(self.lanes);
+        self.jobs.deinit(allocator);
+        self.pieces.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
 pub const Worker = struct {
     model: *const model_module.Model,
     gpa: std.mem.Allocator,
@@ -222,6 +317,7 @@ pub const Worker = struct {
     added_matcher: added.Matcher,
     added_events: std.ArrayList(added.Event),
     ids_scratch: std.ArrayList(u32),
+    batch_ids_scratch: std.ArrayList(u32),
     decode_scratch: decode_pipeline.Scratch,
     bpe_scratch: bpe.Scratch,
     cache: ?PieceCache,
@@ -233,6 +329,8 @@ pub const Worker = struct {
     use_nfc_identity_check: bool = true,
     /// Force-off switch for localizing full NFC to independent input segments.
     use_nfc_islands: bool = true,
+    /// Null is the zero-synchronization serial configuration.
+    parallel_state: ?*ParallelState = null,
 
     pub const SliceOutcome = encode_pipeline.SliceOutcome;
     pub const SliceOutcome2 = decode_pipeline.SliceOutcome;
@@ -247,46 +345,57 @@ pub const Worker = struct {
         model: *const model_module.Model,
         allocator: std.mem.Allocator,
         options: WorkerOptions,
-    ) !Worker {
+    ) InitError!Worker {
         const backend: Backend = switch (options.backend) {
             .auto, .scalar => .scalar,
             .neon => return error.Unsupported,
         };
-        var cache: ?PieceCache = null;
-        if (options.cache_capacity > 0) {
-            cache = try PieceCache.init(allocator, options.cache_capacity);
-        }
-        errdefer if (cache) |*initialized_cache| initialized_cache.deinit();
-        const added_matcher = try added.Matcher.init(allocator, model.added);
-        var single_byte_ids: [256]u32 = @splat(std.math.maxInt(u32));
-        if (!model.ignore_merges) {
-            for (0..single_byte_ids.len) |byte_index| {
-                const byte = [1]u8{@intCast(byte_index)};
-                single_byte_ids[byte_index] =
-                    model.bytes_to_id.get(&byte) orelse std.math.maxInt(u32);
+        var self: Worker = construct: {
+            var cache: ?PieceCache = null;
+            if (options.cache_capacity > 0) {
+                cache = try PieceCache.init(allocator, options.cache_capacity);
             }
-        }
-        return .{
-            .model = model,
-            .gpa = allocator,
-            .backend = backend,
-            .normalization_arena = std.heap.ArenaAllocator.init(allocator),
-            .normalized = .empty,
-            .splits = .empty,
-            .added_matcher = added_matcher,
-            .added_events = .empty,
-            .ids_scratch = .empty,
-            .decode_scratch = .init(allocator, options.decode_scratch_bytes_max),
-            .bpe_scratch = .{},
-            .cache = cache,
-            .single_byte_ids = single_byte_ids,
+            errdefer if (cache) |*initialized_cache| initialized_cache.deinit();
+            const added_matcher = try added.Matcher.init(allocator, model.added);
+            var single_byte_ids: [256]u32 = @splat(std.math.maxInt(u32));
+            if (!model.ignore_merges) {
+                for (0..single_byte_ids.len) |byte_index| {
+                    const byte = [1]u8{@intCast(byte_index)};
+                    single_byte_ids[byte_index] =
+                        model.bytes_to_id.get(&byte) orelse std.math.maxInt(u32);
+                }
+            }
+            break :construct .{
+                .model = model,
+                .gpa = allocator,
+                .backend = backend,
+                .normalization_arena = std.heap.ArenaAllocator.init(allocator),
+                .normalized = .empty,
+                .splits = .empty,
+                .added_matcher = added_matcher,
+                .added_events = .empty,
+                .ids_scratch = .empty,
+                .batch_ids_scratch = .empty,
+                .decode_scratch = .init(allocator, options.decode_scratch_bytes_max),
+                .bpe_scratch = .{},
+                .cache = cache,
+                .single_byte_ids = single_byte_ids,
+            };
         };
+        errdefer self.deinit();
+        try self.setThreads(options.thread_count);
+        return self;
     }
 
     pub fn deinit(self: *Worker) void {
+        if (self.parallel_state) |state| {
+            state.deinit(self.gpa);
+            self.gpa.destroy(state);
+        }
         if (self.cache) |*cache| cache.deinit();
         self.added_matcher.deinit(self.gpa);
         self.bpe_scratch.deinit(self.gpa);
+        self.batch_ids_scratch.deinit(self.gpa);
         self.ids_scratch.deinit(self.gpa);
         self.decode_scratch.deinit();
         self.added_events.deinit(self.gpa);
@@ -303,6 +412,15 @@ pub const Worker = struct {
     }
 
     pub fn reset(self: *Worker) void {
+        if (self.parallel_state) |state| {
+            state.pool.wait();
+            for (state.lanes) |*lane| {
+                lane.worker.reset();
+                lane.ids.clearRetainingCapacity();
+            }
+            state.pieces.clearRetainingCapacity();
+            state.jobs.clearRetainingCapacity();
+        }
         if (self.cache) |*cache| cache.reset();
         if (!self.normalization_arena.reset(.retain_capacity)) {
             const released = self.normalization_arena.reset(.free_all);
@@ -311,6 +429,7 @@ pub const Worker = struct {
         self.normalized = .empty;
         self.splits.clearRetainingCapacity();
         self.added_events.clearRetainingCapacity();
+        self.batch_ids_scratch.clearRetainingCapacity();
         self.ids_scratch.clearRetainingCapacity();
         self.decode_scratch.reset();
         self.bpe_scratch.head = std.math.maxInt(u32);
@@ -318,6 +437,15 @@ pub const Worker = struct {
     }
 
     pub fn encodeSlice(self: *Worker, text: []const u8, out: []u32) !SliceOutcome {
+        if (self.parallel_state) |state| {
+            if (text.len >= state.min_bytes) {
+                if (try parallel.encodeIntoScratch(self, text)) |required| {
+                    if (required > out.len) return .{ .space_left = required };
+                    @memcpy(out[0..required], self.ids_scratch.items);
+                    return .{ .ok = required };
+                }
+            }
+        }
         return encode_pipeline.encodeSlice(self, text, out, true);
     }
 
@@ -326,11 +454,85 @@ pub const Worker = struct {
         text: []const u8,
         out: *std.ArrayList(u32),
     ) !void {
+        if (self.parallel_state) |state| {
+            if (text.len >= state.min_bytes) {
+                if (try parallel.encodeIntoScratch(self, text)) |required| {
+                    std.debug.assert(required == self.ids_scratch.items.len);
+                    try out.appendSlice(self.gpa, self.ids_scratch.items);
+                    return;
+                }
+            }
+        }
         return encode_pipeline.encodeAppend(self, text, out, true);
     }
 
+    pub fn encodeBatchSlice(
+        self: *Worker,
+        texts: []const BatchText,
+        out: []u32,
+    ) !SliceOutcome {
+        self.batch_ids_scratch.clearRetainingCapacity();
+        if (self.parallel_state != null and texts.len >= 2) {
+            const required = try parallel.encodeBatchIntoScratch(self, texts);
+            if (required > out.len) return .{ .space_left = required };
+            @memcpy(out[0..required], self.batch_ids_scratch.items);
+            return .{ .ok = required };
+        }
+
+        // Tiny batches bypass both fan-out and intra-text range parallelism.
+        for (texts) |text| {
+            try encode_pipeline.encodeAppend(
+                self,
+                parallel.batchTextBytes(text),
+                &self.batch_ids_scratch,
+                true,
+            );
+        }
+        const required = self.batch_ids_scratch.items.len;
+        if (required > out.len) return .{ .space_left = required };
+        @memcpy(out[0..required], self.batch_ids_scratch.items);
+        return .{ .ok = required };
+    }
+
     pub fn count(self: *Worker, text: []const u8) !usize {
+        if (self.parallel_state) |state| {
+            if (text.len >= state.min_bytes) {
+                if (try parallel.encodeIntoScratch(self, text)) |required| return required;
+            }
+        }
         return encode_pipeline.count(self, text, true);
+    }
+
+    pub fn setThreads(self: *Worker, thread_count: usize) !void {
+        if (thread_count == 0 or thread_count > thread_count_max) {
+            return error.Unsupported;
+        }
+        const current_count: usize = if (self.parallel_state) |state|
+            state.pool.threadCount()
+        else
+            1;
+        if (thread_count == current_count) return;
+        if (thread_count == 1) {
+            if (self.parallel_state) |state| {
+                state.deinit(self.gpa);
+                self.gpa.destroy(state);
+                self.parallel_state = null;
+            }
+            return;
+        }
+
+        const cache_capacity: usize = if (self.cache) |cache| cache.entries.len else 0;
+        const replacement = try ParallelState.create(
+            self.gpa,
+            self.model,
+            thread_count,
+            cache_capacity,
+        );
+        if (self.parallel_state) |state| {
+            state.deinit(self.gpa);
+            self.gpa.destroy(state);
+        }
+        self.parallel_state = replacement;
     }
 
     pub fn decodeSlice(
@@ -484,6 +686,319 @@ fn expectEncodeIds(worker: *Worker, text: []const u8, expected: []const u32) !vo
         .ok => |count| try std.testing.expectEqualSlices(u32, expected, output[0..count]),
     }
     try std.testing.expectEqual(expected.len, try worker.count(text));
+}
+
+fn expectParallelShortBuffer(
+    serial: *Worker,
+    threaded: *Worker,
+    text: []const u8,
+    expected_count: usize,
+) !void {
+    if (expected_count == 0) return;
+    const capacity = @min(expected_count - 1, 2);
+    var expected_output: [2]u32 = @splat(0xdeadbeef);
+    var actual_output: [2]u32 = @splat(0xdeadbeef);
+    const expected_required = switch (try serial.encodeSlice(
+        text,
+        expected_output[0..capacity],
+    )) {
+        .ok => return error.TestUnexpectedResult,
+        .space_left => |required| required,
+    };
+    const actual_required = switch (try threaded.encodeSlice(
+        text,
+        actual_output[0..capacity],
+    )) {
+        .ok => return error.TestUnexpectedResult,
+        .space_left => |required| required,
+    };
+    try std.testing.expectEqual(expected_required, actual_required);
+    try std.testing.expectEqualSlices(u32, &expected_output, &actual_output);
+    for (actual_output) |value| try std.testing.expectEqual(@as(u32, 0xdeadbeef), value);
+}
+
+fn expectParallelEncode(
+    serial: *Worker,
+    threaded: *Worker,
+    text: []const u8,
+    expected_ids: *std.ArrayList(u32),
+    actual_ids: *std.ArrayList(u32),
+) !void {
+    expected_ids.clearRetainingCapacity();
+    actual_ids.clearRetainingCapacity();
+    try serial.encodeAppend(text, expected_ids);
+    try threaded.encodeAppend(text, actual_ids);
+    try std.testing.expectEqualSlices(u32, expected_ids.items, actual_ids.items);
+    try std.testing.expectEqual(expected_ids.items.len, try threaded.count(text));
+    try expectParallelShortBuffer(serial, threaded, text, expected_ids.items.len);
+}
+
+test "parallel encode differential covers adversarial inputs and random boundaries" {
+    // Complete ID streams, counts, short-buffer requirements, and output
+    // atomicity are compared at every width. Non-ASCII cases must take the
+    // serial fallback, while ASCII jobs cross added and grammar boundaries.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+        .{ .left_id = ' ', .right_id = 't', .result_id = 258 },
+        .{ .left_id = 258, .right_id = 'h', .result_id = 259 },
+    };
+    const tokens = [_]model_module.AddedToken{
+        .{ .id = 260, .content = "<xy>", .special = true },
+        .{ .id = 261, .content = "<x>", .special = false },
+    };
+    const model = try createTestModel(std.testing.allocator, &merges, &tokens);
+    defer model.deinit();
+    var serial = try Worker.init(model, .{ .cache_capacity = 2 });
+    defer serial.deinit();
+    var threaded = try Worker.init(model, .{ .cache_capacity = 3 });
+    defer threaded.deinit();
+    var expected_ids: std.ArrayList(u32) = .empty;
+    defer expected_ids.deinit(std.testing.allocator);
+    var actual_ids: std.ArrayList(u32) = .empty;
+    defer actual_ids.deinit(std.testing.allocator);
+
+    const long_indivisible: [4096]u8 = @splat('a');
+    const fixed_inputs = [_][]const u8{
+        "",
+        "abc ababc the the  can't you're I'd we've they'll\r\n\r\n  !!!???",
+        "a<xy>b<x>c<xy><x><xy>tail",
+        "<x><x><xy> overlapping <x y> and partial <xy candidates",
+        "ASCII e\u{0301}<x>\u{0301} and precomposed \u{00e9}",
+        "Hangul \u{1100}\u{1161}<x>\u{ac00} and combining \u{0301}\u{0323}",
+        "Unicode-adjacent ASCII café <x> abc 123\r\n",
+        &long_indivisible,
+    };
+
+    var prng = std.Random.DefaultPrng.init(0xc7a11e12026b9e);
+    const random = prng.random();
+    const alphabet = "abcxyz0123 '?!_<>\t\r\n";
+    var random_bytes: [4096]u8 = undefined;
+    for ([_]usize{ 1, 2, 4, 8 }) |thread_count| {
+        try threaded.setThreads(thread_count);
+        if (threaded.parallel_state) |state| state.min_bytes = 0;
+        for (fixed_inputs) |text| {
+            if (threaded.parallel_state) |state| {
+                state.jobs_per_thread = 1 + random.uintLessThan(usize, 8);
+            }
+            try expectParallelEncode(
+                &serial,
+                &threaded,
+                text,
+                &expected_ids,
+                &actual_ids,
+            );
+        }
+        for (0..16) |_| {
+            const length = random.uintLessThan(usize, random_bytes.len + 1);
+            for (random_bytes[0..length]) |*byte| {
+                byte.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+            }
+            if (threaded.parallel_state) |state| {
+                state.jobs_per_thread = 1 + random.uintLessThan(usize, 8);
+            }
+            try expectParallelEncode(
+                &serial,
+                &threaded,
+                random_bytes[0..length],
+                &expected_ids,
+                &actual_ids,
+            );
+        }
+
+        var invalid_output: [8]u32 = @splat(0xdeadbeef);
+        const invalid = [_][]const u8{ "\xff", "valid<x>\xff", "\xf0\x9f\x92" };
+        for (invalid) |text| {
+            try std.testing.expectError(
+                error.InvalidUtf8,
+                serial.encodeSlice(text, &invalid_output),
+            );
+            try std.testing.expectError(
+                error.InvalidUtf8,
+                threaded.encodeSlice(text, &invalid_output),
+            );
+            for (invalid_output) |value| {
+                try std.testing.expectEqual(@as(u32, 0xdeadbeef), value);
+            }
+        }
+    }
+}
+
+test "parallel pool resize reset and destruction preserve encoding" {
+    // Repeated replacement joins old workers before their lanes are freed.
+    // Reset clears every lane cache, and returning to one removes the pool.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+    };
+    const model = try createTestModel(std.testing.allocator, &merges, &.{});
+    defer model.deinit();
+    var serial = try Worker.init(model, .{ .cache_capacity = 1 });
+    defer serial.deinit();
+    var threaded = try Worker.init(model, .{
+        .cache_capacity = 1,
+        .thread_count = 2,
+    });
+    defer threaded.deinit();
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var text: [8192]u8 = undefined;
+    for (&text, 0..) |*byte, index| byte.* = if (index % 3 == 0) 'a' else 'b';
+
+    for ([_]usize{ 2, 8, 1, 4, 4, 1, 2 }) |thread_count| {
+        try threaded.setThreads(thread_count);
+        if (threaded.parallel_state) |state| {
+            state.min_bytes = 0;
+            state.jobs_per_thread = thread_count;
+        }
+        try expectParallelEncode(&serial, &threaded, &text, &expected, &actual);
+        threaded.reset();
+        try expectParallelEncode(&serial, &threaded, &text, &expected, &actual);
+        try std.testing.expectError(error.Unsupported, threaded.setThreads(0));
+        try std.testing.expectError(
+            error.Unsupported,
+            threaded.setThreads(thread_count_max + 1),
+        );
+    }
+    try std.testing.expectError(
+        error.Unsupported,
+        Worker.init(model, .{ .thread_count = 0 }),
+    );
+
+    for ([_]usize{ 2, 4, 8 }) |thread_count| {
+        var temporary = try Worker.init(model, .{ .thread_count = thread_count });
+        temporary.parallel_state.?.min_bytes = 0;
+        try temporary.encodeAppend("abba", &actual);
+        temporary.deinit();
+    }
+}
+
+fn makeBatchText(text: []const u8) BatchText {
+    return .{ .bytes = text.ptr, .len = text.len };
+}
+
+test "batch fan-out matches sequential encoding and preserves atomicity" {
+    // More than one hundred mixed texts exercise empty and one-byte inputs,
+    // Unicode, added literals, order, and per-text serial inputs straddling 128 KiB.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+    };
+    const tokens = [_]model_module.AddedToken{
+        .{ .id = 258, .content = "<xy>", .special = true },
+        .{ .id = 259, .content = "<x>", .special = false },
+    };
+    const model = try createTestModel(std.testing.allocator, &merges, &tokens);
+    defer model.deinit();
+    var serial = try Worker.init(model, .{ .cache_capacity = 2 });
+    defer serial.deinit();
+    var threaded = try Worker.init(model, .{ .cache_capacity = 3 });
+    defer threaded.deinit();
+
+    const storage = try std.testing.allocator.alloc(u8, 1024 * 1024);
+    defer std.testing.allocator.free(storage);
+    var storage_used: usize = 0;
+    var texts: std.ArrayList(BatchText) = .empty;
+    defer texts.deinit(std.testing.allocator);
+    const patterns = [_][]const u8{
+        "",
+        "a",
+        "abc abc can't you're 123\r\n  !?",
+        "é e\u{0301}<x>\u{0301} \u{1100}\u{1161}",
+        "<xy><x>left<xy>right",
+    };
+    var prng = std.Random.DefaultPrng.init(0xba7c412026b9e);
+    const random = prng.random();
+    for (0..132) |text_index| {
+        if (text_index >= 64 and text_index < 68) {
+            const boundary_lengths = [_]usize{
+                128 * 1024 - 1,
+                128 * 1024,
+                128 * 1024 + 1,
+                160 * 1024,
+            };
+            const large_length = boundary_lengths[text_index - 64];
+            const large = storage[storage_used..][0..large_length];
+            for (large, 0..) |*byte, index| byte.* = patterns[2][index % patterns[2].len];
+            try texts.append(std.testing.allocator, makeBatchText(large));
+            storage_used += large_length;
+            continue;
+        }
+        const pattern = patterns[text_index % patterns.len];
+        const repetitions = 1 + random.uintLessThan(usize, 48);
+        const byte_count = pattern.len * repetitions;
+        const target = storage[storage_used..][0..byte_count];
+        for (0..repetitions) |repetition| {
+            @memcpy(target[repetition * pattern.len ..][0..pattern.len], pattern);
+        }
+        try texts.append(std.testing.allocator, makeBatchText(target));
+        storage_used += byte_count;
+    }
+
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    for ([_]usize{ 1, 2, 4, 8 }) |thread_count| {
+        try threaded.setThreads(thread_count);
+        const cases = [_][]const BatchText{
+            texts.items[0..0],
+            texts.items[0..1],
+            texts.items[1..2],
+            texts.items,
+        };
+        for (cases) |case| {
+            expected.clearRetainingCapacity();
+            for (case) |text| {
+                try encode_pipeline.encodeAppend(
+                    &serial,
+                    parallel.batchTextBytes(text),
+                    &expected,
+                    true,
+                );
+            }
+            try actual.resize(std.testing.allocator, expected.items.len);
+            const outcome = try threaded.encodeBatchSlice(case, actual.items);
+            switch (outcome) {
+                .ok => |written| try std.testing.expectEqual(expected.items.len, written),
+                .space_left => return error.TestUnexpectedResult,
+            }
+            try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+
+            if (expected.items.len > 0) {
+                @memset(actual.items, 0xdeadbeef);
+                const short = try threaded.encodeBatchSlice(
+                    case,
+                    actual.items[0 .. expected.items.len - 1],
+                );
+                switch (short) {
+                    .ok => return error.TestUnexpectedResult,
+                    .space_left => |required| {
+                        try std.testing.expectEqual(expected.items.len, required);
+                    },
+                }
+                for (actual.items) |id| try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+            }
+        }
+        threaded.reset();
+    }
+
+    const invalid_bytes = [_]u8{0xff};
+    const invalid_batch = [_]BatchText{
+        makeBatchText("abc"),
+        makeBatchText(&invalid_bytes),
+        makeBatchText("tail"),
+    };
+    var invalid_output: [32]u32 = @splat(0xdeadbeef);
+    for ([_]usize{ 1, 2, 4, 8 }) |thread_count| {
+        try threaded.setThreads(thread_count);
+        try std.testing.expectError(
+            error.InvalidUtf8,
+            threaded.encodeBatchSlice(&invalid_batch, &invalid_output),
+        );
+        for (invalid_output) |id| try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+    }
 }
 
 test "piece cache storage is cache-line aligned" {

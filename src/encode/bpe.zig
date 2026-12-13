@@ -132,6 +132,35 @@ pub fn encode(
     try run(allocator, model, scratch, bytes, out);
 }
 
+/// The caller proves one unused output id per input byte. The production
+/// adaptive kernel uses unchecked emission under that invariant; diagnostic
+/// algorithms retain their configurable implementation and checked emission.
+pub fn encodeReserved(
+    allocator: std.mem.Allocator,
+    model: *const model_module.Model,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+) !void {
+    if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
+    std.debug.assert(out.capacity - out.items.len >= bytes.len);
+    if (scratch.statistics == null) {
+        if (scratch.algorithm == .adaptive_tiny) {
+            return runAdaptiveTiny(
+                allocator,
+                model,
+                scratch,
+                bytes,
+                out,
+                true,
+                false,
+                undefined,
+            );
+        }
+    }
+    try run(allocator, model, scratch, bytes, out);
+}
+
 fn run(
     allocator: std.mem.Allocator,
     model: anytype,
@@ -149,6 +178,7 @@ fn run(
                 scratch,
                 bytes,
                 out,
+                false,
                 false,
                 undefined,
             );
@@ -202,10 +232,21 @@ fn runConfigurable(
             scratch,
             bytes,
             out,
+            false,
             profile,
             stats,
         ),
-        .heap => try runHeap(allocator, model, scratch, bytes, out, false, profile, stats),
+        .heap => try runHeap(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            false,
+            false,
+            profile,
+            stats,
+        ),
         .heap_flat => try runHeap(
             allocator,
             model,
@@ -213,6 +254,7 @@ fn runConfigurable(
             bytes,
             out,
             true,
+            false,
             profile,
             stats,
         ),
@@ -222,6 +264,7 @@ fn runConfigurable(
             scratch,
             bytes,
             out,
+            false,
             profile,
             stats,
         ),
@@ -231,6 +274,7 @@ fn runConfigurable(
             scratch,
             bytes,
             out,
+            false,
             profile,
             stats,
         ),
@@ -261,14 +305,42 @@ fn runAdaptiveTiny(
     scratch: *Scratch,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
-    if (bytes.len <= 2) return runTiny(allocator, model, bytes, out, profile, stats);
-    if (bytes.len <= small_piece_max) {
-        return runSmall(allocator, model, bytes, out, profile, stats);
+    if (bytes.len <= 2) {
+        return runTiny(
+            allocator,
+            model,
+            bytes,
+            out,
+            output_reserved,
+            profile,
+            stats,
+        );
     }
-    return runAdaptive(allocator, model, scratch, bytes, out, profile, stats);
+    if (bytes.len <= small_piece_max) {
+        return runSmall(
+            allocator,
+            model,
+            bytes,
+            out,
+            output_reserved,
+            profile,
+            stats,
+        );
+    }
+    return runAdaptive(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        output_reserved,
+        profile,
+        stats,
+    );
 }
 
 fn runTinyLocal(
@@ -330,7 +402,16 @@ fn runTinyLocalDispatch(
         return;
     }
     if (bytes.len > @as(usize, scratch.tiny_local_threshold)) {
-        return runAdaptive(allocator, model, scratch, bytes, out, profile, stats);
+        return runAdaptive(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            false,
+            profile,
+            stats,
+        );
     }
     if (bytes.len == 1) {
         try out.ensureUnusedCapacity(allocator, 1);
@@ -781,13 +862,33 @@ fn runAdaptive(
     scratch: *Scratch,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
     if (bytes.len >= scratch.heap_threshold) {
-        return runHeap(allocator, model, scratch, bytes, out, true, profile, stats);
+        return runHeap(
+            allocator,
+            model,
+            scratch,
+            bytes,
+            out,
+            true,
+            output_reserved,
+            profile,
+            stats,
+        );
     }
-    return runIncrementalFlat(allocator, model, scratch, bytes, out, profile, stats);
+    return runIncrementalFlat(
+        allocator,
+        model,
+        scratch,
+        bytes,
+        out,
+        output_reserved,
+        profile,
+        stats,
+    );
 }
 
 fn runTiny(
@@ -795,12 +896,17 @@ fn runTiny(
     model: anytype,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
     std.debug.assert(bytes.len <= 2);
     if (bytes.len == 0) return;
-    try out.ensureUnusedCapacity(allocator, bytes.len);
+    if (output_reserved) {
+        std.debug.assert(out.capacity - out.items.len >= bytes.len);
+    } else {
+        try out.ensureUnusedCapacity(allocator, bytes.len);
+    }
     const left_id = model.byte_to_id[bytes[0]];
     if (bytes.len == 1) {
         if (profile) stats.final_piece_lengths[1] += 1;
@@ -1046,6 +1152,7 @@ fn runIncrementalFlat(
     scratch: *Scratch,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
@@ -1074,6 +1181,7 @@ fn runIncrementalFlat(
         scratch.rank.items,
         bytes,
         out,
+        output_reserved,
         profile,
         stats,
     );
@@ -1084,6 +1192,7 @@ fn runSmall(
     model: anytype,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
@@ -1101,6 +1210,7 @@ fn runSmall(
             ranks[0..bytes.len],
             bytes,
             out,
+            output_reserved,
             profile,
             stats,
         );
@@ -1112,6 +1222,7 @@ fn runSmall(
         ranks[0..bytes.len],
         bytes,
         out,
+        output_reserved,
         profile,
         stats,
     );
@@ -1305,6 +1416,7 @@ fn incrementalFlatCore(
     ranks: []u32,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !usize {
@@ -1317,6 +1429,7 @@ fn incrementalFlatCore(
             ranks,
             bytes,
             out,
+            output_reserved,
             profile,
             true,
             stats,
@@ -1330,6 +1443,7 @@ fn incrementalFlatCore(
         ranks,
         bytes,
         out,
+        output_reserved,
         profile,
         false,
         stats,
@@ -1344,6 +1458,7 @@ fn incrementalFlatCoreImpl(
     ranks: []u32,
     bytes: []const u8,
     out: *std.ArrayList(u32),
+    comptime output_reserved: bool,
     comptime profile: bool,
     comptime filter_operands: bool,
     stats: *Stats,
@@ -1463,7 +1578,12 @@ fn incrementalFlatCoreImpl(
             stats.final_piece_lengths[histogram_index] += 1;
         }
     }
-    try out.appendSlice(allocator, ids[0..live_count]);
+    if (output_reserved) {
+        std.debug.assert(out.capacity - out.items.len >= live_count);
+        out.appendSliceAssumeCapacity(ids[0..live_count]);
+    } else {
+        try out.appendSlice(allocator, ids[0..live_count]);
+    }
     return live_count;
 }
 
@@ -1711,6 +1831,7 @@ fn runHeap(
     bytes: []const u8,
     out: *std.ArrayList(u32),
     comptime flat: bool,
+    comptime output_reserved: bool,
     comptime profile: bool,
     stats: *Stats,
 ) !void {
@@ -1722,6 +1843,7 @@ fn runHeap(
             bytes,
             out,
             flat,
+            output_reserved,
             profile,
             true,
             stats,
@@ -1734,6 +1856,7 @@ fn runHeap(
         bytes,
         out,
         flat,
+        output_reserved,
         profile,
         false,
         stats,
@@ -1747,6 +1870,7 @@ fn runHeapImpl(
     bytes: []const u8,
     out: *std.ArrayList(u32),
     comptime flat: bool,
+    comptime output_reserved: bool,
     comptime profile: bool,
     comptime filter_operands: bool,
     stats: *Stats,
@@ -1902,7 +2026,11 @@ fn runHeapImpl(
         }
         piece_index = scratch.next.items[piece_index];
     }
-    try out.ensureUnusedCapacity(allocator, scratch.live_count);
+    if (output_reserved) {
+        std.debug.assert(out.capacity - out.items.len >= scratch.live_count);
+    } else {
+        try out.ensureUnusedCapacity(allocator, scratch.live_count);
+    }
     piece_index = scratch.head;
     emitted_count = 0;
     while (piece_index != no_piece) : (emitted_count += 1) {

@@ -32,9 +32,27 @@ pub const ProfileStage = enum {
     output_copy,
 };
 
+pub const CertifiedStats = struct {
+    pub const length_bucket_count = 18;
+
+    attempted_lookup_count: u64 = 0,
+    attempted_byte_count: u64 = 0,
+    certified_hit_count: u64 = 0,
+    certified_hit_byte_count: u64 = 0,
+    uncertified_vocab_hit_count: u64 = 0,
+    uncertified_vocab_hit_byte_count: u64 = 0,
+    vocab_miss_count: u64 = 0,
+    vocab_miss_byte_count: u64 = 0,
+    /// Length 17 aggregates every pretoken of seventeen bytes or longer.
+    attempted_by_length: [length_bucket_count]u64 = @splat(0),
+    certified_hit_by_length: [length_bucket_count]u64 = @splat(0),
+    uncertified_vocab_hit_by_length: [length_bucket_count]u64 = @splat(0),
+};
+
 pub const ProfileStats = struct {
     elapsed_ns: [std.meta.tags(ProfileStage).len]u64 = @splat(0),
     calls: [std.meta.tags(ProfileStage).len]u64 = @splat(0),
+    certified: CertifiedStats = .{},
 };
 
 const ProfileMode = enum {
@@ -457,13 +475,110 @@ fn encodeGap(
     );
     profileRecord(mode, context, .scanner, scanner_start);
     const pre_tokens_start = profileNowCoarse(mode, context);
-    for (worker.splits.items) |range| {
+    if (worker.model.ignore_merges) {
+        if (worker.cache == null) {
+            try encodeRanges(
+                worker,
+                normalized_bytes,
+                worker.splits.items,
+                true,
+                false,
+                mode,
+                context,
+            );
+        } else {
+            try encodeRanges(
+                worker,
+                normalized_bytes,
+                worker.splits.items,
+                true,
+                true,
+                mode,
+                context,
+            );
+        }
+    } else {
+        if (worker.cache == null) {
+            try encodeRanges(
+                worker,
+                normalized_bytes,
+                worker.splits.items,
+                false,
+                false,
+                mode,
+                context,
+            );
+        } else {
+            try encodeRanges(
+                worker,
+                normalized_bytes,
+                worker.splits.items,
+                false,
+                true,
+                mode,
+                context,
+            );
+        }
+    }
+    profileRecordCoarse(mode, context, .pre_tokens, pre_tokens_start);
+}
+
+const pre_token_block_max: usize = 256;
+
+fn encodeRanges(
+    worker: anytype,
+    normalized_bytes: []const u8,
+    ranges: []const scanner.Split,
+    comptime ignore_merges: bool,
+    comptime use_cache: bool,
+    comptime mode: ProfileMode,
+    context: ProfileContext,
+) !void {
+    if (!ignore_merges) {
+        var block_start: usize = 0;
+        while (block_start < ranges.len) {
+            const block_end = @min(block_start + pre_token_block_max, ranges.len);
+            const first_range = ranges[block_start];
+            const last_range = ranges[block_end - 1];
+            std.debug.assert(first_range.start <= last_range.end);
+            // The span includes any skipped bytes between ranges, so it is a
+            // conservative one-id-per-byte bound for the whole bounded block.
+            const reserve_count = @as(usize, last_range.end - first_range.start);
+            try worker.ids_scratch.ensureUnusedCapacity(worker.gpa, reserve_count);
+            for (ranges[block_start..block_end]) |range| {
+                std.debug.assert(range.start < range.end);
+                std.debug.assert(range.end <= normalized_bytes.len);
+                const bytes = normalized_bytes[range.start..range.end];
+                try encodePreTokenImpl(
+                    worker,
+                    bytes,
+                    false,
+                    use_cache,
+                    true,
+                    mode,
+                    context,
+                );
+            }
+            block_start = block_end;
+        }
+        return;
+    }
+
+    // Non-ordinary models retain checked emission and the original fallback.
+    for (ranges) |range| {
         std.debug.assert(range.start < range.end);
         std.debug.assert(range.end <= normalized_bytes.len);
         const bytes = normalized_bytes[range.start..range.end];
-        try encodePreToken(worker, bytes, mode, context);
+        try encodePreTokenImpl(
+            worker,
+            bytes,
+            true,
+            use_cache,
+            false,
+            mode,
+            context,
+        );
     }
-    profileRecordCoarse(mode, context, .pre_tokens, pre_tokens_start);
 }
 
 fn encodePreToken(
@@ -472,32 +587,113 @@ fn encodePreToken(
     comptime mode: ProfileMode,
     context: ProfileContext,
 ) !void {
-    std.debug.assert(bytes.len > 0);
     if (worker.model.ignore_merges) {
+        if (worker.cache == null) {
+            return encodePreTokenImpl(worker, bytes, true, false, false, mode, context);
+        }
+        return encodePreTokenImpl(worker, bytes, true, true, false, mode, context);
+    }
+    if (worker.cache == null) {
+        return encodePreTokenImpl(worker, bytes, false, false, false, mode, context);
+    }
+    return encodePreTokenImpl(worker, bytes, false, true, false, mode, context);
+}
+
+inline fn appendPreTokenId(
+    worker: anytype,
+    id: u32,
+    comptime output_reserved: bool,
+) !void {
+    if (output_reserved) {
+        worker.ids_scratch.appendAssumeCapacity(id);
+    } else {
+        try worker.ids_scratch.append(worker.gpa, id);
+    }
+}
+
+inline fn appendPreTokenIds(
+    worker: anytype,
+    ids: []const u32,
+    comptime output_reserved: bool,
+) !void {
+    if (output_reserved) {
+        worker.ids_scratch.appendSliceAssumeCapacity(ids);
+    } else {
+        try worker.ids_scratch.appendSlice(worker.gpa, ids);
+    }
+}
+
+fn encodePreTokenImpl(
+    worker: anytype,
+    bytes: []const u8,
+    comptime ignore_merges: bool,
+    comptime use_cache: bool,
+    comptime output_reserved: bool,
+    comptime mode: ProfileMode,
+    context: ProfileContext,
+) !void {
+    std.debug.assert(bytes.len > 0);
+    std.debug.assert(worker.model.ignore_merges == ignore_merges);
+    std.debug.assert((worker.cache != null) == use_cache);
+    if (ignore_merges) {
         if (worker.model.bytes_to_id.get(bytes)) |id| {
-            try worker.ids_scratch.append(worker.gpa, id);
+            try appendPreTokenId(worker, id, output_reserved);
             return;
         }
-    } else if (bytes.len == 1) {
-        const id = worker.single_byte_ids[bytes[0]];
-        if (id != std.math.maxInt(u32)) {
-            const emit_start = profileNowFine(mode, context);
-            try worker.ids_scratch.append(worker.gpa, id);
-            profileRecordFine(mode, context, .id_emit, emit_start);
-            return;
+    } else {
+        if (bytes.len == 1) {
+            const id = worker.single_byte_ids[bytes[0]];
+            if (id != std.math.maxInt(u32)) {
+                const emit_start = profileNowFine(mode, context);
+                try appendPreTokenId(worker, id, output_reserved);
+                profileRecordFine(mode, context, .id_emit, emit_start);
+                return;
+            }
+        }
+        if (bytes.len >= 2) {
+            if (mode != .none) {
+                context.stats.certified.attempted_lookup_count += 1;
+                context.stats.certified.attempted_byte_count += bytes.len;
+                context.stats.certified.attempted_by_length[
+                    @min(bytes.len, 17)
+                ] += 1;
+            }
+            if (worker.model.bytes_to_id.get(bytes)) |id| {
+                if (worker.model.certified.contains(id)) {
+                    if (mode != .none) {
+                        context.stats.certified.certified_hit_count += 1;
+                        context.stats.certified.certified_hit_byte_count += bytes.len;
+                        context.stats.certified.certified_hit_by_length[
+                            @min(bytes.len, 17)
+                        ] += 1;
+                    }
+                    const emit_start = profileNowFine(mode, context);
+                    try appendPreTokenId(worker, id, output_reserved);
+                    profileRecordFine(mode, context, .id_emit, emit_start);
+                    return;
+                }
+                if (mode != .none) {
+                    context.stats.certified.uncertified_vocab_hit_count += 1;
+                    context.stats.certified.uncertified_vocab_hit_byte_count += bytes.len;
+                    context.stats.certified.uncertified_vocab_hit_by_length[
+                        @min(bytes.len, 17)
+                    ] += 1;
+                }
+            } else if (mode != .none) {
+                context.stats.certified.vocab_miss_count += 1;
+                context.stats.certified.vocab_miss_byte_count += bytes.len;
+            }
         }
     }
-    if (worker.cache) |*cache| {
+
+    if (use_cache) {
+        const cache = &worker.cache.?;
         const lookup_start = profileNowFine(mode, context);
         const cached = cache.get(bytes);
         profileRecordFine(mode, context, .cache_lookup, lookup_start);
         if (cached) |cached_ids| {
             const emit_start = profileNowFine(mode, context);
-            if (cached_ids.len == 1) {
-                try worker.ids_scratch.append(worker.gpa, cached_ids[0]);
-            } else {
-                try worker.ids_scratch.appendSlice(worker.gpa, cached_ids);
-            }
+            try appendPreTokenIds(worker, cached_ids, output_reserved);
             profileRecordFine(mode, context, .id_emit, emit_start);
             return;
         }
@@ -505,15 +701,26 @@ fn encodePreToken(
 
     const first_new_id = worker.ids_scratch.items.len;
     const bpe_start = profileNowFine(mode, context);
-    try bpe.encode(
-        worker.gpa,
-        worker.model,
-        &worker.bpe_scratch,
-        bytes,
-        &worker.ids_scratch,
-    );
+    if (output_reserved) {
+        try bpe.encodeReserved(
+            worker.gpa,
+            worker.model,
+            &worker.bpe_scratch,
+            bytes,
+            &worker.ids_scratch,
+        );
+    } else {
+        try bpe.encode(
+            worker.gpa,
+            worker.model,
+            &worker.bpe_scratch,
+            bytes,
+            &worker.ids_scratch,
+        );
+    }
     profileRecordFine(mode, context, .bpe, bpe_start);
-    if (worker.cache) |*cache| {
+    if (use_cache) {
+        const cache = &worker.cache.?;
         const insert_start = profileNowFine(mode, context);
         try cache.put(bytes, worker.ids_scratch.items[first_new_id..]);
         profileRecordFine(mode, context, .cache_insert, insert_start);
@@ -698,6 +905,127 @@ fn profileRecordFine(
 
 const test_model_module = @import("../model/model.zig");
 const test_worker_module = @import("../model/worker.zig");
+
+fn createPiecesTestData(
+    allocator: std.mem.Allocator,
+    extra_pieces: []const []const u8,
+    merges: []const test_model_module.Merge,
+) !test_model_module.OwnedData {
+    const vocab_count = 256 + extra_pieces.len;
+    var pool_size: usize = 256;
+    for (extra_pieces) |piece| pool_size += piece.len;
+
+    const vocab_strings = try allocator.alloc(u8, pool_size);
+    errdefer allocator.free(vocab_strings);
+    const vocab_offsets = try allocator.alloc(u32, vocab_count + 1);
+    errdefer allocator.free(vocab_offsets);
+    const owned_merges = try allocator.dupe(test_model_module.Merge, merges);
+    errdefer allocator.free(owned_merges);
+    const owned_added = try allocator.alloc(test_model_module.AddedToken, 0);
+    errdefer allocator.free(owned_added);
+
+    var byte_to_id: [256]u32 = undefined;
+    var pool_offset: usize = 256;
+    for (0..256) |byte_index| {
+        vocab_strings[byte_index] = @intCast(byte_index);
+        vocab_offsets[byte_index] = @intCast(byte_index);
+        byte_to_id[byte_index] = @intCast(byte_index);
+    }
+    for (extra_pieces, 0..) |piece, piece_index| {
+        vocab_offsets[256 + piece_index] = @intCast(pool_offset);
+        @memcpy(vocab_strings[pool_offset..][0..piece.len], piece);
+        pool_offset += piece.len;
+    }
+    vocab_offsets[vocab_count] = @intCast(pool_offset);
+    std.debug.assert(pool_offset == pool_size);
+
+    return .{
+        .vocab_strings = vocab_strings,
+        .vocab_offsets = vocab_offsets,
+        .merges = owned_merges,
+        .byte_to_id = byte_to_id,
+        .added = owned_added,
+        .unicode_version = test_model_module.default_unicode_version,
+    };
+}
+
+fn createPiecesTestModel(
+    allocator: std.mem.Allocator,
+    extra_pieces: []const []const u8,
+    merges: []const test_model_module.Merge,
+) !*test_model_module.Model {
+    var owned = try createPiecesTestData(allocator, extra_pieces, merges);
+    errdefer owned.deinit(allocator);
+    return test_model_module.Model.createOwned(allocator, owned);
+}
+
+fn expectPreTokenMatchesBaseline(
+    worker: anytype,
+    bytes: []const u8,
+    expected: *std.ArrayList(u32),
+) !void {
+    expected.clearRetainingCapacity();
+    try bpe.encode(
+        std.testing.allocator,
+        worker.model,
+        &worker.bpe_scratch,
+        bytes,
+        expected,
+    );
+    worker.ids_scratch.clearRetainingCapacity();
+    try encodePreToken(worker, bytes, .none, undefined);
+    try std.testing.expectEqualSlices(u32, expected.items, worker.ids_scratch.items);
+}
+
+fn expectReservedBlocksMatchGeneric(
+    model: *const test_model_module.Model,
+    text: []const u8,
+    comptime use_cache: bool,
+) !void {
+    const cache_capacity: usize = if (use_cache) 16 else 0;
+    var reference = try test_worker_module.Worker.init(
+        model,
+        .{ .cache_capacity = cache_capacity },
+    );
+    defer reference.deinit();
+    var actual = try test_worker_module.Worker.init(
+        model,
+        .{ .cache_capacity = cache_capacity },
+    );
+    defer actual.deinit();
+    var splits: std.ArrayList(scanner.Split) = .empty;
+    defer splits.deinit(std.testing.allocator);
+    try scanner.splitWithGrammar(
+        std.testing.allocator,
+        text,
+        .qwen,
+        &splits,
+    );
+    try std.testing.expect(splits.items.len > 2 * pre_token_block_max);
+
+    for (splits.items) |range| {
+        try encodePreToken(
+            &reference,
+            text[range.start..range.end],
+            .none,
+            undefined,
+        );
+    }
+    try encodeRanges(
+        &actual,
+        text,
+        splits.items,
+        false,
+        use_cache,
+        .none,
+        undefined,
+    );
+    try std.testing.expectEqualSlices(
+        u32,
+        reference.ids_scratch.items,
+        actual.ids_scratch.items,
+    );
+}
 
 fn createByteTableTestModel(
     allocator: std.mem.Allocator,
@@ -911,6 +1239,10 @@ test "single-byte fast path matches BPE with permuted byte ids" {
 
     for (0..256) |byte_index| {
         const bytes = [1]u8{@intCast(byte_index)};
+        const indexed_id = model.bytes_to_id.get(&bytes).?;
+        try std.testing.expectEqual(indexed_id, worker.single_byte_ids[byte_index]);
+        try std.testing.expectEqual(model.byte_to_id[byte_index], indexed_id);
+        try std.testing.expectEqualSlices(u8, &bytes, model.vocabString(indexed_id));
         expected.clearRetainingCapacity();
         try bpe.encode(
             std.testing.allocator,
@@ -948,6 +1280,252 @@ test "single-byte fast path matches BPE with permuted byte ids" {
         try encodeAppend(&worker, text, &reference_ids, false);
         try std.testing.expectEqualSlices(u32, reference_ids.items, actual_ids.items);
     }
+}
+
+test "certification rejects unreachable whole pieces and honors merge order" {
+    // Both models contain abc and all merge results. Moving b-c ahead of a-b
+    // makes abc unreachable because no a+bc merge exists; reversing that order
+    // certifies the same vocabulary entry without changing its bytes or id.
+    const pieces = [_][]const u8{ "ab", "abc", "bc" };
+    const unreachable_merges = [_]test_model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 258 },
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+    };
+    const unreachable_model = try createPiecesTestModel(
+        std.testing.allocator,
+        &pieces,
+        &unreachable_merges,
+    );
+    defer unreachable_model.deinit();
+    try std.testing.expect(unreachable_model.certified.contains(256));
+    try std.testing.expect(!unreachable_model.certified.contains(257));
+    try std.testing.expect(unreachable_model.certified.contains(258));
+
+    var unreachable_worker = try test_worker_module.Worker.init(
+        unreachable_model,
+        .{ .cache_capacity = 0 },
+    );
+    defer unreachable_worker.deinit();
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    try expectPreTokenMatchesBaseline(&unreachable_worker, "abc", &expected);
+    try std.testing.expectEqualSlices(u32, &.{ 'a', 258 }, expected.items);
+
+    const reachable_merges = [_]test_model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+    };
+    const reachable_model = try createPiecesTestModel(
+        std.testing.allocator,
+        &pieces,
+        &reachable_merges,
+    );
+    defer reachable_model.deinit();
+    try std.testing.expect(reachable_model.certified.contains(257));
+    var reachable_worker = try test_worker_module.Worker.init(
+        reachable_model,
+        .{ .cache_capacity = 0 },
+    );
+    defer reachable_worker.deinit();
+    try expectPreTokenMatchesBaseline(&reachable_worker, "abc", &expected);
+    try std.testing.expectEqualSlices(u32, &.{257}, expected.items);
+}
+
+test "certified shortcut handles arbitrary bytes and matches baseline BPE" {
+    // Leading spaces, embedded NULs, non-ASCII bytes, certified entries, and
+    // vocabulary members without a proving merge all exercise the same direct
+    // pretoken path. Exhaustive short strings add non-vocabulary fallbacks.
+    const pieces = [_][]const u8{
+        "ab",
+        "abc",
+        "bc",
+        " ab",
+        "a\x00",
+        "a\x00b",
+        "\xc3\xa9",
+        "unreachable",
+        "abcdefghijklmnopq",
+    };
+    const merges = [_]test_model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 258 },
+        .{ .left_id = ' ', .right_id = 256, .result_id = 259 },
+        .{ .left_id = 'a', .right_id = 0, .result_id = 260 },
+        .{ .left_id = 260, .right_id = 'b', .result_id = 261 },
+        .{ .left_id = 0xc3, .right_id = 0xa9, .result_id = 262 },
+    };
+    const model = try createPiecesTestModel(std.testing.allocator, &pieces, &merges);
+    defer model.deinit();
+    for (256..263) |piece_id| {
+        try std.testing.expect(model.certified.contains(@intCast(piece_id)));
+    }
+    try std.testing.expect(!model.certified.contains(263));
+    try std.testing.expect(!model.certified.contains(264));
+
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    for (pieces) |piece| try expectPreTokenMatchesBaseline(&worker, piece, &expected);
+
+    const alphabet = [_]u8{ 'a', 'b', 'c', ' ', 0, 0xc3, 0xa9, 0xff };
+    for (alphabet) |first| {
+        try expectPreTokenMatchesBaseline(&worker, &.{first}, &expected);
+        for (alphabet) |second| {
+            try expectPreTokenMatchesBaseline(&worker, &.{ first, second }, &expected);
+            for (alphabet) |third| {
+                try expectPreTokenMatchesBaseline(
+                    &worker,
+                    &.{ first, second, third },
+                    &expected,
+                );
+            }
+        }
+    }
+}
+
+test "reserved pretoken blocks match generic emission across block boundaries" {
+    // More than 1,200 mixed pretokens cross several reserve blocks. Independent
+    // workers keep the actual cache cold, so both cached and uncached runs also
+    // exercise reserved BPE emission rather than replaying reference cache hits.
+    const pieces = [_][]const u8{
+        "ab",
+        "abc",
+        "bc",
+        "a\x00",
+        "a\x00b",
+        "\xc3\xa9",
+        "unreachable",
+    };
+    const merges = [_]test_model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 258 },
+        .{ .left_id = 'a', .right_id = 0, .result_id = 259 },
+        .{ .left_id = 259, .right_id = 'b', .result_id = 260 },
+        .{ .left_id = 0xc3, .right_id = 0xa9, .result_id = 261 },
+    };
+    const model = try createPiecesTestModel(std.testing.allocator, &pieces, &merges);
+    defer model.deinit();
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    for (0..200) |_| {
+        try text.appendSlice(
+            std.testing.allocator,
+            "ab abc unreachable a\x00b \xc3\xa9 ",
+        );
+    }
+    try expectReservedBlocksMatchGeneric(model, text.items, false);
+    try expectReservedBlocksMatchGeneric(model, text.items, true);
+}
+
+test "certification observes the initial length ceiling" {
+    // A merge chain proves every prefix through seventeen bytes. Only lengths
+    // 2-16 are eligible in the initial table; the seventeen-byte entry retains
+    // generic BPE despite having an exactly matching whole-piece result.
+    const pieces = [_][]const u8{
+        "ab",
+        "abc",
+        "abcd",
+        "abcde",
+        "abcdef",
+        "abcdefg",
+        "abcdefgh",
+        "abcdefghi",
+        "abcdefghij",
+        "abcdefghijk",
+        "abcdefghijkl",
+        "abcdefghijklm",
+        "abcdefghijklmn",
+        "abcdefghijklmno",
+        "abcdefghijklmnop",
+        "abcdefghijklmnopq",
+    };
+    var merges: [pieces.len]test_model_module.Merge = undefined;
+    merges[0] = .{ .left_id = 'a', .right_id = 'b', .result_id = 256 };
+    for (1..pieces.len) |piece_index| {
+        merges[piece_index] = .{
+            .left_id = @intCast(255 + piece_index),
+            .right_id = @intCast('a' + piece_index + 1),
+            .result_id = @intCast(256 + piece_index),
+        };
+    }
+    const model = try createPiecesTestModel(std.testing.allocator, &pieces, &merges);
+    defer model.deinit();
+    for (0..15) |piece_index| {
+        try std.testing.expect(model.certified.contains(@intCast(256 + piece_index)));
+        try std.testing.expectEqual(
+            @as(u32, 1),
+            model.certified.certified_by_length[piece_index + 2],
+        );
+    }
+    try std.testing.expect(!model.certified.contains(271));
+    try std.testing.expectEqual(@as(u32, 15), model.certified.certified_count);
+
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    try expectPreTokenMatchesBaseline(&worker, pieces[pieces.len - 1], &expected);
+    try std.testing.expectEqualSlices(u32, &.{271}, expected.items);
+}
+
+test "duplicate vocabulary representations cannot be certified" {
+    // BytesToId is exact and unique, so ambiguous duplicate representations are
+    // rejected before model construction rather than resolved by certification.
+    const pieces = [_][]const u8{ "ab", "ab" };
+    var owned = try createPiecesTestData(std.testing.allocator, &pieces, &.{});
+    defer owned.deinit(std.testing.allocator);
+    try std.testing.expectError(
+        error.DuplicateEntry,
+        test_model_module.Model.createOwned(std.testing.allocator, owned),
+    );
+}
+
+test "added and ignore_merges entries stay outside certification" {
+    // An added id overlapping the ordinary vocabulary is not eligible. The
+    // independent ignore_merges path retains its historical whole-index lookup
+    // even when no BPE merge could certify the entry.
+    const pieces = [_][]const u8{"ab"};
+    const merges = [_]test_model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+    };
+    var added_owned = try createPiecesTestData(std.testing.allocator, &pieces, &merges);
+    errdefer added_owned.deinit(std.testing.allocator);
+    const content = try std.testing.allocator.dupe(u8, "ab");
+    errdefer std.testing.allocator.free(content);
+    const owned_added = try std.testing.allocator.alloc(test_model_module.AddedToken, 1);
+    errdefer std.testing.allocator.free(owned_added);
+    owned_added[0] = .{ .id = 256, .content = content, .special = true };
+    std.testing.allocator.free(added_owned.added);
+    added_owned.added = owned_added;
+    const added_model = try test_model_module.Model.createOwned(
+        std.testing.allocator,
+        added_owned,
+    );
+    defer added_model.deinit();
+    try std.testing.expectEqual(@as(u32, 0), added_model.certified.eligible_count);
+    try std.testing.expect(!added_model.certified.contains(256));
+
+    var ignore_owned = try createPiecesTestData(std.testing.allocator, &pieces, &.{});
+    errdefer ignore_owned.deinit(std.testing.allocator);
+    ignore_owned.ignore_merges = true;
+    const ignore_model = try test_model_module.Model.createOwned(
+        std.testing.allocator,
+        ignore_owned,
+    );
+    defer ignore_model.deinit();
+    try std.testing.expectEqual(@as(u32, 0), ignore_model.certified.certified_count);
+    var ignore_worker = try test_worker_module.Worker.init(
+        ignore_model,
+        .{ .cache_capacity = 0 },
+    );
+    defer ignore_worker.deinit();
+    ignore_worker.ids_scratch.clearRetainingCapacity();
+    try encodePreToken(&ignore_worker, "ab", .none, undefined);
+    try std.testing.expectEqualSlices(u32, &.{256}, ignore_worker.ids_scratch.items);
 }
 
 test "NFC identity and no-op normalizers borrow input gaps" {

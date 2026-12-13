@@ -38,6 +38,7 @@ pub const WorkerOptionsC = extern struct {
 
 const empty_bytes = [_]u8{};
 const empty_ids = [_]u32{};
+const empty_batch_texts = [_]worker_module.BatchText{};
 var empty_output_ids = [_]u32{};
 var empty_output_bytes = [_]u8{};
 
@@ -151,6 +152,18 @@ pub export fn zztok_worker_reset(worker: ?*WorkerHandle) void {
     if (worker) |handle| engine_module.reset(&handle.engine);
 }
 
+pub export fn zztok_worker_set_threads(
+    worker: ?*WorkerHandle,
+    thread_count: usize,
+) c_int {
+    const handle = worker orelse return ZZ_ERR_INVALID_ARG;
+    if (thread_count == 0) return ZZ_ERR_INVALID_ARG;
+    engine_module.setThreads(&handle.engine, thread_count) catch |err| {
+        return mapWorkerInitError(err);
+    };
+    return ZZ_OK;
+}
+
 fn createWorkerEngine(
     model_engine: *const engine_module.Engine,
     cache_capacity: usize,
@@ -199,6 +212,47 @@ pub export fn zztok_encode(
             setOptional(required_ids, required);
             return ZZ_ERR_SPACE_LEFT;
         }
+        return mapEncodeError(err);
+    };
+    switch (outcome) {
+        .ok => |written_ids| {
+            setOptional(out_len, written_ids);
+            return ZZ_OK;
+        },
+        .space_left => |required| {
+            setOptional(required_ids, required);
+            return ZZ_ERR_SPACE_LEFT;
+        },
+    }
+}
+
+pub export fn zztok_encode_batch(
+    worker: ?*WorkerHandle,
+    texts: ?[*]const worker_module.BatchText,
+    text_count: usize,
+    out_ids: ?[*]u32,
+    out_cap: usize,
+    out_len: ?*usize,
+    required_ids: ?*usize,
+) c_int {
+    clearBufferMetadata(out_len, required_ids);
+    const handle = worker orelse return ZZ_ERR_INVALID_ARG;
+    if (!validBufferLength(text_count, @sizeOf(worker_module.BatchText))) {
+        return ZZ_ERR_INVALID_ARG;
+    }
+    const batch = if (texts) |input|
+        input[0..text_count]
+    else if (text_count == 0)
+        &empty_batch_texts
+    else
+        return ZZ_ERR_INVALID_ARG;
+    const target = idsOutput(out_ids, out_cap) orelse return ZZ_ERR_INVALID_ARG;
+    for (batch) |text| {
+        const source = bytesInput(text.bytes, text.len) orelse return ZZ_ERR_INVALID_ARG;
+        if (!std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
+    }
+
+    const outcome = engine_module.encodeBatchSlice(&handle.engine, batch, target) catch |err| {
         return mapEncodeError(err);
     };
     switch (outcome) {
@@ -377,6 +431,18 @@ test "ABI rejects null handles without touching metadata outputs" {
         zztok_encode_count(null, null, 0, &count),
     );
     try std.testing.expectEqual(@as(usize, 0), count);
+    try std.testing.expectEqual(
+        ZZ_ERR_INVALID_ARG,
+        zztok_worker_set_threads(null, 2),
+    );
+    out_len = 99;
+    required = 99;
+    try std.testing.expectEqual(
+        ZZ_ERR_INVALID_ARG,
+        zztok_encode_batch(null, null, 0, null, 0, &out_len, &required),
+    );
+    try std.testing.expectEqual(@as(usize, 0), out_len);
+    try std.testing.expectEqual(@as(usize, 0), required);
 }
 
 test "ABI maps decode ids capacity UTF-8 and backend failures" {
@@ -508,6 +574,161 @@ test "ABI BPE model owns no cache and workers encode independently" {
         &required,
     ));
     try std.testing.expectEqualStrings("hello", &decoded);
+
+    try std.testing.expectEqual(ZZ_ERR_INVALID_ARG, zztok_worker_set_threads(worker, 0));
+    try std.testing.expectEqual(
+        ZZ_ERR_INVALID_ARG,
+        zztok_worker_set_threads(worker, worker_module.thread_count_max + 1),
+    );
+    const long_chunk = "abc abc can't you're 12345\r\n  <|im_start|>xyz!?";
+    var long_text: [32 * 1024]u8 = undefined;
+    for (&long_text, 0..) |*byte, index| byte.* = long_chunk[index % long_chunk.len];
+    var expected_long: std.ArrayList(u32) = .empty;
+    defer expected_long.deinit(std.testing.allocator);
+    var actual_long: std.ArrayList(u32) = .empty;
+    defer actual_long.deinit(std.testing.allocator);
+    var expected_batch: std.ArrayList(u32) = .empty;
+    defer expected_batch.deinit(std.testing.allocator);
+    var actual_batch: std.ArrayList(u32) = .empty;
+    defer actual_batch.deinit(std.testing.allocator);
+    const real_batch = [_]worker_module.BatchText{
+        .{ .bytes = "hello".ptr, .len = 5 },
+        .{ .bytes = "".ptr, .len = 0 },
+        .{ .bytes = &long_text, .len = long_text.len },
+    };
+    const invalid_utf8 = [_]u8{0xff};
+    const invalid_batch = [_]worker_module.BatchText{
+        .{ .bytes = "hello".ptr, .len = 5 },
+        .{ .bytes = &invalid_utf8, .len = invalid_utf8.len },
+        .{ .bytes = &long_text, .len = long_text.len },
+    };
+    for ([_]usize{ 1, 2, 4, 8 }) |thread_count| {
+        try std.testing.expectEqual(
+            ZZ_OK,
+            zztok_worker_set_threads(worker, thread_count),
+        );
+        switch (worker.?.engine) {
+            .bpe_byte_level => |bpe| {
+                if (bpe.worker.parallel_state) |state| state.min_bytes = 0;
+            },
+            else => return error.WrongFamily,
+        }
+        try std.testing.expectEqual(ZZ_ERR_SPACE_LEFT, zztok_encode(
+            worker,
+            "hello",
+            5,
+            null,
+            0,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 0), out_len);
+        try std.testing.expectEqual(@as(usize, 1), required);
+        ids[0] = 0xdeadbeef;
+        try std.testing.expectEqual(ZZ_OK, zztok_encode(
+            worker,
+            "hello",
+            5,
+            &ids,
+            ids.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 1), out_len);
+        try std.testing.expectEqual(@as(u32, 14556), ids[0]);
+
+        var long_count: usize = 0;
+        try std.testing.expectEqual(ZZ_OK, zztok_encode_count(
+            worker,
+            &long_text,
+            long_text.len,
+            &long_count,
+        ));
+        try actual_long.resize(std.testing.allocator, long_count);
+        try std.testing.expectEqual(ZZ_OK, zztok_encode(
+            worker,
+            &long_text,
+            long_text.len,
+            actual_long.items.ptr,
+            actual_long.items.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(long_count, out_len);
+        if (thread_count == 1) {
+            try expected_long.appendSlice(std.testing.allocator, actual_long.items);
+        } else {
+            try std.testing.expectEqualSlices(u32, expected_long.items, actual_long.items);
+        }
+
+        expected_batch.clearRetainingCapacity();
+        try expected_batch.append(std.testing.allocator, 14556);
+        try expected_batch.appendSlice(std.testing.allocator, expected_long.items);
+        try std.testing.expectEqual(ZZ_ERR_SPACE_LEFT, zztok_encode_batch(
+            worker,
+            &real_batch,
+            real_batch.len,
+            null,
+            0,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 0), out_len);
+        try std.testing.expectEqual(expected_batch.items.len, required);
+        try actual_batch.resize(std.testing.allocator, required);
+        @memset(actual_batch.items, 0xdeadbeef);
+        try std.testing.expectEqual(ZZ_OK, zztok_encode_batch(
+            worker,
+            &real_batch,
+            real_batch.len,
+            actual_batch.items.ptr,
+            actual_batch.items.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(expected_batch.items.len, out_len);
+        try std.testing.expectEqualSlices(u32, expected_batch.items, actual_batch.items);
+
+        out_len = 99;
+        required = 99;
+        try std.testing.expectEqual(ZZ_OK, zztok_encode_batch(
+            worker,
+            null,
+            0,
+            null,
+            0,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(usize, 0), out_len);
+        try std.testing.expectEqual(@as(usize, 0), required);
+        var invalid_output: [1]u32 = .{0xdeadbeef};
+        try std.testing.expectEqual(ZZ_ERR_INVALID_ARG, zztok_encode(
+            worker,
+            &invalid_utf8,
+            invalid_utf8.len,
+            &invalid_output,
+            invalid_output.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(u32, 0xdeadbeef), invalid_output[0]);
+        try std.testing.expectEqual(@as(usize, 0), out_len);
+        try std.testing.expectEqual(@as(usize, 0), required);
+        try std.testing.expectEqual(ZZ_ERR_INVALID_ARG, zztok_encode_batch(
+            worker,
+            &invalid_batch,
+            invalid_batch.len,
+            &invalid_output,
+            invalid_output.len,
+            &out_len,
+            &required,
+        ));
+        try std.testing.expectEqual(@as(u32, 0xdeadbeef), invalid_output[0]);
+        try std.testing.expectEqual(@as(usize, 0), out_len);
+        try std.testing.expectEqual(@as(usize, 0), required);
+        zztok_worker_reset(worker);
+    }
 }
 
 test "ABI workerless families honor encode count decode and capacity" {

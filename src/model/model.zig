@@ -1,7 +1,9 @@
 const std = @import("std");
 
 const index = @import("index.zig");
+const certified_module = @import("certified.zig");
 
+pub const Certified = certified_module.Certified;
 pub const PairRank = index.PairRank;
 pub const BytesToId = index.BytesToId;
 pub const DensePairRank = index.DensePairRank;
@@ -139,6 +141,8 @@ pub const Model = struct {
     bytes_to_id: *const BytesToId,
     dense_pair_rank: *const DensePairRank,
     boundary_bitmap: *const BoundaryBitmap,
+    /// Set bits prove that ordinary BPE emits exactly the indexed whole piece.
+    certified: Certified,
 
     /// Unicode scalar value to original byte; 0xffff marks an unmapped value.
     byte_inverse: [512]u16,
@@ -242,9 +246,14 @@ pub const Model = struct {
             .bytes_to_id = bytes_index,
             .dense_pair_rank = dense_pair_rank,
             .boundary_bitmap = boundary_bitmap,
+            .certified = Certified.empty(),
             .byte_inverse = canonical_byte_inverse,
             .added_by_id = owned.added,
             .allocator = allocator,
+        };
+        self.certified = certified_module.build(allocator, self) catch |err| {
+            allocator.destroy(self);
+            return err;
         };
         return self;
     }
@@ -262,6 +271,7 @@ pub const Model = struct {
 
     pub fn deinit(self: *Model) void {
         const allocator = self.allocator;
+        self.certified.deinit(allocator);
         @constCast(self.boundary_bitmap).deinit();
         @constCast(self.dense_pair_rank).deinit();
         @constCast(self.bytes_to_id).deinit();

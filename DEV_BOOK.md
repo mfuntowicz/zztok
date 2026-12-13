@@ -1295,6 +1295,52 @@ two-line check — the entire 25% win came from believing an
 output-cardinality bound (~90% single-ID pretokens) enough to build a
 proof table, and from measuring away two "obvious" follow-ups (#4, #2).
 
+### 2026-12-13 - Wave 3: loop specialization, batch fan-out, and the two open gates
+
+Union state after three parallel-agent waves (all six models 5/5
+verified, suite 168/168):
+- T1 encode: zztok median 59.48 MB/s (58.81-63.71, 5 trials) vs tokie
+  69.10 — gap narrowed 1.54x -> 1.24x -> 1.18x -> 1.16x. NOT met.
+- T8 scaling: zztok native batch 1T 68.1 -> 2T 108.5 -> 4T 175.5 ->
+  8T 229.1 (3.36x, 42% efficiency) vs tokie 351.1. NOT met.
+
+What landed:
+- #3 encodeGap specialization: per-gap comptime-selected cache/merge
+  mode, bounded 256-range blocks with source-span byte reserves and
+  unchecked emission; bpe.encodeReserved propagates the capacity
+  guarantee through every kernel; checked fallback + .space_left intact
+  for nonordinary models. Attribution +3.5% end-to-end.
+- Algorithm default DECISION: incremental_flat looked 32% faster on the
+  rebuilt residual trace standalone (12.43 vs 18.30 ms) but measured
+  52.17 MB/s end-to-end vs adaptive_tiny 57.75 — the residual stage is
+  too small a slice for the standalone win to survive dispatch and
+  locality costs. adaptive_tiny stays default. Lesson: standalone kernel
+  passes do not transfer; only end-to-end trials decide defaults.
+- Wave 2B native batch fan-out: encode_batch distributes whole texts
+  across pool lanes (each lane a full serial Worker, per-lane spans
+  prefix-summed, ordered concatenation); has_native_batch=true; the
+  driver's native-threads timing runs through encode_batch — that is
+  why the scaling curve was flat until now. Differential at widths
+  1/2/4/8 over 132 mixed texts + threshold-boundary members.
+- Post-certification residual trace (BpeKernel): 77,113 pretokens,
+  70.7% in 5-16 B, only 0.79% >16 B — a rare-vocab workload. Kernel
+  ranking flipped (tiny_local now beats adaptive_tiny) but no threshold
+  crossover demonstrated. #5 (hash-lookup reduction) justified: 516,018
+  hash lookups at 33.73% miss + 5.43 candidates/merge on the residual.
+
+T8 diagnosis: per-lane efficiency 79% (2T) -> 68% (4T) -> 42% (8T).
+tokie holds ~71% per lane at its own width. The loss is per-text fixed
+cost + shared-model bandwidth contention at 10 KiB chunks, not the BPE
+kernel itself. Next wave: profile the batch path, cut per-text fixed
+cost (also a T1 lever), and re-measure.
+
+Blog angle: two "wins" died on end-to-end measurement this wave — the
+incremental-flat default (standalone 32% faster, end-to-end 8% slower)
+and the 8 KiB batch threshold (faster on paper, 54.51 -> 46.79 at 8T).
+The certification bitset's 91.6% hit rate made the residual BPE workload
+small enough that kernel-level wins no longer move the needle; the
+remaining fight is per-text overhead and memory contention.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
