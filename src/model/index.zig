@@ -304,6 +304,14 @@ pub const PairRank = struct {
         const key = pairKey(left_id, right_id);
         const wide_mask: u64 = @intCast(self.mask);
         if (self.packed_layout) {
+            // Audit #5 P0: the packed payload (left << 18) | right performs no
+            // width validation at lookup time. An oversized right operand shifts
+            // into the left field, so e.g. (0, 5 << 18) would match a stored
+            // (5, 0) — and linear probing always reaches the single entry,
+            // returning its rank instead of NONE. Construction validates merge
+            // operands; lookups must enforce the same width.
+            const wide_id_max: u32 = @intCast(packed_id_mask);
+            if (left_id > wide_id_max or right_id > wide_id_max) return NONE;
             var slot: usize = @intCast(hashPairKey(key) & wide_mask);
             const pair_payload = (@as(u64, left_id) << packed_id_bits) | right_id;
             var probes: usize = 0;
@@ -622,6 +630,33 @@ test "wide PairRank fallback preserves rank zero and absent keys" {
     try std.testing.expect(!pair_rank.packed_layout);
     try std.testing.expectEqual(@as(u32, 0), pair_rank.rank(wide_id, 0));
     try std.testing.expectEqual(NONE, pair_rank.rank(0, wide_id));
+}
+
+test "packed lookup rejects out-of-width operand ids (payload aliasing guard)" {
+    // Audit #5 P0: the packed payload (left << 18) | right has no width
+    // validation at lookup time. A query whose right operand exceeds the
+    // 18-bit field shifts into the left field, so (0, 5 << 18) produces the
+    // same payload as a stored (5, 0) — and linear probing always reaches
+    // the single entry, returning its rank instead of NONE. The width guard
+    // must reject the query before payload comparison.
+    const merges = [_]Merge{
+        .{ .left_id = 5, .right_id = 0, .result_id = 0 },
+    };
+    const pair_rank = try PairRank.build(std.testing.allocator, &merges);
+    defer pair_rank.deinit();
+    try std.testing.expect(pair_rank.packed_layout);
+
+    // The stored pair still resolves to rank zero.
+    try std.testing.expectEqual(@as(u32, 0), pair_rank.rank(5, 0));
+    // The aliasing query must be rejected by the width guard, not matched.
+    const oversized_right: u32 = @as(u32, 5) << packed_id_bits;
+    try std.testing.expectEqual(NONE, pair_rank.rank(0, oversized_right));
+    // The guard is symmetric: an oversized left operand is rejected too.
+    try std.testing.expectEqual(NONE, pair_rank.rank(oversized_right, 0));
+    // Width-in-range absent keys remain NONE, and the max in-range ids work.
+    try std.testing.expectEqual(NONE, pair_rank.rank(5, 1));
+    const max_id: u32 = @intCast(packed_id_mask);
+    try std.testing.expectEqual(NONE, pair_rank.rank(max_id, max_id));
 }
 
 test "indexes use exact keys and bytes on lookup" {
