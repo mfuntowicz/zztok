@@ -43,24 +43,9 @@ pub const Job = struct {
 /// jobs. Null selects the existing serial path for non-ASCII input; ASCII gaps
 /// need no normalization under every supported normalizer.
 pub fn encodeIntoScratch(worker: anytype, text: []const u8) !?usize {
-    return encodeIntoScratchImpl(worker, text, false);
-}
-
-pub fn encodeIntoScratchValidUtf8(worker: anytype, text: []const u8) !?usize {
-    return encodeIntoScratchImpl(worker, text, true);
-}
-
-fn encodeIntoScratchImpl(
-    worker: anytype,
-    text: []const u8,
-    comptime trusted_utf8: bool,
-) !?usize {
     const state = worker.parallel_state orelse return null;
     if (text.len > std.math.maxInt(u32)) return error.Unsupported;
-    const text_is_ascii = if (comptime trusted_utf8)
-        scanner.isAscii(text)
-    else
-        try scanner.validateUtf8WithAsciiProof(text, true);
+    const text_is_ascii = try scanner.validateUtf8WithAsciiProof(text, true);
     if (!text_is_ascii) return null;
 
     worker.added_events.clearRetainingCapacity();
@@ -116,21 +101,6 @@ pub fn encodeBatchIntoScratch(
     worker: anytype,
     texts: []const BatchText,
 ) !usize {
-    return encodeBatchIntoScratchImpl(worker, texts, false);
-}
-
-pub fn encodeBatchIntoScratchValidUtf8(
-    worker: anytype,
-    texts: []const BatchText,
-) !usize {
-    return encodeBatchIntoScratchImpl(worker, texts, true);
-}
-
-fn encodeBatchIntoScratchImpl(
-    worker: anytype,
-    texts: []const BatchText,
-    comptime trusted_utf8: bool,
-) !usize {
     std.debug.assert(texts.len >= 2);
     const state = worker.parallel_state.?;
     state.jobs.clearRetainingCapacity();
@@ -157,7 +127,6 @@ fn encodeBatchIntoScratchImpl(
                 run_context.texts,
                 lane_index,
                 job_index,
-                trusted_utf8,
             );
         }
     };
@@ -218,7 +187,6 @@ fn encodeBatchJob(
     texts: []const BatchText,
     lane_index: usize,
     job_index: usize,
-    comptime trusted_utf8: bool,
 ) void {
     const state = worker.parallel_state.?;
     const job = &state.jobs.items[job_index];
@@ -226,18 +194,11 @@ fn encodeBatchJob(
     job.lane_index = lane_index;
     job.id_start = lane.worker.ids_scratch.items.len;
     job.id_count = 0;
-    const result = if (comptime trusted_utf8)
-        encode_pipeline.encodeAppendToScratchValidUtf8(
-            &lane.worker,
-            batchTextBytes(texts[job.piece_start]),
-        )
-    else
-        encode_pipeline.encodeAppendToScratch(
-            &lane.worker,
-            batchTextBytes(texts[job.piece_start]),
-            true,
-        );
-    result catch |err| {
+    encode_pipeline.encodeAppendToScratch(
+        &lane.worker,
+        batchTextBytes(texts[job.piece_start]),
+        true,
+    ) catch |err| {
         std.debug.assert(lane.worker.ids_scratch.items.len == job.id_start);
         job.failure = err;
         return;

@@ -72,16 +72,7 @@ pub fn encodeSlice(
     out: []u32,
     use_ascii_proof: bool,
 ) !SliceOutcome {
-    return encodeSliceImpl(worker, text, out, .none, undefined, false, use_ascii_proof);
-}
-
-/// Encode text whose UTF-8 validity has already been established by the caller.
-pub fn encodeSliceValidUtf8(
-    worker: anytype,
-    text: []const u8,
-    out: []u32,
-) !SliceOutcome {
-    return encodeSliceImpl(worker, text, out, .none, undefined, true, true);
+    return encodeSliceImpl(worker, text, out, .none, undefined, use_ascii_proof);
 }
 
 /// Profile the production path without adding counter or clock traffic to
@@ -103,7 +94,6 @@ pub fn encodeSliceProfiled(
         out,
         mode,
         .{ .io = io, .stats = stats },
-        false,
         use_ascii_proof,
     );
 }
@@ -114,7 +104,6 @@ fn encodeSliceImpl(
     out: []u32,
     comptime mode: ProfileMode,
     context: ProfileContext,
-    comptime trusted_utf8: bool,
     use_ascii_proof: bool,
 ) !SliceOutcome {
     const total_start = profileNow(mode, context);
@@ -125,7 +114,6 @@ fn encodeSliceImpl(
         true,
         mode,
         context,
-        trusted_utf8,
         use_ascii_proof,
     );
     if (required > out.len) return .{ .space_left = required };
@@ -141,31 +129,12 @@ pub fn encodeAppend(
     out: *std.ArrayList(u32),
     use_ascii_proof: bool,
 ) !void {
-    return encodeAppendImpl(worker, text, out, false, use_ascii_proof);
-}
-
-pub fn encodeAppendValidUtf8(
-    worker: anytype,
-    text: []const u8,
-    out: *std.ArrayList(u32),
-) !void {
-    return encodeAppendImpl(worker, text, out, true, true);
-}
-
-fn encodeAppendImpl(
-    worker: anytype,
-    text: []const u8,
-    out: *std.ArrayList(u32),
-    comptime trusted_utf8: bool,
-    use_ascii_proof: bool,
-) !void {
     const required = try encodeIntoScratch(
         worker,
         text,
         true,
         .none,
         undefined,
-        trusted_utf8,
         use_ascii_proof,
     );
     std.debug.assert(required == worker.ids_scratch.items.len);
@@ -180,22 +149,6 @@ pub fn encodeAppendToScratch(
     text: []const u8,
     use_ascii_proof: bool,
 ) !void {
-    return encodeAppendToScratchImpl(worker, text, false, use_ascii_proof);
-}
-
-pub fn encodeAppendToScratchValidUtf8(
-    worker: anytype,
-    text: []const u8,
-) !void {
-    return encodeAppendToScratchImpl(worker, text, true, true);
-}
-
-fn encodeAppendToScratchImpl(
-    worker: anytype,
-    text: []const u8,
-    comptime trusted_utf8: bool,
-    use_ascii_proof: bool,
-) !void {
     const original_len = worker.ids_scratch.items.len;
     errdefer worker.ids_scratch.items.len = original_len;
     _ = try encodeIntoScratch(
@@ -204,7 +157,6 @@ fn encodeAppendToScratchImpl(
         false,
         .none,
         undefined,
-        trusted_utf8,
         use_ascii_proof,
     );
 }
@@ -214,14 +166,7 @@ pub fn count(
     text: []const u8,
     use_ascii_proof: bool,
 ) !usize {
-    return encodeIntoScratch(worker, text, true, .none, undefined, false, use_ascii_proof);
-}
-
-pub fn countValidUtf8(
-    worker: anytype,
-    text: []const u8,
-) !usize {
-    return encodeIntoScratch(worker, text, true, .none, undefined, true, true);
+    return encodeIntoScratch(worker, text, true, .none, undefined, use_ascii_proof);
 }
 
 /// Run the complete encode semantics into worker-owned id scratch. Returning
@@ -233,14 +178,10 @@ fn encodeIntoScratch(
     comptime reset_output: bool,
     comptime mode: ProfileMode,
     context: ProfileContext,
-    comptime trusted_utf8: bool,
     use_ascii_proof: bool,
 ) !usize {
     const validation_start = profileNow(mode, context);
-    const text_is_ascii = if (comptime trusted_utf8)
-        scanner.isAscii(text)
-    else
-        try scanner.validateUtf8WithAsciiProof(text, use_ascii_proof);
+    const text_is_ascii = try scanner.validateUtf8WithAsciiProof(text, use_ascii_proof);
     profileRecord(mode, context, .validation, validation_start);
     worker.added_events.clearRetainingCapacity();
     if (comptime reset_output) worker.ids_scratch.clearRetainingCapacity();

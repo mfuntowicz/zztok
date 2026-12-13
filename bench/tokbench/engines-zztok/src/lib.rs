@@ -38,9 +38,7 @@ extern "C" {
         out_worker: *mut *mut ZztokWorkerOpaque,
     ) -> ZzStatus;
     fn zztok_worker_destroy(worker: *mut ZztokWorkerOpaque);
-    // Engine::encode supplies &str, so its bytes satisfy the trusted UTF-8
-    // precondition and remain borrowed for exactly the duration of the call.
-    fn zztok_encode_valid_utf8(
+    fn zztok_encode(
         worker: *mut ZztokWorkerOpaque,
         text: *const u8,
         text_len: usize,
@@ -197,7 +195,7 @@ impl Engine for Adapter {
             let mut written = 0usize;
             let mut required = 0usize;
             let status = unsafe {
-                zztok_encode_valid_utf8(
+                zztok_encode(
                     self.worker(),
                     text.as_ptr(),
                     text.len(),
@@ -209,31 +207,23 @@ impl Engine for Adapter {
             };
 
             if status == ZZ_OK {
-                assert!(
-                    written <= available,
-                    "zztok_encode_valid_utf8 overfilled its output"
-                );
+                assert!(written <= available, "zztok_encode overfilled its output");
                 unsafe { out.set_len(previous_len + written) };
                 return;
             }
             if status != ZZ_ERR_SPACE_LEFT {
-                panic!(
-                    "zztok_encode_valid_utf8 failed with {}",
-                    status_description(status)
-                );
+                panic!("zztok_encode failed with {}", status_description(status));
             }
             if retries == MAX_ENCODE_RETRIES {
                 panic!(
-                    "zztok_encode_valid_utf8 still requested space after \
-                     {MAX_ENCODE_RETRIES} retries: \
+                    "zztok_encode still requested space after {MAX_ENCODE_RETRIES} retries: \
                      {required} ids required for {} text bytes",
                     text.len()
                 );
             }
             if required <= available {
                 panic!(
-                    "zztok_encode_valid_utf8 returned ZZ_ERR_SPACE_LEFT although {required} \
-                     ids fit in \
+                    "zztok_encode returned ZZ_ERR_SPACE_LEFT although {required} ids fit in \
                      {available} slots"
                 );
             }

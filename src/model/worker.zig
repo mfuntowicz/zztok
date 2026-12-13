@@ -449,40 +449,16 @@ pub const Worker = struct {
     }
 
     pub fn encodeSlice(self: *Worker, text: []const u8, out: []u32) !SliceOutcome {
-        return encodeSliceImpl(self, text, out, false);
-    }
-
-    pub fn encodeSliceValidUtf8(
-        self: *Worker,
-        text: []const u8,
-        out: []u32,
-    ) !SliceOutcome {
-        return encodeSliceImpl(self, text, out, true);
-    }
-
-    fn encodeSliceImpl(
-        self: *Worker,
-        text: []const u8,
-        out: []u32,
-        comptime trusted_utf8: bool,
-    ) !SliceOutcome {
         self.lockLifecycle();
         defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             if (text.len >= state.min_bytes) {
-                const result = if (comptime trusted_utf8)
-                    parallel.encodeIntoScratchValidUtf8(self, text)
-                else
-                    parallel.encodeIntoScratch(self, text);
-                if (try result) |required| {
+                if (try parallel.encodeIntoScratch(self, text)) |required| {
                     if (required > out.len) return .{ .space_left = required };
                     @memcpy(out[0..required], self.ids_scratch.items);
                     return .{ .ok = required };
                 }
             }
-        }
-        if (comptime trusted_utf8) {
-            return encode_pipeline.encodeSliceValidUtf8(self, text, out);
         }
         return encode_pipeline.encodeSlice(self, text, out, true);
     }
@@ -511,31 +487,11 @@ pub const Worker = struct {
         texts: []const BatchText,
         out: []u32,
     ) !SliceOutcome {
-        return encodeBatchSliceImpl(self, texts, out, false);
-    }
-
-    pub fn encodeBatchSliceValidUtf8(
-        self: *Worker,
-        texts: []const BatchText,
-        out: []u32,
-    ) !SliceOutcome {
-        return encodeBatchSliceImpl(self, texts, out, true);
-    }
-
-    fn encodeBatchSliceImpl(
-        self: *Worker,
-        texts: []const BatchText,
-        out: []u32,
-        comptime trusted_utf8: bool,
-    ) !SliceOutcome {
         self.lockLifecycle();
         defer self.unlockLifecycle();
         self.batch_ids_scratch.clearRetainingCapacity();
         if (self.parallel_state != null and texts.len >= 2) {
-            const required = if (comptime trusted_utf8)
-                try parallel.encodeBatchIntoScratchValidUtf8(self, texts)
-            else
-                try parallel.encodeBatchIntoScratch(self, texts);
+            const required = try parallel.encodeBatchIntoScratch(self, texts);
             if (required > out.len) return .{ .space_left = required };
             @memcpy(out[0..required], self.batch_ids_scratch.items);
             return .{ .ok = required };
@@ -543,20 +499,12 @@ pub const Worker = struct {
 
         // Tiny batches bypass both fan-out and intra-text range parallelism.
         for (texts) |text| {
-            if (comptime trusted_utf8) {
-                try encode_pipeline.encodeAppendValidUtf8(
-                    self,
-                    parallel.batchTextBytes(text),
-                    &self.batch_ids_scratch,
-                );
-            } else {
-                try encode_pipeline.encodeAppend(
-                    self,
-                    parallel.batchTextBytes(text),
-                    &self.batch_ids_scratch,
-                    true,
-                );
-            }
+            try encode_pipeline.encodeAppend(
+                self,
+                parallel.batchTextBytes(text),
+                &self.batch_ids_scratch,
+                true,
+            );
         }
         const required = self.batch_ids_scratch.items.len;
         if (required > out.len) return .{ .space_left = required };
@@ -565,30 +513,13 @@ pub const Worker = struct {
     }
 
     pub fn count(self: *Worker, text: []const u8) !usize {
-        return countImpl(self, text, false);
-    }
-
-    pub fn countValidUtf8(self: *Worker, text: []const u8) !usize {
-        return countImpl(self, text, true);
-    }
-
-    fn countImpl(
-        self: *Worker,
-        text: []const u8,
-        comptime trusted_utf8: bool,
-    ) !usize {
         self.lockLifecycle();
         defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             if (text.len >= state.min_bytes) {
-                const result = if (comptime trusted_utf8)
-                    parallel.encodeIntoScratchValidUtf8(self, text)
-                else
-                    parallel.encodeIntoScratch(self, text);
-                if (try result) |required| return required;
+                if (try parallel.encodeIntoScratch(self, text)) |required| return required;
             }
         }
-        if (comptime trusted_utf8) return encode_pipeline.countValidUtf8(self, text);
         return encode_pipeline.count(self, text, true);
     }
 

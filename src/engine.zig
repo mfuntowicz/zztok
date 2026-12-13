@@ -193,23 +193,8 @@ pub fn decode(
 /// Non-BPE families materialize into temporary storage because their module
 /// APIs are allocating-only. No count-only shortcut is claimed for them.
 pub fn count(engine: *Engine, text: []const u8) !usize {
-    return countImpl(engine, text, false);
-}
-
-pub fn countValidUtf8(engine: *Engine, text: []const u8) !usize {
-    return countImpl(engine, text, true);
-}
-
-fn countImpl(
-    engine: *Engine,
-    text: []const u8,
-    comptime trusted_utf8: bool,
-) !usize {
     switch (engine.*) {
-        .bpe_byte_level => |bpe| {
-            if (comptime trusted_utf8) return bpe.worker.countValidUtf8(text);
-            return bpe.worker.count(text);
-        },
+        .bpe_byte_level => |bpe| return bpe.worker.count(text),
         .wordpiece, .unigram_sentencepiece => {
             var ids: std.ArrayList(u32) = .empty;
             defer ids.deinit(getAllocator(engine));
@@ -224,29 +209,9 @@ pub fn encodeBatchSlice(
     texts: []const worker_module.BatchText,
     out_ids: []u32,
 ) !SliceOutcome {
-    return encodeBatchSliceImpl(engine, texts, out_ids, false);
-}
-
-pub fn encodeBatchSliceValidUtf8(
-    engine: *Engine,
-    texts: []const worker_module.BatchText,
-    out_ids: []u32,
-) !SliceOutcome {
-    return encodeBatchSliceImpl(engine, texts, out_ids, true);
-}
-
-fn encodeBatchSliceImpl(
-    engine: *Engine,
-    texts: []const worker_module.BatchText,
-    out_ids: []u32,
-    comptime trusted_utf8: bool,
-) !SliceOutcome {
     switch (engine.*) {
         .bpe_byte_level => |bpe| {
-            const outcome = if (comptime trusted_utf8)
-                try bpe.worker.encodeBatchSliceValidUtf8(texts, out_ids)
-            else
-                try bpe.worker.encodeBatchSlice(texts, out_ids);
+            const outcome = try bpe.worker.encodeBatchSlice(texts, out_ids);
             return switch (outcome) {
                 .ok => |written| .{ .ok = written },
                 .space_left => |required| .{ .space_left = required },
@@ -261,29 +226,9 @@ pub fn encodeSlice(
     text: []const u8,
     out_ids: []u32,
 ) !SliceOutcome {
-    return encodeSliceImpl(engine, text, out_ids, false);
-}
-
-pub fn encodeSliceValidUtf8(
-    engine: *Engine,
-    text: []const u8,
-    out_ids: []u32,
-) !SliceOutcome {
-    return encodeSliceImpl(engine, text, out_ids, true);
-}
-
-fn encodeSliceImpl(
-    engine: *Engine,
-    text: []const u8,
-    out_ids: []u32,
-    comptime trusted_utf8: bool,
-) !SliceOutcome {
     switch (engine.*) {
         .bpe_byte_level => |bpe| {
-            const outcome = if (comptime trusted_utf8)
-                try bpe.worker.encodeSliceValidUtf8(text, out_ids)
-            else
-                try bpe.worker.encodeSlice(text, out_ids);
+            const outcome = try bpe.worker.encodeSlice(text, out_ids);
             return switch (outcome) {
                 .ok => |written| .{ .ok = written },
                 .space_left => |required| .{ .space_left = required },
