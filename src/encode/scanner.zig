@@ -68,7 +68,7 @@ const contraction_alternatives = [_][]const u8{
 
 const utf8_validation_block_len = 32;
 
-const QwenByteClass = enum {
+const AsciiByteClass = enum {
     letter,
     digit,
     space,
@@ -78,15 +78,8 @@ const QwenByteClass = enum {
     high_bit,
 };
 
-const QwenRunClass = enum {
-    letter,
-    punctuation,
-    whitespace,
-    newline,
-};
-
-fn buildQwenByteClasses() [256]QwenByteClass {
-    var table: [256]QwenByteClass = undefined;
+fn buildAsciiByteClasses() [256]AsciiByteClass {
+    var table: [256]AsciiByteClass = undefined;
     for (&table, 0..) |*class, byte| {
         class.* = switch (byte) {
             'A'...'Z', 'a'...'z' => .letter,
@@ -101,18 +94,36 @@ fn buildQwenByteClasses() [256]QwenByteClass {
     return table;
 }
 
-const qwen_byte_classes = buildQwenByteClasses();
+const ascii_byte_classes = buildAsciiByteClasses();
 
 // Short English words stay scalar; vector classification is reserved for runs
 // with enough remaining bytes to amortize block setup.
-const qwen_run_scalar_prefix = 4;
-const qwen_run_simd_min = 16;
+const ascii_run_scalar_prefix = 4;
+const ascii_run_simd_min = 16;
 
 /// Validate without normalizing or changing the input. This is separate from
 /// split because added-token contents must be validated even when they are
 /// removed before the grammar runs.
 pub fn validateUtf8(text: []const u8) error{InvalidUtf8}!void {
     _ = try validateUtf8WithAsciiProof(text, true);
+}
+
+/// Classify ASCII without repeating UTF-8 validation when the caller has
+/// already established validity. This proof still selects NFC bypass and
+/// parallel eligibility; it is not a validation substitute on checked paths.
+pub fn isAscii(text: []const u8) bool {
+    const Block = @Vector(utf8_validation_block_len, u8);
+    var index: usize = 0;
+    while (text.len - index >= utf8_validation_block_len) {
+        const block: Block = text[index..][0..utf8_validation_block_len].*;
+        const non_ascii = block >= @as(Block, @splat(0x80));
+        if (@reduce(.Or, non_ascii)) return false;
+        index += utf8_validation_block_len;
+    }
+    for (text[index..]) |byte| {
+        if (byte >= 0x80) return false;
+    }
+    return true;
 }
 
 /// Validate UTF-8 and return whether every byte is ASCII. Vector blocks skip
@@ -234,7 +245,7 @@ fn splitDeepseek(
 ) !void {
     var digit_splits: std.ArrayList(Split) = .empty;
     defer digit_splits.deinit(allocator);
-    try splitIsolated(
+    try splitIsolatedOptions(
         allocator,
         text,
         .deepseek_digits,
@@ -248,7 +259,7 @@ fn splitDeepseek(
     for (digit_splits.items) |range| {
         const base_offset: usize = range.start;
         const piece = text[range.start..range.end];
-        try splitIsolated(
+        try splitIsolatedOptions(
             allocator,
             piece,
             .deepseek_cjk,
@@ -261,7 +272,7 @@ fn splitDeepseek(
     for (cjk_splits.items) |range| {
         const base_offset: usize = range.start;
         const piece = text[range.start..range.end];
-        try splitIsolated(
+        try splitIsolatedOptions(
             allocator,
             piece,
             .deepseek_general,
@@ -304,16 +315,31 @@ fn splitFullyMatched(
         const start = index;
         const match_end = (try switch (stage) {
             .qwen => matchQwenFast(text, index, use_simd),
-            .gpt2 => matchGpt2(text, index, use_simd),
-            .llama3 => matchLlama3(text, index, use_simd),
-            .deepseek_digits => numberRunEnd(text, index, .triple, use_simd),
-            .deepseek_cjk => cjkRunEnd(text, index),
-            .deepseek_general => matchDeepseekGeneral(text, index, use_simd),
+            .gpt2 => matchGpt2Fast(text, index, use_simd),
+            .llama3 => matchLlama3Fast(text, index, use_simd),
+            .deepseek_digits => matchDeepseekDigitsFast(text, index, use_simd),
+            .deepseek_cjk => matchDeepseekCjkFast(text, index),
+            .deepseek_general => matchDeepseekGeneralFast(text, index, use_simd),
         }) orelse return error.Unsupported;
         std.debug.assert(match_end > start);
         std.debug.assert(match_end <= text.len);
         try appendRange(allocator, base_offset, start, match_end, out);
         index = match_end;
+    }
+}
+
+fn splitIsolatedOptions(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    comptime stage: Stage,
+    base_offset: usize,
+    out: *std.ArrayList(Split),
+    use_simd: bool,
+) !void {
+    if (use_simd) {
+        try splitIsolated(allocator, text, stage, base_offset, out, true);
+    } else {
+        try splitIsolated(allocator, text, stage, base_offset, out, false);
     }
 }
 
@@ -323,10 +349,10 @@ fn splitFullyMatched(
 fn splitIsolated(
     allocator: std.mem.Allocator,
     text: []const u8,
-    stage: Stage,
+    comptime stage: Stage,
     base_offset: usize,
     out: *std.ArrayList(Split),
-    use_simd: bool,
+    comptime use_simd: bool,
 ) !void {
     var index: usize = 0;
     var gap_start: usize = 0;
@@ -366,14 +392,19 @@ fn appendRange(
     });
 }
 
-fn matchAt(stage: Stage, text: []const u8, index: usize, use_simd: bool) !?usize {
+fn matchAt(
+    comptime stage: Stage,
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?usize {
     return switch (stage) {
-        .qwen => matchQwen(text, index, use_simd),
-        .gpt2 => matchGpt2(text, index, use_simd),
-        .llama3 => matchLlama3(text, index, use_simd),
-        .deepseek_digits => numberRunEnd(text, index, .triple, use_simd),
-        .deepseek_cjk => cjkRunEnd(text, index),
-        .deepseek_general => matchDeepseekGeneral(text, index, use_simd),
+        .qwen => matchQwenFast(text, index, use_simd),
+        .gpt2 => matchGpt2Fast(text, index, use_simd),
+        .llama3 => matchLlama3Fast(text, index, use_simd),
+        .deepseek_digits => matchDeepseekDigitsFast(text, index, use_simd),
+        .deepseek_cjk => matchDeepseekCjkFast(text, index),
+        .deepseek_general => matchDeepseekGeneralFast(text, index, use_simd),
     };
 }
 
@@ -412,56 +443,71 @@ fn matchDeepseekGeneral(text: []const u8, index: usize, use_simd: bool) !?usize 
     return end;
 }
 
-fn qwenByteInRun(byte: u8, comptime run_class: QwenRunClass) bool {
+fn asciiByteInRun(byte: u8, comptime run_class: scanner_simd.RunClass) bool {
     return switch (run_class) {
-        .letter => qwen_byte_classes[byte] == .letter,
-        .punctuation => switch (qwen_byte_classes[byte]) {
+        .letter, .letter_or_mark => ascii_byte_classes[byte] == .letter,
+        .number => ascii_byte_classes[byte] == .digit,
+        .punct_like => switch (ascii_byte_classes[byte]) {
             .punctuation, .apostrophe => true,
             else => false,
         },
-        .whitespace => switch (qwen_byte_classes[byte]) {
+        .white_space => switch (ascii_byte_classes[byte]) {
             .space, .other_whitespace => true,
             else => false,
         },
-        .newline => byte == '\r' or byte == '\n',
+        .cr_lf => byte == '\r' or byte == '\n',
     };
 }
 
-fn qwenAsciiRunEnd(
+fn asciiRunEnd(
     text: []const u8,
     start: usize,
-    comptime run_class: QwenRunClass,
+    comptime run_class: scanner_simd.RunClass,
     comptime use_simd: bool,
 ) usize {
     std.debug.assert(start <= text.len);
     var cursor = start;
     var prefix_count: usize = 0;
-    while (prefix_count < qwen_run_scalar_prefix) : (prefix_count += 1) {
+    while (prefix_count < ascii_run_scalar_prefix) : (prefix_count += 1) {
         if (cursor == text.len) return cursor;
-        if (!qwenByteInRun(text[cursor], run_class)) return cursor;
+        if (!asciiByteInRun(text[cursor], run_class)) return cursor;
         cursor += 1;
     }
 
     if (use_simd) {
-        if (text.len - cursor >= qwen_run_simd_min) {
-            if (qwenByteInRun(text[cursor], run_class)) {
-                const simd_class: scanner_simd.RunClass = switch (run_class) {
-                    .letter => .letter,
-                    .punctuation => .punct_like,
-                    .whitespace => .white_space,
-                    .newline => .cr_lf,
-                };
-                return scanner_simd.runEnd(text, cursor, text.len, simd_class);
+        if (text.len - cursor >= ascii_run_simd_min) {
+            if (asciiByteInRun(text[cursor], run_class)) {
+                return scanner_simd.runEnd(text, cursor, text.len, run_class);
             }
             return cursor;
         }
     }
 
     while (cursor < text.len) {
-        if (!qwenByteInRun(text[cursor], run_class)) break;
+        if (!asciiByteInRun(text[cursor], run_class)) break;
         cursor += 1;
     }
     return cursor;
+}
+
+fn asciiLetterRunEndFast(
+    text: []const u8,
+    letter_start: usize,
+    comptime grammar: LetterGrammar,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(letter_start < text.len);
+    std.debug.assert(ascii_byte_classes[text[letter_start]] == .letter);
+    const run_class: scanner_simd.RunClass = switch (grammar) {
+        .qwen, .deepseek => .letter_or_mark,
+        .gpt2, .llama3 => .letter,
+    };
+    const end = asciiRunEnd(text, letter_start, run_class, use_simd);
+    if (end < text.len) {
+        // A non-ASCII letter or mark can extend the Unicode letter production.
+        if (ascii_byte_classes[text[end]] == .high_bit) return null;
+    }
+    return end;
 }
 
 fn qwenLetterRunEndFast(
@@ -469,14 +515,31 @@ fn qwenLetterRunEndFast(
     letter_start: usize,
     comptime use_simd: bool,
 ) ?usize {
-    std.debug.assert(letter_start < text.len);
-    std.debug.assert(qwen_byte_classes[text[letter_start]] == .letter);
-    const end = qwenAsciiRunEnd(text, letter_start, .letter, use_simd);
-    if (end < text.len) {
-        // A non-ASCII letter or mark can extend Qwen's letter production.
-        if (qwen_byte_classes[text[end]] == .high_bit) return null;
+    return asciiLetterRunEndFast(text, letter_start, .qwen, use_simd);
+}
+
+fn asciiPunctuationEndFast(
+    text: []const u8,
+    punctuation_start: usize,
+    comptime grammar: PunctuationGrammar,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(grammar != .deepseek);
+    std.debug.assert(punctuation_start < text.len);
+    std.debug.assert(asciiByteInRun(text[punctuation_start], .punct_like));
+    const punctuation_end = asciiRunEnd(
+        text,
+        punctuation_start,
+        .punct_like,
+        use_simd,
+    );
+    if (punctuation_end < text.len) {
+        // Unicode properties have different priorities, so restart on them.
+        if (ascii_byte_classes[text[punctuation_end]] == .high_bit) return null;
     }
-    return end;
+    // GPT-2 has no trailing newline class. Qwen and Llama attach exactly CR/LF.
+    if (grammar == .gpt2) return punctuation_end;
+    return asciiRunEnd(text, punctuation_end, .cr_lf, use_simd);
 }
 
 fn qwenPunctuationEndFast(
@@ -484,22 +547,33 @@ fn qwenPunctuationEndFast(
     punctuation_start: usize,
     comptime use_simd: bool,
 ) ?usize {
-    std.debug.assert(punctuation_start < text.len);
-    std.debug.assert(qwenByteInRun(text[punctuation_start], .punctuation));
-    const punctuation_end = qwenAsciiRunEnd(
-        text,
-        punctuation_start,
-        .punctuation,
-        use_simd,
-    );
-    if (punctuation_end < text.len) {
-        // Unicode punctuation, letters, marks, and whitespace have different
-        // priorities, so only the reference matcher can disambiguate this edge.
-        if (qwen_byte_classes[text[punctuation_end]] == .high_bit) return null;
+    return asciiPunctuationEndFast(text, punctuation_start, .qwen, use_simd);
+}
+
+fn asciiWhiteSpaceEndFast(
+    text: []const u8,
+    index: usize,
+    comptime has_newline_alternative: bool,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(index < text.len);
+    std.debug.assert(asciiByteInRun(text[index], .white_space));
+    const end = asciiRunEnd(text, index, .white_space, use_simd);
+    if (end < text.len) {
+        // Unicode whitespace can extend the run and change its backtracking.
+        if (ascii_byte_classes[text[end]] == .high_bit) return null;
     }
-    // Qwen attaches exactly CR and LF after a punctuation run. A following
-    // non-ASCII scalar cannot extend that explicit ASCII class.
-    return qwenAsciiRunEnd(text, punctuation_end, .newline, use_simd);
+
+    if (has_newline_alternative) {
+        var cursor = end;
+        while (cursor > index) {
+            cursor -= 1;
+            if (text[cursor] == '\r' or text[cursor] == '\n') return cursor + 1;
+        }
+    }
+    if (end == text.len) return end;
+    if (end - index > 1) return end - 1;
+    return end;
 }
 
 fn qwenWhiteSpaceEndFast(
@@ -507,22 +581,7 @@ fn qwenWhiteSpaceEndFast(
     index: usize,
     comptime use_simd: bool,
 ) ?usize {
-    std.debug.assert(index < text.len);
-    std.debug.assert(qwenByteInRun(text[index], .whitespace));
-    const end = qwenAsciiRunEnd(text, index, .whitespace, use_simd);
-    if (end < text.len) {
-        // Unicode whitespace can extend the run and change its backtracking.
-        if (qwen_byte_classes[text[end]] == .high_bit) return null;
-    }
-
-    var cursor = end;
-    while (cursor > index) {
-        cursor -= 1;
-        if (text[cursor] == '\r' or text[cursor] == '\n') return cursor + 1;
-    }
-    if (end == text.len) return end;
-    if (end - index > 1) return end - 1;
-    return end;
+    return asciiWhiteSpaceEndFast(text, index, true, use_simd);
 }
 
 fn qwenAsciiContractionEnd(text: []const u8, index: usize) ?usize {
@@ -557,7 +616,7 @@ fn qwenApostropheEndFast(
     if (qwenAsciiContractionEnd(text, index)) |end| return end;
     const next_index = index + 1;
     if (next_index < text.len) {
-        if (qwen_byte_classes[text[next_index]] == .letter) {
+        if (ascii_byte_classes[text[next_index]] == .letter) {
             return qwenLetterRunEndFast(text, next_index, use_simd);
         }
     }
@@ -571,7 +630,7 @@ fn qwenPunctuationOrLetterEndFast(
 ) ?usize {
     const next_index = index + 1;
     if (next_index < text.len) {
-        if (qwen_byte_classes[text[next_index]] == .letter) {
+        if (ascii_byte_classes[text[next_index]] == .letter) {
             return qwenLetterRunEndFast(text, next_index, use_simd);
         }
     }
@@ -586,7 +645,7 @@ fn qwenSpaceOrWhiteSpaceEndFast(
     const first = text[index];
     const next_index = index + 1;
     if (next_index < text.len) {
-        const next_class = qwen_byte_classes[text[next_index]];
+        const next_class = ascii_byte_classes[text[next_index]];
         if (next_class == .letter) {
             // Qwen permits one non-CR/LF prefix before its letter run.
             if (first != '\r' and first != '\n') {
@@ -611,7 +670,7 @@ fn matchQwenFast(
     comptime use_simd: bool,
 ) !?usize {
     std.debug.assert(index < text.len);
-    const end: ?usize = switch (qwen_byte_classes[text[index]]) {
+    const end: ?usize = switch (ascii_byte_classes[text[index]]) {
         .letter => qwenLetterRunEndFast(text, index, use_simd),
         .digit => index + 1, // Qwen's Number production is exactly one scalar.
         .space, .other_whitespace => qwenSpaceOrWhiteSpaceEndFast(
@@ -627,6 +686,358 @@ fn matchQwenFast(
     // Every ambiguous edge restarts the complete reference cascade at the
     // original token start; no partially scanned fast-path state is reused.
     return matchQwen(text, index, use_simd);
+}
+
+fn asciiContractionEnd(
+    text: []const u8,
+    index: usize,
+    comptime fold_case: bool,
+) ?usize {
+    std.debug.assert(index < text.len);
+    std.debug.assert(text[index] == '\'');
+    const second_index = index + 1;
+    if (second_index == text.len) return null;
+    const second = if (fold_case)
+        lowerAscii(text[second_index])
+    else
+        text[second_index];
+    switch (second) {
+        's', 't', 'm', 'd' => return second_index + 1,
+        'r', 'v' => {
+            const third_index = second_index + 1;
+            if (third_index < text.len) {
+                const third = if (fold_case)
+                    lowerAscii(text[third_index])
+                else
+                    text[third_index];
+                if (third == 'e') return third_index + 1;
+            }
+        },
+        'l' => {
+            const third_index = second_index + 1;
+            if (third_index < text.len) {
+                const third = if (fold_case)
+                    lowerAscii(text[third_index])
+                else
+                    text[third_index];
+                if (third == 'l') return third_index + 1;
+            }
+        },
+        else => {},
+    }
+    return null;
+}
+
+fn gpt2NumberRunEndFast(
+    text: []const u8,
+    number_start: usize,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(number_start < text.len);
+    std.debug.assert(ascii_byte_classes[text[number_start]] == .digit);
+    const end = asciiRunEnd(text, number_start, .number, use_simd);
+    if (end < text.len) {
+        if (ascii_byte_classes[text[end]] == .high_bit) return null;
+    }
+    return end;
+}
+
+fn asciiTripleNumberRunEndFast(text: []const u8, number_start: usize) ?usize {
+    std.debug.assert(number_start < text.len);
+    std.debug.assert(ascii_byte_classes[text[number_start]] == .digit);
+    var cursor = number_start;
+    while (cursor < text.len) {
+        if (cursor - number_start == 3) return cursor;
+        if (ascii_byte_classes[text[cursor]] != .digit) break;
+        cursor += 1;
+    }
+    if (cursor < text.len) {
+        if (ascii_byte_classes[text[cursor]] == .high_bit) return null;
+    }
+    return cursor;
+}
+
+fn gpt2SpaceOrWhiteSpaceEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(text[index] == ' ');
+    const next_index = index + 1;
+    if (next_index < text.len) {
+        switch (ascii_byte_classes[text[next_index]]) {
+            .letter => return asciiLetterRunEndFast(text, next_index, .gpt2, use_simd),
+            .digit => return gpt2NumberRunEndFast(text, next_index, use_simd),
+            .punctuation, .apostrophe => return asciiPunctuationEndFast(
+                text,
+                next_index,
+                .gpt2,
+                use_simd,
+            ),
+            else => {},
+        }
+    }
+    return asciiWhiteSpaceEndFast(text, index, false, use_simd);
+}
+
+fn gpt2ApostropheEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) ?usize {
+    if (asciiContractionEnd(text, index, false)) |end| return end;
+    return asciiPunctuationEndFast(text, index, .gpt2, use_simd);
+}
+
+fn matchGpt2Fast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?usize {
+    std.debug.assert(index < text.len);
+    const end: ?usize = switch (ascii_byte_classes[text[index]]) {
+        .letter => asciiLetterRunEndFast(text, index, .gpt2, use_simd),
+        .digit => gpt2NumberRunEndFast(text, index, use_simd),
+        .space => gpt2SpaceOrWhiteSpaceEndFast(text, index, use_simd),
+        .apostrophe => gpt2ApostropheEndFast(text, index, use_simd),
+        .punctuation => asciiPunctuationEndFast(text, index, .gpt2, use_simd),
+        .other_whitespace => asciiWhiteSpaceEndFast(text, index, false, use_simd),
+        .high_bit => null,
+    };
+    if (end) |match_end| return match_end;
+    return matchGpt2(text, index, use_simd);
+}
+
+fn llama3ApostropheEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) ?usize {
+    if (asciiContractionEnd(text, index, true)) |end| return end;
+    const next_index = index + 1;
+    if (next_index < text.len) {
+        if (ascii_byte_classes[text[next_index]] == .letter) {
+            return asciiLetterRunEndFast(text, next_index, .llama3, use_simd);
+        }
+    }
+    return asciiPunctuationEndFast(text, index, .llama3, use_simd);
+}
+
+fn llama3PunctuationOrLetterEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) ?usize {
+    const next_index = index + 1;
+    if (next_index < text.len) {
+        if (ascii_byte_classes[text[next_index]] == .letter) {
+            return asciiLetterRunEndFast(text, next_index, .llama3, use_simd);
+        }
+    }
+    return asciiPunctuationEndFast(text, index, .llama3, use_simd);
+}
+
+fn llama3SpaceOrWhiteSpaceEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) ?usize {
+    const first = text[index];
+    const next_index = index + 1;
+    if (next_index < text.len) {
+        const next_class = ascii_byte_classes[text[next_index]];
+        if (next_class == .letter) {
+            if (first != '\r' and first != '\n') {
+                return asciiLetterRunEndFast(text, next_index, .llama3, use_simd);
+            }
+        }
+        if (first == ' ') {
+            switch (next_class) {
+                .punctuation, .apostrophe => return asciiPunctuationEndFast(
+                    text,
+                    next_index,
+                    .llama3,
+                    use_simd,
+                ),
+                else => {},
+            }
+        }
+    }
+    return asciiWhiteSpaceEndFast(text, index, true, use_simd);
+}
+
+fn matchLlama3Fast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?usize {
+    std.debug.assert(index < text.len);
+    const end: ?usize = switch (ascii_byte_classes[text[index]]) {
+        .letter => asciiLetterRunEndFast(text, index, .llama3, use_simd),
+        .digit => asciiTripleNumberRunEndFast(text, index),
+        .space, .other_whitespace => llama3SpaceOrWhiteSpaceEndFast(
+            text,
+            index,
+            use_simd,
+        ),
+        .apostrophe => llama3ApostropheEndFast(text, index, use_simd),
+        .punctuation => llama3PunctuationOrLetterEndFast(text, index, use_simd),
+        .high_bit => null,
+    };
+    if (end) |match_end| return match_end;
+    return matchLlama3(text, index, use_simd);
+}
+
+fn matchDeepseekDigitsFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?usize {
+    std.debug.assert(index < text.len);
+    if (text[index] < 0x80) {
+        // Most English positions cannot begin this stage. Reject them before
+        // UTF-8 decoding and the Unicode number-range search.
+        if (ascii_byte_classes[text[index]] != .digit) return null;
+        if (asciiTripleNumberRunEndFast(text, index)) |end| return end;
+    }
+    return numberRunEnd(text, index, .triple, use_simd);
+}
+
+fn matchDeepseekCjkFast(text: []const u8, index: usize) !?usize {
+    std.debug.assert(index < text.len);
+    if (text[index] < 0x80) return null;
+    return cjkRunEnd(text, index);
+}
+
+fn deepseekPunctuationWordEndFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) usize {
+    std.debug.assert(index + 1 < text.len);
+    std.debug.assert(isDeepseekAsciiPunctuation(text[index]));
+    std.debug.assert(ascii_byte_classes[text[index + 1]] == .letter);
+    // This production is explicitly [A-Za-z]+, so a non-ASCII suffix ends it
+    // directly instead of making the general Unicode letter production ambiguous.
+    return asciiRunEnd(text, index + 1, .letter, use_simd);
+}
+
+fn deepseekPunctuationEndFast(
+    text: []const u8,
+    punctuation_start: usize,
+    comptime use_simd: bool,
+) ?usize {
+    std.debug.assert(punctuation_start < text.len);
+    std.debug.assert(isDeepseekAsciiPunctuation(text[punctuation_start]));
+    var cursor = punctuation_start;
+    while (cursor < text.len) {
+        if (!isDeepseekAsciiPunctuation(text[cursor])) break;
+        cursor += 1;
+    }
+    if (cursor < text.len) {
+        if (ascii_byte_classes[text[cursor]] == .high_bit) return null;
+    }
+    return asciiRunEnd(text, cursor, .cr_lf, use_simd);
+}
+
+fn matchDeepseekGeneralFast(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+) !?usize {
+    std.debug.assert(index < text.len);
+    const first = text[index];
+    const next_index = index + 1;
+    switch (ascii_byte_classes[first]) {
+        .letter => {
+            if (asciiLetterRunEndFast(text, index, .deepseek, use_simd)) |end| {
+                return end;
+            }
+        },
+        .digit => {
+            // A digit is a legal optional letter prefix in the isolated general
+            // grammar, although the earlier digit stage normally prevents it.
+            if (next_index == text.len) return null;
+            const next_class = ascii_byte_classes[text[next_index]];
+            if (next_class == .letter) {
+                if (asciiLetterRunEndFast(text, next_index, .deepseek, use_simd)) |end| {
+                    return end;
+                }
+            } else {
+                if (next_class != .high_bit) return null;
+            }
+        },
+        .space, .other_whitespace => {
+            if (next_index < text.len) {
+                const next_class = ascii_byte_classes[text[next_index]];
+                if (next_class == .letter) {
+                    if (first != '\r' and first != '\n') {
+                        if (asciiLetterRunEndFast(
+                            text,
+                            next_index,
+                            .deepseek,
+                            use_simd,
+                        )) |end| {
+                            return end;
+                        }
+                        return matchDeepseekGeneral(text, index, use_simd);
+                    }
+                }
+                if (next_class == .high_bit) {
+                    return matchDeepseekGeneral(text, index, use_simd);
+                }
+                if (first == ' ') {
+                    switch (next_class) {
+                        .punctuation, .apostrophe => {
+                            // The shared class includes controls, unlike DeepSeek P/S.
+                            if (isDeepseekAsciiPunctuation(text[next_index])) {
+                                if (deepseekPunctuationEndFast(
+                                    text,
+                                    next_index,
+                                    use_simd,
+                                )) |end| {
+                                    return end;
+                                }
+                            }
+                            return matchDeepseekGeneral(text, index, use_simd);
+                        },
+                        else => {},
+                    }
+                }
+            }
+            if (asciiWhiteSpaceEndFast(text, index, true, use_simd)) |end| return end;
+        },
+        .apostrophe, .punctuation => {
+            if (isDeepseekAsciiPunctuation(first)) {
+                if (next_index < text.len) {
+                    if (ascii_byte_classes[text[next_index]] == .letter) {
+                        return deepseekPunctuationWordEndFast(text, index, use_simd);
+                    }
+                }
+                if (deepseekPunctuationEndFast(text, index, use_simd)) |end| return end;
+            } else {
+                // ASCII controls are not P/S, but one can prefix a letter run.
+                if (next_index == text.len) return null;
+                const next_class = ascii_byte_classes[text[next_index]];
+                if (next_class == .letter) {
+                    if (asciiLetterRunEndFast(
+                        text,
+                        next_index,
+                        .deepseek,
+                        use_simd,
+                    )) |end| {
+                        return end;
+                    }
+                } else {
+                    if (next_class != .high_bit) return null;
+                }
+            }
+        },
+        .high_bit => {},
+    }
+    // Restart the complete ordered cascade whenever Unicode or a failed ASCII
+    // prefix makes the selected alternative ambiguous.
+    return matchDeepseekGeneral(text, index, use_simd);
 }
 
 fn decodeAt(text: []const u8, index: usize) error{InvalidUtf8}!Decoded {
@@ -1066,15 +1477,27 @@ fn expectGrammarSplitTexts(
     try std.testing.expectEqual(text.len, covered);
 }
 
-fn splitQwenReference(
+fn matchReferenceAt(comptime stage: Stage, text: []const u8, index: usize) !?usize {
+    return switch (stage) {
+        .qwen => matchQwen(text, index, false),
+        .gpt2 => matchGpt2(text, index, false),
+        .llama3 => matchLlama3(text, index, false),
+        .deepseek_digits => numberRunEnd(text, index, .triple, false),
+        .deepseek_cjk => cjkRunEnd(text, index),
+        .deepseek_general => matchDeepseekGeneral(text, index, false),
+    };
+}
+
+fn splitFullyMatchedReference(
     allocator: std.mem.Allocator,
     text: []const u8,
+    comptime stage: Stage,
     out: *std.ArrayList(Split),
 ) !void {
     var index: usize = 0;
     while (index < text.len) {
         const start = index;
-        const match_end = (try matchQwen(text, start, false)) orelse
+        const match_end = (try matchReferenceAt(stage, text, start)) orelse
             return error.Unsupported;
         std.debug.assert(match_end > start);
         std.debug.assert(match_end <= text.len);
@@ -1083,11 +1506,93 @@ fn splitQwenReference(
     }
 }
 
+fn splitIsolatedReference(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    comptime stage: Stage,
+    base_offset: usize,
+    out: *std.ArrayList(Split),
+) !void {
+    var index: usize = 0;
+    var gap_start: usize = 0;
+    while (index < text.len) {
+        if (try matchReferenceAt(stage, text, index)) |match_end| {
+            std.debug.assert(match_end > index);
+            std.debug.assert(match_end <= text.len);
+            if (gap_start < index) {
+                try appendRange(allocator, base_offset, gap_start, index, out);
+            }
+            try appendRange(allocator, base_offset, index, match_end, out);
+            index = match_end;
+            gap_start = match_end;
+        } else {
+            const decoded = try decodeAt(text, index);
+            index += decoded.len;
+        }
+    }
+    if (gap_start < text.len) {
+        try appendRange(allocator, base_offset, gap_start, text.len, out);
+    }
+}
+
+fn splitDeepseekReference(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(Split),
+) !void {
+    var digit_splits: std.ArrayList(Split) = .empty;
+    defer digit_splits.deinit(allocator);
+    try splitIsolatedReference(allocator, text, .deepseek_digits, 0, &digit_splits);
+
+    var cjk_splits: std.ArrayList(Split) = .empty;
+    defer cjk_splits.deinit(allocator);
+    for (digit_splits.items) |range| {
+        const base_offset: usize = range.start;
+        const piece = text[range.start..range.end];
+        try splitIsolatedReference(
+            allocator,
+            piece,
+            .deepseek_cjk,
+            base_offset,
+            &cjk_splits,
+        );
+    }
+
+    for (cjk_splits.items) |range| {
+        const base_offset: usize = range.start;
+        const piece = text[range.start..range.end];
+        try splitIsolatedReference(
+            allocator,
+            piece,
+            .deepseek_general,
+            base_offset,
+            out,
+        );
+    }
+}
+
+fn splitGrammarReference(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    grammar: Grammar,
+    out: *std.ArrayList(Split),
+) !void {
+    switch (grammar) {
+        .qwen => try splitFullyMatchedReference(allocator, text, .qwen, out),
+        .gpt2 => try splitFullyMatchedReference(allocator, text, .gpt2, out),
+        .llama3 => try splitFullyMatchedReference(allocator, text, .llama3, out),
+        .deepseek_v4 => try splitDeepseekReference(allocator, text, out),
+    }
+}
+
 fn expectSameSplits(grammar: Grammar, text: []const u8) !void {
+    var reference_splits: std.ArrayList(Split) = .empty;
+    defer reference_splits.deinit(std.testing.allocator);
     var scalar_splits: std.ArrayList(Split) = .empty;
     defer scalar_splits.deinit(std.testing.allocator);
     var simd_splits: std.ArrayList(Split) = .empty;
     defer simd_splits.deinit(std.testing.allocator);
+    try splitGrammarReference(std.testing.allocator, text, grammar, &reference_splits);
     try splitWithGrammarOptions(
         std.testing.allocator,
         text,
@@ -1102,27 +1607,8 @@ fn expectSameSplits(grammar: Grammar, text: []const u8) !void {
         &simd_splits,
         .{ .use_simd = true },
     );
-    if (grammar == .qwen) {
-        var reference_splits: std.ArrayList(Split) = .empty;
-        defer reference_splits.deinit(std.testing.allocator);
-        try splitQwenReference(std.testing.allocator, text, &reference_splits);
-        try std.testing.expectEqualSlices(
-            Split,
-            reference_splits.items,
-            scalar_splits.items,
-        );
-        try std.testing.expectEqualSlices(
-            Split,
-            reference_splits.items,
-            simd_splits.items,
-        );
-    } else {
-        try std.testing.expectEqualSlices(
-            Split,
-            scalar_splits.items,
-            simd_splits.items,
-        );
-    }
+    try std.testing.expectEqualSlices(Split, reference_splits.items, scalar_splits.items);
+    try std.testing.expectEqualSlices(Split, reference_splits.items, simd_splits.items);
 }
 
 fn expectExhaustiveCoverage(
@@ -1132,6 +1618,8 @@ fn expectExhaustiveCoverage(
 ) !void {
     var splits: std.ArrayList(Split) = .empty;
     defer splits.deinit(std.testing.allocator);
+    var reference_splits: std.ArrayList(Split) = .empty;
+    defer reference_splits.deinit(std.testing.allocator);
     var scalar_splits: std.ArrayList(Split) = .empty;
     defer scalar_splits.deinit(std.testing.allocator);
 
@@ -1153,8 +1641,15 @@ fn expectExhaustiveCoverage(
             }
             const text = encoded[0..encoded_len];
             splits.clearRetainingCapacity();
+            reference_splits.clearRetainingCapacity();
             scalar_splits.clearRetainingCapacity();
             try splitWithGrammar(std.testing.allocator, text, grammar, &splits);
+            try splitGrammarReference(
+                std.testing.allocator,
+                text,
+                grammar,
+                &reference_splits,
+            );
             try splitWithGrammarOptions(
                 std.testing.allocator,
                 text,
@@ -1162,7 +1657,12 @@ fn expectExhaustiveCoverage(
                 &scalar_splits,
                 .{ .use_simd = false },
             );
-            try std.testing.expectEqualSlices(Split, scalar_splits.items, splits.items);
+            try std.testing.expectEqualSlices(
+                Split,
+                reference_splits.items,
+                scalar_splits.items,
+            );
+            try std.testing.expectEqualSlices(Split, reference_splits.items, splits.items);
             var covered: usize = 0;
             for (splits.items) |range| {
                 try std.testing.expectEqual(@as(u32, @intCast(covered)), range.start);
@@ -1189,6 +1689,7 @@ fn expectUtf8ValidationMatchesScalar(text: []const u8) !void {
         try validateUtf8(text);
         const actual_ascii = try validateUtf8WithAsciiProof(text, true);
         try std.testing.expectEqual(expected_ascii, actual_ascii);
+        try std.testing.expectEqual(expected_ascii, isAscii(text));
         const disabled_proof = try validateUtf8WithAsciiProof(text, false);
         try std.testing.expect(!disabled_proof);
     } else |validation_error| {
@@ -1561,6 +2062,176 @@ test "DeepSeek CJK edges and Isolated gaps retain exact input spans" {
     });
 }
 
+test "GPT-2 ASCII fast path matches reference ranges at adversarial boundaries" {
+    // Case-sensitive contractions, all three optional space prefixes, Unicode
+    // continuation, and punctuation without newline attachment restart exactly
+    // at the original token start whenever the ASCII proof ends ambiguously.
+    const inputs = [_][]const u8{
+        "",
+        "a",
+        " a",
+        "  a",
+        "a ",
+        "  ",
+        "1",
+        " 1",
+        "1234567890",
+        "1\u{00B2}2",
+        "12\u{00B2}",
+        "123\u{00B2}",
+        "'s",
+        "'S",
+        "'re",
+        "'Re",
+        "'LL",
+        "'st",
+        "!'s",
+        " 's",
+        "\r\n",
+        "...\r\n  ",
+        " ...\r\n ",
+        "!abc",
+        "!abcé",
+        "abcé",
+        "abc\u{0301}",
+        "abc\u{00B2}",
+        "abc\u{00A0}def",
+        "!é",
+        "!\u{0301}",
+        "\u{00A0}hello",
+        "\x00a",
+        "\x00\x00a",
+        "a\r\nb",
+    };
+    for (inputs) |text| try expectSameSplits(.gpt2, text);
+
+    var bytes: [128]u8 = undefined;
+    for (0..49) |letter_count| {
+        @memset(bytes[0..letter_count], 'a');
+        bytes[letter_count] = ' ';
+        const digit_start = letter_count + 1;
+        @memset(bytes[digit_start..][0..24], '1');
+        const punctuation_start = digit_start + 24;
+        @memcpy(bytes[punctuation_start..][0..3], "...");
+        const mark_start = punctuation_start + 3;
+        @memcpy(bytes[mark_start..][0..2], "\u{0301}");
+        bytes[mark_start + 2] = 'z';
+        try expectSameSplits(.gpt2, bytes[0 .. mark_start + 3]);
+    }
+}
+
+test "Llama ASCII fast path preserves contractions and numeric length caps" {
+    // Non-ASCII numbers immediately before and after the three-scalar cap
+    // distinguish a byte-capped shortcut from the actual Unicode production.
+    const inputs = [_][]const u8{
+        "",
+        "a",
+        " a",
+        "\tword",
+        "\rword",
+        "\nword",
+        "1234567890",
+        "12\u{00B2}",
+        "123\u{00B2}",
+        "1234\u{00B2}",
+        "1\u{00B2}23",
+        "123\u{00B2}4",
+        "'s",
+        "'S",
+        "'VeX",
+        "'x",
+        "'\u{017F}s",
+        "!'s",
+        " 's",
+        "...abc\r\n",
+        " ...\r\n ",
+        "abcé",
+        "abc\u{0301}",
+        "a\u{0301}\u{0302}b",
+        "abc\u{00A0}def",
+        "!é",
+        "!\u{0301}",
+        "\u{00A0}hello",
+        "\x00a",
+        "\x00\x00a",
+    };
+    for (inputs) |text| try expectSameSplits(.llama3, text);
+    try expectGrammarSplitTexts(.llama3, "123\u{00B2}4", &.{
+        "123", "\u{00B2}4",
+    });
+
+    var bytes: [128]u8 = undefined;
+    for (0..49) |letter_count| {
+        @memset(bytes[0..letter_count], 'a');
+        const digit_start = letter_count;
+        @memset(bytes[digit_start..][0..24], '1');
+        const punctuation_start = digit_start + 24;
+        @memcpy(bytes[punctuation_start..][0..6], "... \r\n");
+        const mark_start = punctuation_start + 6;
+        @memcpy(bytes[mark_start..][0..2], "\u{0301}");
+        bytes[mark_start + 2] = 'b';
+        try expectSameSplits(.llama3, bytes[0 .. mark_start + 3]);
+    }
+}
+
+test "DeepSeek ASCII fast paths preserve staged and numeric edge semantics" {
+    // The digit-stage cases cross the three-number cap in both directions.
+    // Punctuation+ASCII-word cases also prove that its explicit ASCII suffix
+    // ends before a non-ASCII scalar instead of joining the general letter run.
+    const inputs = [_][]const u8{
+        "",
+        "a",
+        " abc",
+        "\tabc",
+        "\rabc",
+        "\nabc",
+        "1a",
+        "11a",
+        "1234567890",
+        "12\u{00B2}",
+        "123\u{00B2}",
+        "1234\u{00B2}",
+        "1\u{00B2}23",
+        "123\u{00B2}4",
+        "!hello",
+        "!helloé",
+        "!hello\u{0301}",
+        " !hello",
+        "!!!\r\n  ",
+        "!abc\r\n",
+        "'st",
+        "'\u{017F}s",
+        "\x00\x01a",
+        "\x00é",
+        "\x00\u{0301}a",
+        "abcé",
+        "abc\u{0301}",
+        "abc\u{00A0}def",
+        "!é",
+        "!\u{0301}",
+        "!中文",
+        "中文abc123カタカナ",
+    };
+    for (inputs) |text| try expectSameSplits(.deepseek_v4, text);
+    try expectGrammarSplitTexts(.deepseek_v4, " !hello", &.{ " !", "hello" });
+
+    var bytes: [128]u8 = undefined;
+    for (0..65) |digit_count| {
+        @memset(bytes[0..digit_count], '1');
+        @memcpy(bytes[digit_count..][0..2], "\u{00B2}");
+        bytes[digit_count + 2] = 'a';
+        try expectSameSplits(.deepseek_v4, bytes[0 .. digit_count + 3]);
+    }
+    for (0..49) |letter_count| {
+        bytes[0] = '!';
+        @memset(bytes[1..][0..letter_count], 'a');
+        const mark_start = letter_count + 1;
+        @memcpy(bytes[mark_start..][0..2], "\u{0301}");
+        bytes[mark_start + 2] = 'z';
+        try expectSameSplits(.deepseek_v4, bytes[0 .. mark_start + 3]);
+    }
+}
+
 test "whitespace backtracking consumes scalars and observes each gap end" {
     // NBSP is one scalar despite its two UTF-8 bytes. DeepSeek's digit stage
     // also turns `a  1` into a gap ending in whitespace before stage three.
@@ -1822,7 +2493,7 @@ test "SIMD matches scalar across block edges and multibyte whitespace tails" {
     }
 }
 
-test "golden edge scanner inputs are scalar and SIMD equivalent" {
+test "golden edge scanner inputs match every grammar reference at both SIMD settings" {
     // Decode every input_hex row rather than comparing ids, which cannot see
     // all pre-token boundaries. The fixture remains the differential source.
     const fixture = try std.Io.Dir.cwd().readFileAlloc(
@@ -1850,7 +2521,9 @@ test "golden edge scanner inputs are scalar and SIMD equivalent" {
         for (0..byte_count) |index| {
             bytes[index] = try std.fmt.parseInt(u8, hex[index * 2 ..][0..2], 16);
         }
-        try expectSameSplits(.qwen, bytes[0..byte_count]);
+        for ([_]Grammar{ .qwen, .gpt2, .llama3, .deepseek_v4 }) |grammar| {
+            try expectSameSplits(grammar, bytes[0..byte_count]);
+        }
         record_count += 1;
     }
     try std.testing.expectEqual(@as(usize, 41), record_count);
