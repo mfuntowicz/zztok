@@ -1,8 +1,21 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
+    var target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    // Enforce AVX2 as the minimum x86_64 feature set (modern-AI-workload floor).
+    // The default x86_64 target is baseline SSE2; add avx2 so LLVM's
+    // auto-vectorizer can emit 256-bit code. The comptime guard in src/abi.zig
+    // fails the build loudly if an x86_64 target ever lacks AVX2.
+    if (target.result.cpu.arch == .x86_64 and
+        !target.result.cpu.features.isEnabled(@backingInt(std.Target.x86.Feature.avx2))) {
+        var q = target.query;
+        if (!q.isNative()) {
+            q.cpu_features_add.addFeature(@backingInt(std.Target.x86.Feature.avx2));
+            target = b.resolveTargetQuery(q);
+        }
+    }
 
     const zztok = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),

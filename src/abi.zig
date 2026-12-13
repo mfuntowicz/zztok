@@ -1,8 +1,23 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const engine_module = @import("engine.zig");
 const model_module = @import("model/model.zig");
 const worker_module = @import("model/worker.zig");
 const decode_pipeline = @import("decode/decode.zig");
+
+// AVX2 is the minimum required x86_64 feature set for modern AI workloads.
+// Enforced at compile time: an x86_64 build without AVX2 fails here rather
+// than silently emitting SSE2. Other architectures (aarch64, ...) are
+// unaffected. build.zig adds +avx2 for x86_64 so this guard passes by design.
+comptime {
+    if (builtin.target.cpu.arch == .x86_64 and
+        !builtin.target.cpu.features.isEnabled(@backingInt(std.Target.x86.Feature.avx2))) {
+        @compileError(
+            "zztok requires AVX2 on x86_64 (minimum feature for modern AI workloads); " ++
+                "build with an AVX2-capable target or pass -Dcpu=+avx2",
+        );
+    }
+}
 
 const Model = model_module.Model;
 const Worker = worker_module.Worker;

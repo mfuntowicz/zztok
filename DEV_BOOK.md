@@ -1712,6 +1712,45 @@ tracked as separate work, not part of this deployment.
 `perf` is installed in the image but the PMU is unavailable inside the
 container (expected); the entrypoint probes and degrades quietly.
 
+### 2026-12-13 - AVX2 as a compile-time floor on x86_64; the cloud noise floor
+
+Zig's default x86_64 target is baseline SSE2, so the first HF Jobs image
+(v1) ran zztok's portable `@Vector` SIMD at 128-bit. To make AVX2 the
+minimum required feature for modern AI workloads, two changes:
+
+1. `build.zig` adds `avx2` to the target query's `cpu_features_add` whenever
+   the resolved arch is x86_64 (`Feature.Set.addFeature(@backingInt(
+   Target.x86.Feature.avx2))`, then `resolveTargetQuery`). This is the
+   primary mechanism — the build can no longer silently emit SSE2.
+2. `src/abi.zig` carries a comptime guard: an x86_64 build whose target
+   lacks AVX2 hits `@compileError`. This is the literal "compile-time
+   enforcement" and a safety net if the build.zig logic is ever bypassed.
+
+Verified locally (Zig 0.17.1, aarch64 host):
+- aarch64 `zig build lib` unaffected (guard is x86_64-only).
+- x86_64 cross-build (`-Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast`)
+  succeeds — the guard passing *is* the proof AVX2 is on — and the resulting
+  `.so` disassembles to **2,376 ymm-register references** and 3,868
+  VEX-encoded instructions (real 256-bit codegen: `vmovdqu …,%ymm0`,
+  `vpxor`, `vpor`, `vptest`).
+- The guard fires without AVX2: an isolated snippet compiled for x86_64
+  baseline errors with `zztok requires AVX2 on x86_64`. (Note `-Dcpu=-avx2`
+  alone is malformed — the subtract syntax needs a model name, e.g.
+  `baseline-avx2`; the configurer rejects the empty model.)
+
+The v2 image (AVX2) was rebuilt and the benchmark rerun on cpu-upgrade
+(`bench/hf-jobs-cpu-upgrade-v2.csv`). The honest result: **cpu-upgrade's
+run-to-run variance swamps the AVX2 effect in single runs.** The control
+engine hf-tokenizers — identical code in v1 and v2, untouched by the change
+— swung ±46% between the two runs (gpt2 1.91→1.04, qwen 1.36→0.73,
+deepseek 1.13→0.72 MB/s). Normalizing zztok by hf-tokenizers (cancels
+machine speed within a run) gives an AVX2-effect estimate of gpt2 **+87%**
+(zztok held ~36.6 MB/s while the control halved — the clearest real signal),
+bert +30%, qwen +24%, but deepseek −7%, t5 −7%, llama −25% — all within the
+noise. A definitive per-model AVX2 number needs an interleaved multi-run
+comparison (v1/v2 alternating, several rounds) to average the cloud drift;
+a single v1-vs-v2 pair cannot separate codegen from tenant load.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
