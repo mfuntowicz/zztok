@@ -41,6 +41,39 @@ fn findEdge(nodes: []const TrieNode, edges: []const TrieEdge, node: u32, byte: u
     }
     return null;
 }
+/// Keeps every sibling chain in its original order while making the chain
+/// contiguous, so Viterbi's repeated trie probes do not chase vocabulary-order
+/// insertion links across the edge allocation.
+fn compactEdges(
+    allocator: std.mem.Allocator,
+    nodes: []TrieNode,
+    linked_edges: []const TrieEdge,
+) ![]TrieEdge {
+    const compacted = try allocator.alloc(TrieEdge, linked_edges.len);
+    errdefer allocator.free(compacted);
+    var compacted_count: usize = 0;
+    for (nodes) |*node| {
+        const first_edge = node.first_edge;
+        if (first_edge == none) continue;
+        node.first_edge = @intCast(compacted_count);
+        var linked_index = first_edge;
+        while (linked_index != none) {
+            const linked = linked_edges[linked_index];
+            compacted[compacted_count] = .{
+                .byte = linked.byte,
+                .target = linked.target,
+                .next = if (linked.next == none)
+                    none
+                else
+                    @intCast(compacted_count + 1),
+            };
+            compacted_count += 1;
+            linked_index = linked.next;
+        }
+    }
+    std.debug.assert(compacted_count == linked_edges.len);
+    return compacted;
+}
 
 fn relax(node: *PathNode, score: f64, start: usize, token_id: u32, unknown: bool) void {
     // Strict comparison is the tie-breaking rule: the path discovered first
@@ -145,7 +178,10 @@ pub const Vocabulary = struct {
 
         const owned_nodes = try nodes.toOwnedSlice(allocator);
         errdefer allocator.free(owned_nodes);
-        const owned_edges = try edges.toOwnedSlice(allocator);
+        const linked_edges = try edges.toOwnedSlice(allocator);
+        defer allocator.free(linked_edges);
+        const owned_edges = try compactEdges(allocator, owned_nodes, linked_edges);
+        errdefer allocator.free(owned_edges);
         var root_edges: [256]u32 = @splat(none);
         var root_edge_index = owned_nodes[0].first_edge;
         while (root_edge_index != none) {
