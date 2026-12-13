@@ -778,6 +778,9 @@ const combining_vocab = [_][]const u8{
     "a", // 7
     "##\u{302E}", // 8
     "##\u{1B44}", // 9
+    "a\u{302E}bc\u{1B44}d", // 10: run entry drains H before bc
+    "a\u{1B44}\u{302E}bc", // 11: cleaned control is no barrier
+    "a\u{302E}\u{1B44}bc", // 12: stripped CCC-zero Mn is a barrier
 };
 
 fn initCombiningModel() !Model {
@@ -802,6 +805,28 @@ test "fused canonical ordering remains visible in matcher ids" {
         "a\u{302F}\u{302E}",
         "a\u{302E}\u{302F}",
     }) |input| try expectAddedScanMatchesReference(&model, input);
+}
+
+test "fused ASCII runs preserve adversarial ordering in matcher ids" {
+    var model = try initCombiningModel();
+    defer model.deinit();
+    const inputs = [_][]const u8{
+        "a\u{302E}\x01\u{1B44}BC",
+        "a\u{302E}\u{034F}\u{1B44}BC",
+        "a\u{302E}BC\u{1B44}d",
+    };
+    try expectEncode(&model, inputs[0], &.{11});
+    try expectEncode(&model, inputs[1], &.{12});
+    try expectEncode(&model, inputs[2], &.{10});
+    for (inputs) |input| try expectAddedScanMatchesReference(&model, input);
+}
+
+test "fused ASCII runs respect added-token gap boundaries" {
+    var model = try initToy();
+    defer model.deinit();
+    const input = "PLAY[CLS]Hello[SEP]WORLD[MASK]play";
+    try expectEncode(&model, input, &.{ 1, 101, 4, 102, 5, 103, 1 });
+    try expectAddedScanMatchesReference(&model, input);
 }
 
 test "fused normalization cannot cross an added-token boundary" {

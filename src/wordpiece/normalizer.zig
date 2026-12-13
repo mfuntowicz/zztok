@@ -1,5 +1,6 @@
 const std = @import("std");
 const nfd = @import("nfd.zig");
+const pretokenizer = @import("pretokenizer.zig");
 const tables = @import("unicode_tables.zig");
 const utf8 = @import("utf8.zig");
 
@@ -12,8 +13,7 @@ const ascii_clean_actions = makeAsciiActions(false);
 const ascii_normalized_actions = makeAsciiActions(true);
 
 /// Combines ASCII cleaning, lowercasing, and splitting into one table lookup.
-/// Non-ASCII entries are never read because the streaming dispatcher proves
-/// that the complete gap is ASCII before selecting this table.
+/// The raw-byte dispatcher reads only the ASCII half of this table.
 pub const AsciiStreamAction = union(enum) {
     drop,
     whitespace,
@@ -39,13 +39,25 @@ fn makeAsciiStreamActions() [256]AsciiStreamAction {
         };
         if (tables.isWhitespace(code_point)) {
             actions[index] = .whitespace;
-        } else if (std.ascii.isPunctuation(@intCast(code_point))) {
+        } else if (pretokenizer.isBertPunctuation(code_point)) {
             actions[index] = .{ .punctuation_byte = @intCast(code_point) };
         } else {
             actions[index] = .{ .word_byte = @intCast(code_point) };
         }
     }
     return actions;
+}
+
+/// Returns the mapping already used by materialized normalization. The fused
+/// mapped-run path uses this helper rather than defining ASCII casing again.
+pub fn normalizedAsciiWordByte(byte: u8) u8 {
+    std.debug.assert(byte < 0x80);
+    const action = ascii_normalized_actions[byte];
+    return switch (action.action) {
+        .copy => byte,
+        .replace => action.replacement,
+        .drop, .slow => unreachable,
+    };
 }
 
 /// Builds the complete ASCII behavior for the pinned lowercase, accent-stripping
@@ -151,22 +163,64 @@ pub fn normalize(
 /// scalars from nfd.decomposeScalar and owns canonical ordering, Mn removal,
 /// lowercasing, splitting, and bounded word accumulation.
 pub fn stream(context: anytype, text: []const u8) !void {
-    if (isAscii(text)) {
-        // Wholly ASCII input has no decomposition or ordering work. Cleaning,
-        // lowercasing, and punctuation isolation share this single dispatch.
-        for (text) |byte| {
-            try context.onAsciiStreamAction(ascii_stream_actions[byte]);
-        }
-        return;
-    }
+    return streamImpl(context, text, true);
+}
 
-    // Preserve whole-gap error semantics: malformed input is rejected before
-    // the receiver can emit any token ids for this gap.
+/// Test-only selector for the V3 scalar path used by three-way differentials.
+pub fn streamGenericForTest(context: anytype, text: []const u8) !void {
+    return streamImpl(context, text, false);
+}
+
+fn streamImpl(
+    context: anytype,
+    text: []const u8,
+    comptime ascii_specialized: bool,
+) !void {
+    // Preserve whole-gap error semantics without an ASCII-only preflight. Raw
+    // ASCII runs below never enter UTF-8 scalar decoding or Unicode callbacks.
     try utf8.validate(text);
     context.observeUtf8Validation(text.len);
 
     var index: usize = 0;
     while (index < text.len) {
+        if (comptime ascii_specialized) {
+            const byte = text[index];
+            if (byte < 0x80) {
+                const action = ascii_stream_actions[byte];
+                switch (action) {
+                    .word_byte => |mapped| {
+                        const identity = mapped == byte;
+                        const run_start = index;
+                        index += 1;
+                        while (index < text.len) {
+                            const next = text[index];
+                            if (next >= 0x80) break;
+                            switch (ascii_stream_actions[next]) {
+                                .word_byte => |next_mapped| {
+                                    const next_identity = next_mapped == next;
+                                    if (next_identity != identity) break;
+                                    index += 1;
+                                },
+                                else => break,
+                            }
+                        }
+
+                        const run = text[run_start..index];
+                        if (identity) {
+                            try context.onAsciiWordRun(run, false);
+                        } else {
+                            try context.onAsciiWordRun(run, true);
+                        }
+                    },
+                    else => {
+                        try context.onAsciiStreamAction(action);
+                        index += 1;
+                    },
+                }
+                continue;
+            }
+        }
+
         const decoded = try utf8.decodeAt(text, index);
         index += decoded.len;
         const code_point = decoded.code_point;
