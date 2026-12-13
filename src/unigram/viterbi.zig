@@ -304,6 +304,98 @@ const FinalizedTrie = struct {
     }
 };
 
+const Automaton = struct {
+    failure: []const u32,
+    terminal_link: []const u32,
+
+    fn init(
+        allocator: std.mem.Allocator,
+        linked_nodes: []const TrieNode,
+        linked_edges: []const TrieEdge,
+        trie: *const FinalizedTrie,
+    ) !Automaton {
+        std.debug.assert(linked_nodes.len > 0);
+        std.debug.assert(linked_nodes.len == trie.nodes.len);
+
+        const failure = try allocator.alloc(u32, linked_nodes.len);
+        errdefer allocator.free(failure);
+        const terminal_link = try allocator.alloc(u32, linked_nodes.len);
+        errdefer allocator.free(terminal_link);
+        const queue = try allocator.alloc(u32, linked_nodes.len);
+        errdefer allocator.free(queue);
+        @memset(failure, 0);
+        @memset(terminal_link, none);
+
+        // Breadth-first construction guarantees that every suffix state already
+        // has its terminal link when a longer state refers to it.
+        var head: usize = 0;
+        var tail: usize = 1;
+        queue[0] = 0;
+        while (head < tail) {
+            const node_index = queue[head];
+            head += 1;
+            var edge_index = linked_nodes[node_index].first_edge;
+            var remaining_edges = linked_edges.len;
+            while (edge_index != none) {
+                if (remaining_edges == 0) return error.InvalidVocab;
+                if (@as(usize, edge_index) >= linked_edges.len) {
+                    return error.InvalidVocab;
+                }
+                if (tail == queue.len) return error.InvalidVocab;
+                const edge = linked_edges[edge_index];
+                if (@as(usize, edge.target) >= linked_nodes.len) {
+                    return error.InvalidVocab;
+                }
+                queue[tail] = edge.target;
+                tail += 1;
+
+                if (node_index == 0) {
+                    failure[edge.target] = 0;
+                } else {
+                    var failure_state = failure[node_index];
+                    var resolved = false;
+                    var remaining_nodes = linked_nodes.len;
+                    while (remaining_nodes > 0) : (remaining_nodes -= 1) {
+                        if (trie.findChild(failure_state, edge.byte, true)) |target| {
+                            failure[edge.target] = target;
+                            resolved = true;
+                            break;
+                        }
+                        if (failure_state == 0) {
+                            failure[edge.target] = 0;
+                            resolved = true;
+                            break;
+                        }
+                        failure_state = failure[failure_state];
+                    }
+                    if (!resolved) return error.InvalidVocab;
+                }
+
+                const suffix = failure[edge.target];
+                terminal_link[edge.target] = if (trie.nodes[suffix].terminal_id != none)
+                    suffix
+                else
+                    terminal_link[suffix];
+                remaining_edges -= 1;
+                edge_index = edge.next;
+            }
+        }
+        if (tail != linked_nodes.len) return error.InvalidVocab;
+
+        allocator.free(queue);
+        return .{
+            .failure = failure,
+            .terminal_link = terminal_link,
+        };
+    }
+
+    fn deinit(self: *Automaton, allocator: std.mem.Allocator) void {
+        allocator.free(self.terminal_link);
+        allocator.free(self.failure);
+        self.* = undefined;
+    }
+};
+
 fn relax(node: *PathNode, score: f64, start: usize, token_id: u32, unknown: bool) void {
     // Strict comparison is the tie-breaking rule: the path discovered first
     // remains installed when another path has exactly the same f64 score.
@@ -322,10 +414,12 @@ pub const Vocabulary = struct {
     offsets: []const u32,
     scores: []const f64,
     trie: FinalizedTrie,
-    /// Diagnostic force-off switches; production defaults to both fast paths.
+    automaton: Automaton,
+    /// Diagnostic force-off switches; production defaults to every fast path.
     use_small_word_scratch: bool,
     use_root_index: bool,
     use_reverse_emit: bool,
+    use_automaton: bool,
     unk_id: u32,
     min_score: f64,
     max_piece_bytes: u32,
@@ -407,15 +501,24 @@ pub const Vocabulary = struct {
         defer allocator.free(owned_nodes);
         const linked_edges = try edges.toOwnedSlice(allocator);
         defer allocator.free(linked_edges);
-        const finalized_trie = try FinalizedTrie.init(allocator, owned_nodes, linked_edges);
+        var finalized_trie = try FinalizedTrie.init(allocator, owned_nodes, linked_edges);
+        errdefer finalized_trie.deinit(allocator);
+        const automaton = try Automaton.init(
+            allocator,
+            owned_nodes,
+            linked_edges,
+            &finalized_trie,
+        );
         return .{
             .strings = strings,
             .offsets = offsets,
             .scores = scores,
             .trie = finalized_trie,
+            .automaton = automaton,
             .use_small_word_scratch = true,
             .use_root_index = true,
             .use_reverse_emit = true,
+            .use_automaton = true,
             .unk_id = unk_id,
             .min_score = min_score,
             .max_piece_bytes = max_piece_bytes,
@@ -424,6 +527,7 @@ pub const Vocabulary = struct {
     }
 
     pub fn deinit(self: *Vocabulary) void {
+        self.automaton.deinit(self.allocator);
         self.trie.deinit(self.allocator);
         self.allocator.free(self.scores);
         self.allocator.free(self.offsets);
@@ -446,6 +550,18 @@ pub const Vocabulary = struct {
 
     fn findChild(self: *const Vocabulary, node: u32, byte: u8) ?u32 {
         return self.trie.findChild(node, byte, self.use_root_index);
+    }
+
+    fn advanceAutomaton(self: *const Vocabulary, state: u32, byte: u8) !u32 {
+        std.debug.assert(@as(usize, state) < self.automaton.failure.len);
+        var current = state;
+        var remaining_nodes = self.automaton.failure.len;
+        while (remaining_nodes > 0) : (remaining_nodes -= 1) {
+            if (self.findChild(current, byte)) |next| return next;
+            if (current == 0) return 0;
+            current = self.automaton.failure[current];
+        }
+        return error.InvalidVocab;
     }
 
     fn enumerate(
@@ -503,6 +619,20 @@ pub const Vocabulary = struct {
         }
         path[0].score = 0;
 
+        if (self.use_automaton) {
+            try self.relaxAutomaton(allocator, bytes, path);
+        } else {
+            try self.relaxTrie(bytes, path);
+        }
+
+        if (path[bytes.len].predecessor == none) return error.NoViterbiPath;
+        if (self.use_reverse_emit) {
+            return self.emitReverse(allocator, path, bytes.len, out);
+        }
+        return self.emitArcs(allocator, path, bytes, use_stack, out);
+    }
+
+    fn relaxTrie(self: *const Vocabulary, bytes: []const u8, path: []PathNode) !void {
         var start: usize = 0;
         while (start < bytes.len) {
             const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
@@ -520,12 +650,71 @@ pub const Vocabulary = struct {
             }
             start += scalar_len;
         }
+    }
 
-        if (path[bytes.len].predecessor == none) return error.NoViterbiPath;
-        if (self.use_reverse_emit) {
-            return self.emitReverse(allocator, path, bytes.len, out);
+    fn relaxAutomaton(
+        self: *const Vocabulary,
+        allocator: std.mem.Allocator,
+        bytes: []const u8,
+        path: []PathNode,
+    ) !void {
+        const piece_bytes = @min(@as(usize, self.max_piece_bytes), bytes.len);
+        var stack_buckets: [64]CandidateBucket = undefined;
+        var stack_candidates: [128]Candidate = undefined;
+        var scanner = try CandidateScanner.init(
+            allocator,
+            piece_bytes,
+            &stack_buckets,
+            &stack_candidates,
+        );
+        defer scanner.deinit();
+
+        var start: usize = 0;
+        while (start < bytes.len) {
+            const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
+                return error.InvalidUtf8;
+            };
+            if (scalar_len > bytes.len - start) return error.InvalidUtf8;
+            // This lookahead completes every terminal beginning at start. Each
+            // bucket still receives its terminals in increasing end order.
+            const scan_target = if (piece_bytes < bytes.len - start)
+                start + piece_bytes
+            else
+                bytes.len;
+            try scanner.scan(self, bytes, scan_target, start);
+
+            if (path[start].score != -std.math.inf(f64)) {
+                var has_scalar_candidate = false;
+                var candidate_index = scanner.first(start);
+                var remaining_candidates = scanner.candidate_count;
+                while (candidate_index != no_candidate) {
+                    if (remaining_candidates == 0) return error.InvalidVocab;
+                    remaining_candidates -= 1;
+                    const candidate = scanner.candidates[candidate_index];
+                    const token_len = self.string(candidate.token_id).len;
+                    const end = start + token_len;
+                    std.debug.assert(end <= scan_target);
+                    if (token_len == scalar_len) has_scalar_candidate = true;
+                    const score = path[start].score + self.scores[candidate.token_id];
+                    relax(&path[end], score, start, candidate.token_id, false);
+                    candidate_index = candidate.next;
+                }
+                if (!has_scalar_candidate) {
+                    const end = start + scalar_len;
+                    const arc_score = self.min_score - 10.0;
+                    const unknown_score = path[start].score + arc_score;
+                    relax(&path[end], unknown_score, start, self.unk_id, true);
+                }
+            }
+
+            scanner.clear(start);
+            const next_start = start + scalar_len;
+            var skipped = start + 1;
+            while (skipped < next_start) : (skipped += 1) {
+                scanner.clear(skipped);
+            }
+            start = next_start;
         }
-        return self.emitArcs(allocator, path, bytes, use_stack, out);
     }
 
     /// Backtrack directly into the output and reverse one small id span. This
@@ -622,6 +811,346 @@ pub const Vocabulary = struct {
         }
     }
 };
+
+const no_candidate = std.math.maxInt(usize);
+
+const Candidate = struct {
+    token_id: u32,
+    next: usize,
+};
+
+const CandidateBucket = struct {
+    owner: usize = no_candidate,
+    head: usize = no_candidate,
+    tail: usize = no_candidate,
+};
+
+// Only live matches occupy candidate nodes; consumed buckets recycle theirs.
+// The ring covers one max-piece lookahead, so distinct live starts never alias.
+const CandidateScanner = struct {
+    buckets: []CandidateBucket,
+    candidates: []Candidate,
+    candidate_count: usize,
+    free_head: usize,
+    owns_buckets: bool,
+    owns_candidates: bool,
+    state: u32,
+    scan_end: usize,
+    allocator: std.mem.Allocator,
+
+    fn init(
+        allocator: std.mem.Allocator,
+        window_size: usize,
+        stack_buckets: []CandidateBucket,
+        stack_candidates: []Candidate,
+    ) !CandidateScanner {
+        std.debug.assert(window_size > 0);
+        std.debug.assert(stack_candidates.len > 0);
+        const owns_buckets = window_size > stack_buckets.len;
+        const buckets = if (owns_buckets)
+            try allocator.alloc(CandidateBucket, window_size)
+        else
+            stack_buckets[0..window_size];
+        for (buckets) |*bucket| bucket.* = .{};
+        return .{
+            .buckets = buckets,
+            .candidates = stack_candidates,
+            .candidate_count = 0,
+            .free_head = no_candidate,
+            .owns_buckets = owns_buckets,
+            .owns_candidates = false,
+            .state = 0,
+            .scan_end = 0,
+            .allocator = allocator,
+        };
+    }
+
+    fn deinit(self: *CandidateScanner) void {
+        if (self.owns_candidates) self.allocator.free(self.candidates);
+        if (self.owns_buckets) self.allocator.free(self.buckets);
+        self.* = undefined;
+    }
+
+    fn acquire(self: *CandidateScanner) !usize {
+        if (self.free_head != no_candidate) {
+            const index = self.free_head;
+            self.free_head = self.candidates[index].next;
+            return index;
+        }
+        if (self.candidate_count == self.candidates.len) {
+            const new_capacity = std.math.mul(
+                usize,
+                self.candidates.len,
+                2,
+            ) catch return error.OutOfMemory;
+            std.debug.assert(new_capacity > self.candidates.len);
+            if (self.owns_candidates) {
+                self.candidates = try self.allocator.realloc(
+                    self.candidates,
+                    new_capacity,
+                );
+            } else {
+                const owned = try self.allocator.alloc(Candidate, new_capacity);
+                @memcpy(
+                    owned[0..self.candidate_count],
+                    self.candidates[0..self.candidate_count],
+                );
+                self.candidates = owned;
+                self.owns_candidates = true;
+            }
+        }
+        const index = self.candidate_count;
+        self.candidate_count += 1;
+        return index;
+    }
+
+    fn append(self: *CandidateScanner, start: usize, token_id: u32) !void {
+        const bucket = &self.buckets[start % self.buckets.len];
+        if (bucket.owner != start) {
+            std.debug.assert(bucket.owner == no_candidate);
+            bucket.* = .{ .owner = start };
+        }
+        const index = try self.acquire();
+        self.candidates[index] = .{
+            .token_id = token_id,
+            .next = no_candidate,
+        };
+        if (bucket.tail == no_candidate) {
+            std.debug.assert(bucket.head == no_candidate);
+            bucket.head = index;
+        } else {
+            self.candidates[bucket.tail].next = index;
+        }
+        bucket.tail = index;
+    }
+
+    fn first(self: *const CandidateScanner, start: usize) usize {
+        const bucket = self.buckets[start % self.buckets.len];
+        if (bucket.owner != start) return no_candidate;
+        return bucket.head;
+    }
+
+    fn clear(self: *CandidateScanner, start: usize) void {
+        const bucket = &self.buckets[start % self.buckets.len];
+        if (bucket.owner != start) return;
+        if (bucket.head != no_candidate) {
+            std.debug.assert(bucket.tail != no_candidate);
+            self.candidates[bucket.tail].next = self.free_head;
+            self.free_head = bucket.head;
+        }
+        bucket.* = .{};
+    }
+
+    fn scan(
+        self: *CandidateScanner,
+        vocabulary: *const Vocabulary,
+        bytes: []const u8,
+        target: usize,
+        current_start: usize,
+    ) !void {
+        std.debug.assert(target >= self.scan_end);
+        std.debug.assert(target <= bytes.len);
+        std.debug.assert(current_start <= target);
+        while (self.scan_end < target) {
+            const byte = bytes[self.scan_end];
+            self.scan_end += 1;
+            self.state = try vocabulary.advanceAutomaton(self.state, byte);
+
+            var output = self.state;
+            var remaining_outputs = vocabulary.trie.nodes.len;
+            while (output != none) {
+                if (remaining_outputs == 0) return error.InvalidVocab;
+                remaining_outputs -= 1;
+                const token_id = vocabulary.trie.nodes[output].terminal_id;
+                if (token_id != none) {
+                    const token_start = vocabulary.offsets[token_id];
+                    const token_end = vocabulary.offsets[@as(usize, token_id) + 1];
+                    const token_len = token_end - token_start;
+                    std.debug.assert(token_len > 0);
+                    std.debug.assert(token_len <= vocabulary.max_piece_bytes);
+                    std.debug.assert(token_len <= self.scan_end);
+                    const match_start = self.scan_end - token_len;
+                    if (match_start >= current_start) {
+                        std.debug.assert(match_start - current_start < self.buckets.len);
+                        try self.append(match_start, token_id);
+                    }
+                }
+                output = vocabulary.automaton.terminal_link[output];
+            }
+        }
+    }
+};
+
+fn resetTestPath(path: []PathNode) void {
+    for (path) |*node| {
+        node.* = .{
+            .score = -std.math.inf(f64),
+            .predecessor = none,
+            .token_id = none,
+            .unknown = false,
+        };
+    }
+    path[0].score = 0;
+}
+
+fn expectEqualPaths(expected: []const PathNode, actual: []const PathNode) !void {
+    try std.testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |expected_node, actual_node| {
+        try std.testing.expectEqual(expected_node.score, actual_node.score);
+        try std.testing.expectEqual(expected_node.predecessor, actual_node.predecessor);
+        try std.testing.expectEqual(expected_node.token_id, actual_node.token_id);
+        try std.testing.expectEqual(expected_node.unknown, actual_node.unknown);
+    }
+}
+
+fn expectAutomatonCandidates(
+    vocabulary: *const Vocabulary,
+    bytes: []const u8,
+) !void {
+    std.debug.assert(bytes.len > 0);
+    const piece_bytes = @min(@as(usize, vocabulary.max_piece_bytes), bytes.len);
+    var stack_buckets: [8]CandidateBucket = undefined;
+    var stack_candidates: [128]Candidate = undefined;
+    var scanner = try CandidateScanner.init(
+        std.testing.allocator,
+        piece_bytes,
+        &stack_buckets,
+        &stack_candidates,
+    );
+    defer scanner.deinit();
+
+    var start: usize = 0;
+    while (start < bytes.len) {
+        const scalar_len = try std.unicode.utf8ByteSequenceLength(bytes[start]);
+        const scan_target = if (piece_bytes < bytes.len - start)
+            start + piece_bytes
+        else
+            bytes.len;
+        try scanner.scan(vocabulary, bytes, scan_target, start);
+
+        // The reference order is increasing token end at this one start. The
+        // scanner must reproduce every terminal, including dominated choices.
+        var expected_ids: [8]u32 = undefined;
+        var expected_count: usize = 0;
+        var expected_has_scalar = false;
+        var node_index: u32 = 0;
+        var end = start;
+        while (end < bytes.len) {
+            if (end - start >= vocabulary.max_piece_bytes) break;
+            node_index = vocabulary.findChild(node_index, bytes[end]) orelse break;
+            end += 1;
+            const token_id = vocabulary.trie.nodes[node_index].terminal_id;
+            if (token_id != none) {
+                std.debug.assert(expected_count < expected_ids.len);
+                expected_ids[expected_count] = token_id;
+                expected_count += 1;
+                if (end - start == scalar_len) expected_has_scalar = true;
+            }
+        }
+
+        var actual_count: usize = 0;
+        var actual_has_scalar = false;
+        var candidate_index = scanner.first(start);
+        var remaining_candidates = scanner.candidate_count;
+        while (candidate_index != no_candidate) {
+            std.debug.assert(remaining_candidates > 0);
+            remaining_candidates -= 1;
+            const candidate = scanner.candidates[candidate_index];
+            std.debug.assert(actual_count < expected_count);
+            try std.testing.expectEqual(expected_ids[actual_count], candidate.token_id);
+            if (vocabulary.string(candidate.token_id).len == scalar_len) {
+                actual_has_scalar = true;
+            }
+            actual_count += 1;
+            candidate_index = candidate.next;
+        }
+        try std.testing.expectEqual(expected_count, actual_count);
+        try std.testing.expectEqual(expected_has_scalar, actual_has_scalar);
+
+        scanner.clear(start);
+        const next_start = start + scalar_len;
+        var skipped = start + 1;
+        while (skipped < next_start) : (skipped += 1) {
+            scanner.clear(skipped);
+        }
+        start = next_start;
+    }
+}
+
+test "automaton candidates and paths exhaustively match prefix enumeration" {
+    // Overlapping ASCII pieces exercise failure links and equal-score paths;
+    // multibyte pieces and absent scalars exercise boundary and unknown rules.
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "aa", .score = -2 },
+        .{ .bytes = "ab", .score = -2 },
+        .{ .bytes = "ba", .score = -2 },
+        .{ .bytes = "bb", .score = -2 },
+        .{ .bytes = "aaa", .score = -3 },
+        .{ .bytes = "aab", .score = -3 },
+        .{ .bytes = "aba", .score = -3 },
+        .{ .bytes = "bab", .score = -3 },
+        .{ .bytes = "bbbb", .score = -4 },
+        .{ .bytes = "é", .score = -1 },
+        .{ .bytes = "aé", .score = -2 },
+        .{ .bytes = "éa", .score = -2 },
+        .{ .bytes = "🤖a", .score = -2 },
+        .{ .bytes = "a🤖", .score = -2 },
+    };
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    const scalars = [_][]const u8{ "a", "b", "c", "é", "🤖" };
+
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(std.testing.allocator);
+    var expected_ids: std.ArrayList(u32) = .empty;
+    defer expected_ids.deinit(std.testing.allocator);
+    var actual_ids: std.ArrayList(u32) = .empty;
+    defer actual_ids.deinit(std.testing.allocator);
+
+    var scalar_count: usize = 1;
+    while (scalar_count <= 4) : (scalar_count += 1) {
+        var combination_count: usize = 1;
+        for (0..scalar_count) |_| combination_count *= scalars.len;
+        for (0..combination_count) |combination| {
+            input.clearRetainingCapacity();
+            var digits = combination;
+            for (0..scalar_count) |_| {
+                try input.appendSlice(std.testing.allocator, scalars[digits % scalars.len]);
+                digits /= scalars.len;
+            }
+
+            try expectAutomatonCandidates(&vocabulary, input.items);
+            var expected_storage: [17]PathNode = undefined;
+            var actual_storage: [17]PathNode = undefined;
+            const expected_path = expected_storage[0 .. input.items.len + 1];
+            const actual_path = actual_storage[0 .. input.items.len + 1];
+            resetTestPath(expected_path);
+            resetTestPath(actual_path);
+            try vocabulary.relaxTrie(input.items, expected_path);
+            try vocabulary.relaxAutomaton(std.testing.allocator, input.items, actual_path);
+            try expectEqualPaths(expected_path, actual_path);
+
+            expected_ids.clearRetainingCapacity();
+            actual_ids.clearRetainingCapacity();
+            try vocabulary.emitReverse(
+                std.testing.allocator,
+                expected_path,
+                input.items.len,
+                &expected_ids,
+            );
+            try vocabulary.emitReverse(
+                std.testing.allocator,
+                actual_path,
+                input.items.len,
+                &actual_ids,
+            );
+            try std.testing.expectEqualSlices(u32, expected_ids.items, actual_ids.items);
+        }
+    }
+}
 
 test "adaptive finalized children exhaustively match linked trie lookups" {
     // Every layout, including the direct root and its fallback, is compared

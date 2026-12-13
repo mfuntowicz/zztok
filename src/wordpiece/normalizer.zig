@@ -3,6 +3,89 @@ const nfd = @import("nfd.zig");
 const tables = @import("unicode_tables.zig");
 const utf8 = @import("utf8.zig");
 
+const AsciiAction = struct {
+    action: enum { copy, replace, drop, slow },
+    replacement: u8,
+};
+
+const ascii_clean_actions = makeAsciiActions(false);
+const ascii_normalized_actions = makeAsciiActions(true);
+
+/// Builds the complete ASCII behavior for the pinned lowercase, accent-stripping
+/// configuration. Non-ASCII bytes stay in the original Unicode pipeline.
+fn makeAsciiActions(comptime lowercase: bool) [256]AsciiAction {
+    var actions: [256]AsciiAction = @splat(.{
+        .action = .slow,
+        .replacement = 0,
+    });
+    for (0..128) |index| {
+        const byte: u8 = @intCast(index);
+        actions[index] = switch (byte) {
+            0 => .{ .action = .drop, .replacement = 0 },
+            '\t', '\n', '\r' => .{ .action = .replace, .replacement = ' ' },
+            0x01...0x08,
+            0x0B,
+            0x0C,
+            0x0E...0x1F,
+            0x7F,
+            => .{ .action = .drop, .replacement = 0 },
+            'A'...'Z' => if (lowercase)
+                .{ .action = .replace, .replacement = byte + 0x20 }
+            else
+                .{ .action = .copy, .replacement = byte },
+            else => .{ .action = .copy, .replacement = byte },
+        };
+    }
+    return actions;
+}
+
+/// Appends an ASCII-only run without UTF-8 decoding or Unicode table lookups.
+/// Reserving the input length once also bounds every output write: ASCII
+/// cleaning and lowercasing either preserve or reduce the byte length.
+fn appendAscii(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    out: *std.ArrayList(u8),
+    comptime actions: [256]AsciiAction,
+) !void {
+    try out.ensureUnusedCapacity(allocator, text.len);
+    const output_start = out.items.len;
+    out.items.len += text.len;
+    var output_index = output_start;
+    var input_index: usize = 0;
+    while (input_index < text.len) {
+        if (actions[text[input_index]].action == .copy) {
+            const run_start = input_index;
+            input_index += 1;
+            while (input_index < text.len) {
+                if (actions[text[input_index]].action != .copy) break;
+                input_index += 1;
+            }
+            const run_length = input_index - run_start;
+            @memcpy(
+                out.items[output_index..][0..run_length],
+                text[run_start..input_index],
+            );
+            output_index += run_length;
+            continue;
+        }
+
+        const action = actions[text[input_index]];
+        switch (action.action) {
+            .copy => unreachable,
+            .replace => {
+                out.items[output_index] = action.replacement;
+                output_index += 1;
+            },
+            .drop => {},
+            .slow => unreachable,
+        }
+        input_index += 1;
+    }
+    std.debug.assert(output_index <= out.items.len);
+    out.items.len = output_index;
+}
+
 /// Applies the pinned BertNormalizer stages in their oracle order. Accent
 /// stripping is always enabled because the serialized null inherits lowercase.
 pub fn normalize(
@@ -10,6 +93,10 @@ pub fn normalize(
     text: []const u8,
     out: *std.ArrayList(u8),
 ) !void {
+    if (isAscii(text)) {
+        try appendAscii(allocator, text, out, ascii_normalized_actions);
+        return;
+    }
     try utf8.validate(text);
 
     var cleaned: std.ArrayList(u8) = .empty;
@@ -22,6 +109,13 @@ pub fn normalize(
     try stripAccentsAndLowercase(allocator, decomposed.items, out);
 }
 
+fn isAscii(text: []const u8) bool {
+    for (text) |byte| {
+        if (byte >= 0x80) return false;
+    }
+    return true;
+}
+
 fn cleanAndSpaceChinese(
     allocator: std.mem.Allocator,
     text: []const u8,
@@ -29,6 +123,22 @@ fn cleanAndSpaceChinese(
 ) !void {
     var index: usize = 0;
     while (index < text.len) {
+        if (text[index] < 0x80) {
+            const run_start = index;
+            index += 1;
+            while (index < text.len) {
+                if (text[index] >= 0x80) break;
+                index += 1;
+            }
+            try appendAscii(
+                allocator,
+                text[run_start..index],
+                out,
+                ascii_clean_actions,
+            );
+            continue;
+        }
+
         const decoded = try utf8.decodeAt(text, index);
         index += decoded.len;
         const code_point = decoded.code_point;
@@ -61,6 +171,22 @@ fn stripAccentsAndLowercase(
 ) !void {
     var index: usize = 0;
     while (index < text.len) {
+        if (text[index] < 0x80) {
+            const run_start = index;
+            index += 1;
+            while (index < text.len) {
+                if (text[index] >= 0x80) break;
+                index += 1;
+            }
+            try appendAscii(
+                allocator,
+                text[run_start..index],
+                out,
+                ascii_normalized_actions,
+            );
+            continue;
+        }
+
         const decoded = try utf8.decodeAt(text, index);
         index += decoded.len;
         if (tables.isMarkNonspacing(decoded.code_point)) continue;
