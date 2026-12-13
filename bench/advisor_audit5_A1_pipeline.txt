@@ -1,0 +1,180 @@
+## Part 1 — Ranked opportunities
+
+| Rank | Path | Expected gain | Probability | Effort | Risk | One-line mechanism |
+|---:|---|---|---|:---:|---|---|
+| 1 | `encode.zig:encodeRanges`, `encodePreTokenImpl` | T1: 0–2%; T8: smaller per-lane CPU cost | Medium | S | Low | Keep the output cursor in registers across direct hits; outline the cache/BPE fallback. |
+| 2 | `engine.zig:compile` → BPE model construction | Startup: up to 49.7 ms/model minus verification; artifact +31 KiB | High if reconstructed on load | M | Medium | Persist the certified bitmap as a versioned, trusted derived model artifact. |
+| 3 | `encode.zig:encodeRanges` → `bytes_to_id.get` | T1: speculative 0–3%; T8 uncertain | Low–medium | M | Medium | Software-pipeline independent existing hash probes to overlap memory latency without changing the index. |
+| 4 | `encode.zig:encodeGap` → scanner output | Memory: bounded split storage; T1/T8: approximately −1% to +2% | High for memory; low for speed | M | Medium | Have the scanner deliver finalized ranges in bounded blocks instead of materializing an entire gap. |
+| 5 | `parallel.zig:encodeIntoScratch`, `appendGapPieces` | T8 large single-text Unicode: potentially substantial; memory: eliminate `Piece[]` for ordinary single gaps | Medium | M–L | Medium | Parallelize immutable normalized single-gap input directly over scanner ranges. |
+| 6 | `parallel.zig:partitionJobs`, `encodeJobFallible` | T8 large single-text: two fewer piece traversals and potentially millions fewer divisions; native batch unaffected | High for work reduction | S | Low | Accumulate ordinary-byte totals during construction, calculate cuts once per job, and carry reservation bounds into jobs. |
+| 7 | `encode.zig:normalizeNfcSegments` | T1/T8: potentially large on sparse normalization changes; negligible English | High for targeted inputs | S | Low–medium | Exclude all but the last ASCII starter from each potentially changing normalization island. |
+| 8 | `encode.zig:count`, `encodeSliceImpl`; `engine.zig` | Latency: nearly one entire encode saved per eligible count/fill or short-buffer retry | High conditional on usage | M | Medium | Expose an explicit prepared-result operation that consumes the IDs already computed. |
+| 9 | `encode.zig:count` | Memory: eliminate O(total IDs) count-only output storage; modest count throughput opportunity | High for memory | M | Medium | Count direct/cache hits arithmetically and materialize only individual BPE misses. |
+| 10 | `engine.zig:compile`, `fromBpeModel`, `configureWorker` | Startup: one worker initialization/destruction avoided; lower transient memory | High | S | Low | Construct the initial BPE worker with final requested options. |
+| 11 | `engine.zig:count`, `encodeSlice` for WordPiece/Unigram | Allocation: eliminate repeated temporary ID-list allocation on supported paths | High | M–L | Medium | Introduce count sinks and caller-owned reusable result scratch rather than allocating through every wrapper call. |
+
+Gain ranges are engineering estimates, not measurements. The English T1 corpus takes approximately 83.7 ms; saving 1 ns across its 1.01 million direct-hit pretokens saves approximately 1.2% of total time. The native-batch T8 result must be distinguished from the large-single-text parallel path throughout.
+
+## Part 2 — Top-five implementation sketches
+
+### 1. Separate direct-hit emission from the fallible residual kernel
+
+**Files:** `src/encode/encode.zig` — `encodeRanges`, `encodePreTokenImpl`, `appendPreTokenId`.
+
+Approximately 92.9% of all pretokens take either the single-byte or certified shortcut. The existing reservation removes capacity checks but does not necessarily remove repeated list-length publication, alias-sensitive reloads, or a substantial function frame.
+
+- Extract an inline `directId()` implementing the existing single-byte and certified decisions.
+- Extract `encodeAfterDirectMiss()` containing cache lookup, BPE and cache insertion. Do not repeat vocabulary lookup there.
+- In the existing ordinary reserved block, maintain a local cursor and a pointer into reserved storage.
+- On direct hits, store at the cursor and increment the local cursor only.
+- Publish `destination.items.len` immediately before invoking the fallible residual helper.
+- Reload the destination cursor/pointer after returning; publish the final cursor at block completion.
+- Preserve the existing generic kernel for checked emission, or share its residual helper.
+- Preserve profiling counters and error rollback; initially optimize only the production ordinary specialization.
+
+Illustrative hot loop:
+
+```zig
+var cursor = destination.items.len;
+var ptr = destination.items.ptr;
+for (block) |range| {
+    const bytes = normalized[range.start..range.end];
+    if (directId(worker, bytes)) |id| {
+        ptr[cursor] = id;
+        cursor += 1;
+        continue;
+    }
+    destination.items.len = cursor;
+    try encodeAfterDirectMiss(worker, bytes, destination, ...);
+    cursor = destination.items.len;
+    ptr = destination.items.ptr;
+}
+destination.items.len = cursor;
+```
+
+The opportunity is **register residency and hot-path instruction footprint**, not another reservation optimization. LLVM may already eliminate much of this work.
+
+### 2. Persist the certification result
+
+**Files:** `src/engine.zig:compile`, BPE model construction and `src/model/image.zig` integration points.
+
+The 49.7 ms construction cost is unusually attractive relative to the 31 KiB result. Confirm the current image-loading behavior first; those internals were not supplied.
+
+- Define a certification artifact containing algorithm version, model identity, vocabulary length and bitmap.
+- Bind identity to every semantic input to certification, including ordered merges and byte mapping.
+- Generate artifacts offline for pinned models or during trusted image creation.
+- At model construction, select verified bitmap loading instead of constructing it again.
+- Retain the current constructor as the fallback for missing, incompatible or unsupported artifacts.
+- For externally supplied artifacts, require trusted provenance; an internally consistent checksum alone cannot establish certification correctness.
+- Keep the runtime `certified.contains(id)` representation unchanged.
+- Compare generated and loaded bitmaps bit-for-bit in model tests.
+
+For the pinned primary model, an embedded trusted bitmap keyed by the exact source-model digest is a relatively small first implementation. Account for digest computation in startup measurements.
+
+### 3. Pipeline existing vocabulary probes
+
+**Files:** `src/encode/encode.zig:encodeRanges`, backing implementation of `model.bytes_to_id`.
+
+The approximately 915,000 multibyte attempts per corpus provide independent lookup work. At 14.14 ns/attempt, their standalone cost corresponds to approximately 12.9 ms, although that is not necessarily their exposed production latency.
+
+- Inspect the backing index for a separable hash/address computation and equality-checked completion.
+- Introduce an internal `prepareLookup(bytes)` returning the existing hash/probe state, not another index.
+- Maintain a small, fixed, stack-resident lookahead ring of two to four ranges.
+- Compute future probe addresses and issue read-prefetches while resolving earlier ranges.
+- Complete each lookup with the original collision checks and certification predicate.
+- Preserve original emission order and execute all mutable cache/BPE operations strictly in that order.
+- Exclude single-byte shortcuts from speculative hashing.
+- Keep a simple tail loop and compile out the experiment for unsupported index implementations.
+
+This differs from the rejected lookup accelerators: **same hash, same index, same number of logical lookups, different scheduling of independent memory accesses**. There is no dependence on key repetition. It loses if hardware already overlaps the accesses sufficiently or if preparing probes introduces excessive bookkeeping.
+
+### 4. Bound scanner-to-encoder intermediate storage
+
+**Files:** `src/encode/encode.zig:encodeGap`, `encodeRanges`; scanner final-range emission interface.
+
+The encoder consumes blocks of 256 ranges, but the scanner first constructs every range in the gap. These are separate buffering decisions.
+
+- Add a comptime-specialized final-range sink to the scanner.
+- Start with the Qwen production grammar, leaving other grammars on their current path.
+- Give the sink a fixed `[256]scanner.Split` block and a used count.
+- Flush completed blocks into the existing `encodeRanges` specialization.
+- Preserve normalized-byte offsets; never tokenize independently cut raw-byte chunks.
+- Emit only irrevocably finalized ranges, accounting for scanner fallback or backtracking.
+- Flush the tail once per gap and retain existing added-token boundaries.
+- Keep a collecting sink for reference tests and consumers requiring complete split arrays.
+
+At eight bytes per split, 1,087,271 ranges represent approximately 8.7 MB of intermediate range data across the corpus. A single whole-corpus gap would require roughly that much live split storage versus 2 KiB for the bounded block. The actual 10 KiB harness chunks have a much smaller working-set opportunity.
+
+The essential experiment is whether tighter producer/consumer locality outweighs scanner interruptions and additional code footprint.
+
+### 5. Parallelize normalized single gaps without constructing `Piece[]`
+
+**Files:** `src/encode/parallel.zig:encodeIntoScratch`, `appendGapPieces`, `encodeJobFallible`; `src/encode/encode.zig:normalizeNfc`, `encodeRanges`.
+
+The current intra-text path rejects every non-ASCII text, even when normalization is identity. It also converts scanner ranges into a second representation even when no added tokens occur.
+
+- Validate raw input and scan added events once.
+- When there are no events, obtain one immutable normalized slice: borrow for identity or use the coordinator's normalization arena.
+- Keep that arena unchanged until the pool joins.
+- Run the normal grammar scanner once over those normalized bytes.
+- Partition `worker.splits.items` directly, using normalized offsets and checked size limits.
+- Generalize `encodeRanges` to accept a destination, or adapt its reserved loop to per-lane destinations.
+- Dispatch jobs over immutable range sub-slices, leaving cache and BPE scratch lane-local.
+- Retain the existing composite-piece path for ASCII with added events; initially fall back serially for non-ASCII with events.
+
+This preserves normalization boundaries without requiring per-piece normalized ownership. A single normalized gap is particularly convenient because its backing storage already has the required lifetime.
+
+**No expected improvement to the measured native-batch T8 workload.** The beneficiaries are large individual requests and their coordinator memory footprint.
+
+## Part 3 — Fastest kill/confirmation measurements
+
+| Rank | Fastest experiment | Kill criterion |
+|---:|---|---|
+| 1 | Inspect optimized AArch64 assembly for the ordinary cached `encodeRanges` specialization. Look for per-hit list-length stores, pointer reloads, spills and calls into a large generic kernel. Then A/B local cursor plus outlined residual. | Kill immediately if assembly already keeps the cursor live and isolates the residual. Otherwise reject if unprofiled T1 improvement is below repeatable noise. |
+| 2 | Identify whether production model-loading paths reconstruct certification. Temporarily substitute a previously generated bitmap for the pinned model and time construction including identity verification. | Kill for paths already loading the bitmap, or if verification and artifact management consume most of the measured 49.7 ms saving. |
+| 3 | First inspect whether the existing index exposes a reusable prepared hash/probe address. Pilot lookahead depths 0/2/4 on the unchanged index. Measure full encode, retired instructions and memory stalls where PMU access permits. | Kill if hashing must be repeated, exposed lookup stalls are negligible, or no depth wins unprofiled T1 without unacceptable T8 regression. |
+| 4 | Record per-gap split high-water capacity and implement a Qwen-only block sink. Compare 10 KiB chunks and single 1–5 MB gaps, measuring throughput, peak allocation and cache misses if available. | Reject as a throughput optimization if ordinary chunks regress. Retain as a memory optimization only if large-gap peak reduction justifies the interface complexity. |
+| 5 | Allow validated, NFC-identity, no-added Unicode requests through a minimal parallel pilot. Compare T1/T8 at 128 KiB, 1 MiB and 5 MiB. Separately time coordinator range construction and partitioning. | Kill Unicode expansion if serial normalization/scanning and concurrency inflation erase scaling. Kill direct-range specialization if eliminating `Piece[]` produces neither meaningful memory nor latency savings. |
+
+For the throughput experiments, use alternating baseline/candidate runs in the production optimization mode with profiling disabled. Fine profiling inserts clocks directly into the loops being optimized; even coarse mode maintains certification counters.
+
+Correctness gates: exact ID comparison, cache enabled/disabled, short-buffer atomicity, failure rollback, added-token normalization boundaries, all six model families and existing lifecycle tests.
+
+## Part 4 — Correct but wasteful work
+
+### Parallel orchestration
+
+- **`partitionJobs`: invariant division inside the piece loop.** `target_bytes` depends on `jobs_created`, not the current piece. Recompute only when creating a job. Inspect assembly first to establish whether LLVM already hoists it.
+- **`partitionJobs`: redundant summation pass.** Accumulate ordinary-byte totals while appending pieces, rather than traversing the complete piece array afterward.
+- **`encodeJobFallible`: another summation pass.** Accumulate each job's reservation requirement during partitioning. Added events require one ID, not `piece.end - piece.start` IDs. Alternatively use the enclosing byte span as a conservative O(1) bound when skipped-byte overreservation is acceptable.
+- **Non-ASCII fallback validation.** `parallel.encodeIntoScratch` validates UTF-8 before returning `null`. If the worker then invokes the shown serial entry point, validation repeats. Hand off a validated-input state internally rather than changing the public validation contract.
+- **Two persistent lane output lists.** Intra-text encoding uses `lane.ids`; batch uses `lane.worker.ids_scratch`. If these modes are mutually exclusive under the existing lifecycle rules, share one retained allocation to avoid accumulating both high-water marks.
+- **`finishJobs`: unnecessary persisted offsets.** The first pass needs failure detection and checked total length. The serial assembly pass can maintain a running destination cursor instead of storing and rereading every `job.output_offset`.
+- **`finishJobs`: possible stale-list relocation.** The batch target is overwritten completely. If its previous length survives into `ensureTotalCapacity`, growing it can copy obsolete IDs. Clear its logical length before growth once the prior-result lifetime permits.
+- **`encodeBatchIntoScratch`: repeated metadata traversal.** Combine total-byte accounting with job initialization if convenient. `piece_end` is unused by batch execution, and `id_count` is initialized twice.
+
+These are reductions in coordinator work and retained storage, not proposed scheduler changes or a route to recovering the measured T8 gap.
+
+### Normalization
+
+- **`normalizeNfcSegments` includes excessive ASCII prefixes.** For `...long ASCII...e\u{0301}`, only the final `e` is required as a composition starter. The existing segmentation can send the entire leading ASCII run through full NFC. Preserve the earlier ASCII as unchanged input, appending it exactly once if materialization becomes necessary.
+- **Repeated identity work on changed gaps.** `normalizeNfc` can perform whole-gap quick check, whole-gap identity analysis, island discovery, per-island identity analysis and finally full NFC. Consider returning the last proven safe boundary from the identity check, avoiding rescanning already proven prefixes.
+- **Island discovery decodes scalars merely to locate ASCII transitions.** On known-valid UTF-8 gaps, non-ASCII leading and continuation bytes all have the high bit set. A byte-oriented run search suffices for locating boundaries; retain scalar validation wherever gap validity is not guaranteed.
+- **Arena-backed normalized output growth.** Once materialization is inevitable, experiment with reserving approximately `gap.len` bytes before appending the unchanged prefix and normalized islands. This can prevent repeated list relocation among other arena allocations. Guard against unnecessary large reservations.
+
+### API and allocation
+
+- **`count` is full output production.** For genuine count-only use, add a comptime counting sink: direct hits increment by one, cache hits add the cached length, and misses use a resettable per-piece temporary for BPE/cache insertion. Preserve checked total-length accumulation. This is distinct from prepared-result reuse; select according to caller intent.
+- **Count/fill and retry duplication.** Both count and insufficient-buffer operations already compute complete results. Measure actual API sequences before adding a prepared-result ticket. Require explicit worker generation/lifetime semantics; never infer input identity from pointer and length.
+- **`configureWorker` replaces an eagerly initialized worker.** Add option-taking construction variants while preserving the existing replacement API and its failure semantics. A default 4096 × 64-byte cache represents 256 KiB of potentially transient allocation if eagerly allocated.
+- **Worker allocator ownership.** `fromBpeModel` allocates through its argument, while replacement/destruction uses `model.allocator`. When consolidating construction, standardize allocator provenance or explicitly require equality.
+- **Workerless families allocate IDs solely to discover their count or fit.** A counting sink avoids the former. Reusable caller-owned scratch avoids repeated allocation for the latter without introducing mutable scratch into shared immutable models.
+
+### Added-token scanning
+
+- **`added_filter.matchCandidate`: single-start buckets still compare every literal.** For models sharing `<` as an initial byte, false positives in HTML/XML/code invoke many literal comparisons. A second-byte discriminator retaining original longest-first order could help those corpora.
+- **`findCandidate`: multiple initial bytes use scalar membership tests.** A two-to-four-start specialization using vector comparisons and combined masks is plausible for applicable model families.
+- **Serial event materialization.** `Matcher.nextMatch` already supports allocation-free iteration. A streaming gap/event consumer could avoid retaining an event list for added-token-dense inputs, provided raw validation still completes first.
+
+The measured English added-scan contribution is only 0.15%; neither matcher change merits primary-corpus tuning without a different workload profile. Likewise, the 0.17% output-copy attribution provides no credible justification for another batch-copy optimization campaign.

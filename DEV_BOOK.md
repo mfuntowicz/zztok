@@ -1463,9 +1463,47 @@ conformance at every landing.
 Blog angle: the campaign's shape — a 2.7x total gap closed to 1.10x by
 certification and specialization, then a wall that measurement proved
 was the host's concurrency saturation rather than the code. The five
-retracted expectations are as valuable as the landed wins: the lookup
-family died three times on data, the faster kernel lost end-to-end, and
-the pool was innocent all along.
+  retracted expectations are as valuable as the landed wins: the lookup
+  family died three times on data, the faster kernel lost end-to-end, and
+  the pool was innocent all along.
+
+### 2026-12-13 - Audit #5: full-codebase performance review (four scoped audits)
+
+The linux-perf skill was installed (GitHub path, no market registration)
+and the WSL2 guest's ARMv8 PMU verified working (perf stat counts real
+cycles/instructions/cache-misses/branch-misses; paranoid=2 restricts to
+user-space counters). Four parallel advisor audits covered the encode
+pipeline, BPE/scanner kernels, model/compiler/decode, and the Rust
+adapter/ABI/worker; synthesis in bench/advisor_audit5_master.txt.
+
+Headline findings, in priority order:
+- P0 CORRECTNESS (not perf): PairRank.rankImpl packed-key aliasing —
+  lookup does not validate operand width, so (0, 5<<18) collides with a
+  stored (5, 0) and returns rank 0 instead of NONE. Width guard +
+  regression test; fix before any perf work.
+- Tier 1: startup/memory cluster (JSON pools -7.6 MiB + double-digit %
+  startup; merge-resolution fusion kills 247k redundant validations;
+  parallel certification -18-32 ms; certification artifact for repeated
+  loads); trusted-UTF-8 ABI (the ONLY genuine T8 lever left — batch
+  validation is serial caller-thread work outside the parallel region,
+  3-7% of T8 wall); direct decode into Rust-owned output (tens of %
+  decode); packed BytesToId slots (T1 +1-4%, replaces the authoritative
+  index — explicitly different from the three rejected speculative
+  accelerators).
+- Tier 2: direct-hit cursor residency, two-byte dense transition before
+  vocab lookup, SWAR letter detection, incremental fusion, probe
+  pipelining (now PMU-measurable), native T1 batching, bounded scanner
+  sink, Unicode large-text parallelization, reservation tightening,
+  heap cap 2n, decode scratch-exhaustion fixes, count sinks, cache
+  generation tags, worker trim.
+- Correct-but-wasteful lists from all four audits archived (partition
+  divisions, double validations, heap overreservation, scanner
+  reclassification, double JSON traversal, 2,304 redundant lane table
+  builds, ...).
+
+The audits agreed on measurement discipline: interleaved paired runs,
+no standalone-win claims (three deaths + the incremental_flat reversal),
+and per-finding kill criteria with fast discriminating measurements.
 
 ## 9. Blog-post outline (seed)
 
