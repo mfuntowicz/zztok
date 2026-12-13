@@ -2235,6 +2235,45 @@ reverted (B3 wrong target; engine carried a latent P0 allocator-ownership bug). 
 the blog: *attribute a flat-profile symbol to its callers before changing its data structure* —
 the B3 misread cost a wasted track, and the call graph that caught it is what found B5.
 
+### 8h. HF v5 rerun — Wave 3 externally validated
+
+Image `cr.hf.co/mfuntowicz/zztok-tokbench:v5` (sha256:6d364e3e, built from `d623b53`),
+5 parallel cpu-upgrade jobs, CSV medians over 5 machines:
+
+| model | v4 zztok | v5 zztok | Δ | tokie | v5 ratio | verdict |
+|---|---|---|---|---|---|---|
+| bert-base-uncased | 13.38 | **24.72** | **1.85×** | 30.72 | 0.80× | lose (was 0.44×) |
+| t5-base | 6.25 | **7.59** | **1.21×** | 16.55 | 0.46× | lose (was 0.35×) |
+| qwen35-4b | 12.33 | 18.44 | 1.50× | 11.41 | 1.62× | WIN |
+| gpt2 | 37.74 | 39.75 | 1.05× | 36.81 | 1.08× | WIN |
+| llama-3 | 20.76 | 14.66 | 0.71× | 11.63 | 1.26× | WIN |
+| deepseek-v4 | 14.20 | 14.10 | 0.99× | 13.57 | 1.04× | WIN |
+
+zztok verified 30/30; tokie still unverified on qwen/llama/deepseek (its own divergence).
+
+**Both Wave-3 targets improved on every machine — distributions disjoint:**
+
+- bert: v4 {12.33, 13.37, 13.38, 13.39, 13.95} → v5 {22.15, 24.22, 24.72, 25.27, 28.61}.
+  v4 max < v5 min. Notably the v4 band (~13 MB/s) was far below the local A725 number (~37):
+  the Zen2 cloud machines were especially bad at bert's per-byte added-token scan — exactly
+  what B5 removes. Local +52% became +85% on HF.
+- t5: v4 {5.63–6.47} → v5 {7.19–7.79}, also disjoint. +21% (local was +41%; the cloud
+  machines' unigram bottleneck mix differs, so the gain dilutes — honest number is the HF one).
+
+**The llama "regression" (20.76 → 14.66) is the 8e median trap again, on a second model.**
+Per-machine: v4 {14.43, 18.88, 20.76, 21.66, 21.67} (1 slow + 4 fast → median in fast band);
+v5 {14.23, 14.36, 14.66, 21.13, 22.18} (3 slow + 2 fast → median in slow band). The fast
+bands are the same across runs (~21–22). Wave 3 touches no BPE code, so a code regression is
+excluded by construction; the median is simply sampling a different cluster. qwen shows the
+same bimodality (v5 {10.66, 15.57, 18.44, 19.83, 21.03}). **Lesson for the blog: on 5-machine
+medians, check the per-machine spread before reading a delta — with bimodal fleets the median
+can move 30% with zero code change. Ratios vs a same-run competitor (tokie) are the stable
+signal — and even those wobble when the numerator's median flips bands: tokie was flat
+(11.73 → 11.63) while zztok's llama median dropped 29% on band luck alone (1.77× → 1.26×).**
+
+**Standing after v5: 4/6 wins, bert 0.44× → 0.80×, t5 0.35× → 0.46×.** The two remaining
+losses both shrank substantially; bert is within 20% of tokie.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
