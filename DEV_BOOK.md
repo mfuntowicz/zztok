@@ -1924,6 +1924,134 @@ The measurement infrastructure, not the kernels, is the current bottleneck for
 tier decisions: the spread between identical-config runs rivals the spread
 between tiers.
 
+## 8d. Optimization waves — five targeted tracks (2026-12-13)
+
+After HF v3 (8b) + per-tier remeasurement (8c) + a perf-attribution pass isolated
+deepseek-v4 / bert / t5 as the losses, five optimization tracks were designed — each
+touching only its model's code path so the winners (qwen35-4b / gpt2 / llama-3) could
+not regress. Orchestrated as two parallel waves of subagents; every track cleared the
+full correctness gate before commit.
+
+### Perf attribution that drove the tracks
+
+A pure-zztok encode harness (load once, encode in a tight loop — isolates encode from
+model load + tokbench overhead) under `perf record` showed three distinct bottlenecks:
+
+- **t5-base** — `findEdge` 48.7% of encode: a serial sibling-chain walk in the Unigram
+  trie (Viterbi child lookup). An algorithm problem, not codegen.
+- **bert-base-uncased** — NFD 25.4% inclusive, `canonicalDecomposition` 11.8%: normalization
+  runs *per gap*, so one accented char pushes a whole English gap through Unicode decomposition.
+- **deepseek-v4** — the 3-pass materialized scanner (digit→CJK→general, each re-scanning)
+  + BPE page-churn (~14% tlb_flush).
+- The winners sit on the byte-level BPE merge path (`lookupHashRank` / `incrementalFlatCore`)
+  — already efficient; untouched.
+
+A libc-tuning probe (glibc mmap fully disabled, `MALLOC_MMAP_MAX_=0`) proved the churn is
+*not* glibc: zztok allocates via Zig's `page_allocator` (`abi.zig`), which mmaps/munmaps per
+allocation and bypasses malloc tunables (tlb_flush stayed ~13%). The fix is buffer retention
+or an allocator-policy change, proved by instrumentation first — not a libc knob.
+
+### The five tracks
+
+| track | file | change | isolation |
+|---|---|---|---|
+| T1 | unigram/viterbi.zig | adaptive indexed trie children (empty/small/sorted/dense; dense [256] table for high fanout) | unigram only |
+| B1 | wordpiece/nfd.zig | ASCII-run fast path inside mixed NFD + ASCII-cp short-circuit in appendDecomposed | wordpiece only |
+| D1 | encode/scanner.zig | DeepSeek streaming scanner (allocation-free range iterators; CJK bypass for proven-ASCII) | deepseek branch |
+| B2 | wordpiece/normalizer.zig | ASCII action-table normalization (bulk copy; no decode/NFD/tables for ASCII) | wordpiece only |
+| T2 | unigram/viterbi.zig | Aho-Corasick multi-pattern enumeration (original trie kept as fallback) | unigram only |
+
+### Ablation methodology — and the contamination it caught
+
+The first baseline was captured *while subagents were running* and came out
+contention-contaminated — it made the winners look +16-22% "improved" though Wave 1 never
+touched their paths. A controlled paired experiment (stash → rebuild clean pre-change .so →
+measure on the idle machine → restore → rebuild → measure) replaced it. Both sides idle,
+ReleaseFast, same harness, median of 3 runs. Discipline adopted journal-wide: **a baseline
+taken under load is not a baseline.**
+
+### Results (clean paired ablation; encode-only MB/s, 5.2MB english corpus, median of 3)
+
+| model | pre | post-W1 | post-W2 | cumulative | attributed to |
+|---|---|---|---|---|---|
+| bert-base-uncased | 19.2 | 23.9 | 40.1 | **2.08x** | B1 +24%, then B2 +59-68% |
+| t5-base | 9.5 | 15.1 | 14.9 | **1.57x** | T1 +59.5%; T2 neutral |
+| deepseek-v4 | 81.1 | 84.4 | 85.7 | 1.06x | D1 +4.1% |
+| qwen35-4b | 81.8 | 84.7 | 83.0 | 1.02x | winner (D1 shared-codegen side-effect in W1) |
+| gpt2 | 104.6 | 112.0 | 107.9 | 1.03x | winner |
+| llama-3 | 84.7 | 86.7 | 82.9 | ~1.0x | winner (noise) |
+
+- **B2 was the surprise**: predicted ~9-10%, delivered +59-68% in Wave 2 — bert went from
+  the worst model to 2.08x cumulative. The per-gap NFD specialization was far more valuable
+  than modeled.
+- **T1 exceeded its top prediction** (32-58% predicted → +59.5% actual).
+- **T2 did not pay (honest miss)**: the Aho-Corasick automaton is bit-identical (780-input
+  exhaustive differential) but neutral-within-noise on t5 (0.96-0.99x). After T1 made child
+  lookup fast, the traversal T2 optimizes is no longer the bottleneck, and the automaton's
+  failure-link/buffering overhead cancels the enumeration savings — the exact risk flagged in
+  the design review. *Verdict: REVERT (advisor + judges unanimous) — see below.*
+- **Winners did not regress** (the regression gate). D1's scanner.zig refactor had a positive
+  shared-codegen side effect on the BPE winners in W1 (qwen +3.5%, gpt2 +7%, llama +2.4%);
+  oracle ids_hash match confirms semantics unchanged.
+
+### Correctness gates (green, both waves)
+
+`zig build test`: 190 tests (tier_differential across ISA tiers; conformance over the
+6-model × corpus matrix; T1 exhaustive node×256; T2 780-input exhaustive differential; B2
+normalized-byte differential). HF-oracle conformance: zztok ids_hash exactly matches
+hf-tokenizers for all 6 models on english + agentic-swe + chinese.
+
+### Blockers and overcomers (this wave)
+
+- **Leaked edit markers**: a subagent's edit tool emitted stray `@@` lines into viterbi.zig
+  twice (`@` is Zig's builtin prefix, so `@@` is an invalid token). Caught by `zig fmt` + a
+  grep sweep; removed. Lesson: grep for tool artifacts after agent edits.
+- **Contaminated baseline**: caught by the winner-regression gate (winners "improved"
+  impossibly); fixed by the controlled paired experiment.
+- **T2 neutrality**: an honest miss — implemented + verified correct, but the predicted gain
+  did not materialize. Documented, not hidden.
+
+### Review verdict + T2 revert (advisor + judges)
+
+The advisor reviewed the full diff + clean ablation; the judges independently validated each
+track on three atomic facts (throughput improved? output correct? advisor-keep?). Unanimous:
+
+| track | improved | correct | advisor-keep | verdict |
+|---|---|---|---|---|
+| T1 | yes | yes | yes | KEEP |
+| B1 | yes | yes | yes | KEEP |
+| D1 | no | yes | yes | KEEP (structural) |
+| B2 | yes | yes | yes | KEEP |
+| T2 | no | yes | no | REVERT |
+
+- **D1's +4.1% is not a clear throughput win** — the judge scored "improved" 0.00 and the
+  advisor called it "a plausible modest improvement, not clearly outside noise." D1 is kept for
+  the structural benefit (eliminating intermediate range arrays without touching the grammar's
+  isolation structure), not the throughput claim. (The "far outside noise" phrasing used for D1
+  earlier was overstated; corrected here.)
+- **T2 reverted**: bit-identical but benefit-free. Advisor rationale: T1 made the traversal cheap
+  enough that Aho-Corasick's failure-link + candidate-replay overhead and its 8N-byte persistent
+  memory cost outweigh it, and "disabling the switch is insufficient" (model-load work + memory
+  persist) — so a production revert, not a default-off flag. viterbi.zig was restored to the
+  T1-only state (commit adaa04a), keeping B2/normalizer.zig. Re-verified: zig build test green,
+  HF-oracle ids_hash exact on all 6 models.
+- **Advisor's forward look**: a better future T2 is an end-ordered Viterbi relaxation needing no
+  candidate replay (Aho-Corasick's longest-first terminal order is exactly the tie-break order
+  Viterbi wants) — a fresh experiment, not a reason to keep the current T2.
+
+### Advisor's recommended follow-ups (surfaced, not yet done)
+
+1. D1: `errdefer out.shrinkRetainingCapacity(...)` so a mid-input malformed-UTF-8 error cannot
+   leave partially-appended splits in the caller's buffer ("essentially no success-path cost").
+2. Differential hardening: DeepSeek mixed-Unicode-number cases; direct NFD-byte tests (accent
+   stripping can mask canonical-ordering bugs); sparse/randomized T1 child-layout tests; commit
+   the B2 normalized-byte differential as a regression test.
+3. DeepSeek next: skip ASCII nondigit spans in the digit iterator (the big SIMD opportunity —
+   hundreds of nondigit bytes between number productions); refine CJK provenance beyond the
+   all-or-nothing `all_ascii`; then stage-separate-profile where deepseek actually loses to tokie.
+4. T5: reprofile the T1-only hotspot (the old profile is obsolete after +59.5%).
+5. Record model-load time + persistent memory alongside throughput in future ablations.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
