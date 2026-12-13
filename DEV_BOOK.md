@@ -2358,6 +2358,83 @@ merge-order certificates, residual traces) mattered more than either profile alo
 advisor's correction of my assembly misreading (`cmn` = trie sentinel, not -inf scores)
 prevented a wasted PathNode redesign.
 
+### 8j. Wave 4 — LinMaxMatch+DAT, streaming front ends, and the fusion regression that a predeclared gate caught
+
+Wave 4 executed the converged sequence from 8i with one user-directed change: B7
+(feasible-length probing) replaced by **LinMaxMatch on a double-array trie with a
+structure-of-arrays layout** — compiler-validated index arithmetic, a reserved
+unambiguous empty-slot sentinel (index 0, real slots biased +1), hot transition arrays
+separated from cold failure metadata, no hashing or allocation during encoding, and a
+memory-mappable POD representation. Failure-pop lengths were measured, not assumed:
+the bert vocabulary pops **exactly 1 id on every transition** (30,522/30,522) and
+english.txt averages ~1.002 (max 4) — justifying the inline `==1` fast path.
+
+**The wave shipped in three commits:**
+- `4a81c7c` Wave 4a — bert DAT+LinMaxMatch+B6; t5 streaming ASCII-run front end
+  (certified 128-entry action table, document-sized buffers gone) + DP instrumentation.
+  T5-B's step-0 inspection found `enumerate` **already direct-indexed** (T1's
+  `root_edges[256]`) — the advisor's stop condition fired; instrumentation only.
+- `6580325` Wave 4b — bert bounded word-buffer fusion (the advisor's design: CCC-zero
+  barrier before Mn removal, early Mn projection, word-limit-bounded pending queue making
+  overflow *provable*, pinned-UCD invariant **verified by exhaustive test, not assumed**)
+  + t5 allocator-ownership hardening (`out_allocator` split; the latent landmine from 8i,
+  confirmed latent-not-active and hardened anyway).
+- `6d382b8` Wave 4 final — **V4 ASCII-specialized fusion** after V3 failed its gate.
+
+**The regression the predeclared ablation caught.** The advisor's V0→V2→V3 separation
+paid for itself: the generic per-scalar fusion (V3) *regressed bert 24% vs V2*
+(disjoint distributions: V2 min 54.19 > V3 max 41.88 MB/s). Profiles showed why: the
+fusion replaced two bulk passes (ASCII memcpy-run normalize + scalar split) with one
+per-scalar state machine — branch-bound on ASCII-dense prose where the bulk path is
+memory-bound. The fusion's designed benefit was real (page churn 7%→1%) but smaller than
+the transducer overhead. The advisor's verdict: one targeted iteration — a raw-byte ASCII
+run dispatch at the encoder input edge (single-sourced action table, per-run ordering
+drain, bulk identity/mapped append) — under the existing bounded-ordering proof, with a
+**predeclared gate**: median paired V4/V2 ≥ 1.00 over 6 counterbalanced interleaved pairs,
+or surgical revert. Observed: **2.131** (range 1.953–2.170, no order bias). V4 kept.
+
+**Final ablation (interleaved, encode-only, english.txt; per-run MB/s):**
+
+| variant | bert | t5 | note |
+|---|---|---|---|
+| V0 (Wave 3) | 35.58 | 20.05 | baseline |
+| V2 (Wave 4a) | 54.28 | 34.27 | automaton +52.6% / front end +70.9% |
+| V3 (generic fusion) | 41.43 | 34.51 | **failed ablation — kept visible as evidence** |
+| **V4 (final)** | **117.4** | 34.5 | bert **3.30× vs Wave 3**; gate PASS |
+
+Winners sanity vs the final binary: qwen/gpt2 slightly up (noise), llama/deepseek flat —
+no regressions. Oracle conformance 6/6 (identical token counts, verified). Judges:
+**approved, zero rebuttals** (approve/evidence/correctness all yes).
+
+**Lessons for the blog:**
+1. *A predeclared acceptance gate turned a regression into a decision.* V3's failure was
+   data, not debate: the gate said revert-or-fix before anyone argued. One iteration later
+   the same architecture won 2.13× — the bounded design was right, the generic dispatch
+   was not.
+2. *Per-scalar is branch-bound; bulk is memory-bound.* On ASCII-dense text, a streaming
+   transducer that touches every scalar loses to memcpy runs even when it saves allocations.
+   The fix was not SIMD — it was meeting ASCII at the raw-byte edge.
+3. *Test expectations written under edit-only constraints are assumptions.* Two fix-ups
+   (bare-`##`, over-limit recovery) found the implementation correct and the hard-coded
+   expectation wrong; both were converted to reference differentials. The materialized
+   pipeline retained as the oracle is what made that diagnosable.
+4. *Symbolication is part of measurement.* A "V2" profile initially showed fusion symbols —
+   `perf report` re-resolves against the .so on disk *at report time*; reporting after
+   swapping variants misattributes everything. Symbolicate against the variant's own .so.
+5. *Prove invariants against pinned tables, never against Unicode folklore.* The
+   retained-nonstarter invariant (CCC≠0 ∧ ¬Mn ⟹ identity lowercase ∧ ¬whitespace ∧
+   ¬punctuation) was an exhaustive test over the engine's actual tables — it passed with
+   zero violators, and the bounded-ordering proof rests on it.
+6. *UNK can conceal an ordering error.* Fusion certification compares WordEvent streams
+   (normalized bytes + scalar counts + over-limit events), not just final ids — and the
+   three adversarial cases (`a H <drop> L BC`, `a H <Mn> L BC`, `a H BC L d`) pin the
+   clean-drop-vs-barrier distinction exactly.
+
+**Residuals deferred to Wave 5** (R&D ranks, unclaimed): t5 end-ordered AC relaxation
+(Rank 3, gated on T6 instrumentation showing repeated trie traversal), exact MPHF pair map
+(Rank 5), hot/cold merge queue (Rank 6, llama's 19.3% `runHeap`). Wave 4's own verdict:
+"nothing else needs redesign before submission."
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.
