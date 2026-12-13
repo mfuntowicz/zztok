@@ -1,0 +1,78 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 861  of event 'cycles:u'
+# Event count (approx.): 3162653072
+#
+# Overhead  Command          Shared Object      Symbol                                                      
+# ........  ...............  .................  ............................................................
+#
+    20.58%  perf_model_repo  perf_model_report  [.] encode.encode.encodePreTokenImpl__func_973
+    19.63%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_150
+     8.48%  perf_model_repo  perf_model_report  [.] encode.scanner.qwenLetterRunEndFast__func_79
+     8.07%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_235
+     7.34%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     6.23%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+     4.85%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     3.61%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     2.56%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     2.14%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_130
+     1.48%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     1.48%  perf_model_repo  perf_model_report  [.] encode.scanner.appendRange
+     1.43%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     1.25%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     0.98%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_972
+     0.86%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.82%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.79%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.68%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.61%  perf_model_repo  perf_model_report  [.] encode.encode.isNfcIdentity
+     0.60%  perf_model_repo  perf_model_report  [.] encode.bpe.encodeReserved
+     0.59%  perf_model_repo  perf_model_report  [.] encode.scanner.qwenPunctuationEndFast__func_1021
+     0.50%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     0.41%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.37%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+     0.36%  perf_model_repo  perf_model_report  [.] encode.encode.appendIdentityDecomposition
+     0.35%  perf_model_repo  perf_model_report  [.] encode.scanner.contractionEnd
+     0.33%  perf_model_repo  perf_model_report  [.] fmt.parseInt__func_57
+     0.32%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.23%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     0.22%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.22%  perf_model_repo  perf_model_report  [.] compiler.json.nextU32
+     0.21%  perf_model_repo  perf_model_report  [.] encode.encode.NfcIdentityState.feed
+     0.20%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.20%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.19%  perf_model_repo  perf_model_report  [.] engine.compile
+     0.13%  perf_model_repo  perf_model_report  [.] compiler.json.skipValue
+     0.12%  perf_model_repo  perf_model_report  [.] unicode.nfc.isNfcQuickCheck
+     0.12%  perf_model_repo  perf_model_report  [.] encode.bpe.runAdaptiveTiny__func_124
+     0.12%  perf_model_repo  [unknown]          [k] 0xffffb5a127276f60
+            |
+            ---0xffffb5a127276f60
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.12%  perf_model_repo  perf_model_report  [.] model.index.OperandBitsets.build
+     0.10%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.remap
+     0.10%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fb314
+            |
+            ---0xffffb5a1264fb314
+               0xffffb5a1264fbcfc
+               0xffffb5a1272a8740
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+
+
+#
+# (Tip: To trace only single function with Processor Trace use perf record --filter 'filter func @ program' -e intel_pt//u ./program ; perf script --insn-trace)
+#

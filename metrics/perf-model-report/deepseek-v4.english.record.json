@@ -1,0 +1,30 @@
+{
+  "label": "deepseek-v4",
+  "model_path": "vendor/tokbench/data/models/deepseek-v4/tokenizer.json",
+  "corpus_path": "fixtures/english.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 128000,
+  "merge_len": 127741,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5247644,
+  "diagnostics_enabled": false,
+  "load_ms": 76.939649,
+  "read_ms": 2.854802,
+  "compile_ms": 74.084847,
+  "encode": {
+    "median_mb_s": 39.186881,
+    "min_mb_s": 35.215023,
+    "max_mb_s": 40.021359,
+    "median_ms": 133.913285,
+    "ids_per_iteration": 1148064,
+    "total_ids": 10332576,
+    "total_bytes": 47228796
+  },
+  "cache": {
+    "supported": true,
+    "note": "diagnostics disabled for perf-measured run; no piece cache counters collected"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

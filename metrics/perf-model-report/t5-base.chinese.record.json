@@ -1,0 +1,30 @@
+{
+  "label": "t5-base",
+  "model_path": "vendor/tokbench/data/models/t5-base/tokenizer.json",
+  "corpus_path": "fixtures/chinese.txt",
+  "family": "unigram_sentencepiece",
+  "vocab_len": 32100,
+  "merge_len": 0,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5245713,
+  "diagnostics_enabled": false,
+  "load_ms": 38.538061,
+  "read_ms": 2.111398,
+  "compile_ms": 36.426663,
+  "encode": {
+    "median_mb_s": 42.326700,
+    "min_mb_s": 41.381431,
+    "max_mb_s": 44.372242,
+    "median_ms": 123.933899,
+    "ids_per_iteration": 419661,
+    "total_ids": 3776949,
+    "total_bytes": 47211417
+  },
+  "cache": {
+    "supported": false,
+    "note": "no piece cache (family)"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

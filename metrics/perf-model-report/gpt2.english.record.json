@@ -1,0 +1,30 @@
+{
+  "label": "gpt2",
+  "model_path": "vendor/tokbench/data/models/gpt2/tokenizer.json",
+  "corpus_path": "fixtures/english.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 50257,
+  "merge_len": 50000,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5247644,
+  "diagnostics_enabled": false,
+  "load_ms": 27.778583,
+  "read_ms": 1.617899,
+  "compile_ms": 26.160684,
+  "encode": {
+    "median_mb_s": 89.400633,
+    "min_mb_s": 79.897917,
+    "max_mb_s": 91.574464,
+    "median_ms": 58.698063,
+    "ids_per_iteration": 1180841,
+    "total_ids": 10627569,
+    "total_bytes": 47228796
+  },
+  "cache": {
+    "supported": true,
+    "note": "diagnostics disabled for perf-measured run; no piece cache counters collected"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

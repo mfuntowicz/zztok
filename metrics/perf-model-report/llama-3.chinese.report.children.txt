@@ -1,0 +1,69 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cycles:u'
+# Event count (approx.): 11180932010
+#
+# Children      Self  Command          Shared Object      Symbol                                                      
+# ........  ........  ...............  .................  ............................................................
+#
+    50.32%    50.32%  perf_model_repo  perf_model_report  [.] encode.bpe.lookupHashRank__func_150
+    24.31%    24.31%  perf_model_repo  perf_model_report  [.] encode.bpe.runHeap__func_137
+     7.60%     7.60%  perf_model_repo  perf_model_report  [.] encode.encode.encodeRanges__func_227
+     6.63%     6.63%  perf_model_repo  perf_model_report  [.] encode.scanner.letterRunEnd
+     2.38%     2.38%  perf_model_repo  perf_model_report  [.] encode.bpe.incrementalFlatCore__func_130
+     1.46%     1.46%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     1.17%     1.17%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     1.02%     1.02%  perf_model_repo  perf_model_report  [.] encode.scanner.isPunctuationTarget
+     0.83%     0.83%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.77%     0.77%  perf_model_repo  perf_model_report  [.] model.worker.PieceCache.get
+     0.54%     0.54%  perf_model_repo  perf_model_report  [.] encode.scanner.numberRunEnd
+     0.31%     0.31%  perf_model_repo  perf_model_report  [.] encode.scanner.contractionEnd
+     0.29%     0.29%  perf_model_repo  perf_model_report  [.] compiler.json.decodeByteLevel
+     0.27%     0.27%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.20%     0.20%  perf_model_repo  perf_model_report  [.] encode.added_filter.Matcher(model.model.AddedToken).scan
+     0.19%     0.19%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.17%     0.17%  perf_model_repo  perf_model_report  [.] encode.scanner.splitWithGrammarOptions
+     0.17%     0.17%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] encode.scanner.punctuationEnd
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] encode.scanner.whiteSpaceEnd
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).ensureUnusedCapacity
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] model.model.Model.createOwnedWithBytesIndex
+     0.12%     0.12%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.get
+     0.09%     0.09%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.09%     0.09%  perf_model_repo  perf_model_report  [.] json.Scanner.peekNextTokenType
+     0.07%     0.07%  perf_model_repo  perf_model_report  [.] encode.scanner.appendRange
+     0.07%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126161690
+            |
+            ---0xffffb5a126161690
+               |          
+                --0.07%--0xffffb5a127295ed0
+                          0xffffb5a127294f7c
+
+     0.07%     0.07%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f7c
+
+     0.07%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127295ed0
+            |
+            ---0xffffb5a127295ed0
+               0xffffb5a127294f7c
+
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] fmt.parseInt__func_57
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.getConcat
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] model.index.BytesToId.build
+     0.04%     0.04%  perf_model_repo  perf_model_report  [.] encode.bpe.run__func_123
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).append
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] encode.bpe.runAdaptiveTiny__func_124
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.parse
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.remap
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] compiler.json.skipValue
+
+
+#
+# (Tip: Generate a script for your data: perf script -g <lang>)
+#

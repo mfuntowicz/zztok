@@ -16,3 +16,5 @@ tokenizer_bench_results.json
 bench/logs/
 fixtures/*.bpe-trace
 fixtures/*.pretoken-trace
+metrics/perf-model-report/*.fp.txt
+metrics/perf-model-report/*.log

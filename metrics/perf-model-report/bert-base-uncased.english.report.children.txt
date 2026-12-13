@@ -1,0 +1,183 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cycles:u'
+# Event count (approx.): 10021529140
+#
+# Children      Self  Command          Shared Object      Symbol                                         
+# ........  ........  ...............  .................  ...............................................
+#
+    47.21%    47.21%  perf_model_repo  perf_model_report  [.] wordpiece.wordpiece.encodeGap
+    17.43%    17.43%  perf_model_repo  perf_model_report  [.] wordpiece.nfd.appendDecomposed
+    12.18%    12.18%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     9.99%     9.99%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     5.54%     5.54%  perf_model_repo  perf_model_report  [.] wordpiece.utf8.append
+     2.56%     2.56%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     1.32%     1.32%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u21,null).append
+     1.07%     1.07%  perf_model_repo  perf_model_report  [.] wordpiece.nfd.appendOrdered
+     1.04%     1.04%  perf_model_repo  perf_model_report  [.] wordpiece.pretokenizer.appendRange
+     0.63%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a126161690
+            |
+            ---0xffffb5a126161690
+               |          
+                --0.63%--0xffffb5a127295ed0
+                          |          
+                          |--0.54%--0xffffb5a127294f7c
+                          |          
+                           --0.08%--0xffffb5a127294f84
+                                     0xffffb5a12618ce54
+                                     0xffffb5a1272a8dc4
+                                     |          
+                                     |--0.05%--0xffffb5a1272a8710
+                                     |          |          
+                                     |          |--0.04%--0xffffb5a127276e68
+                                     |          |          
+                                     |           --0.02%--0xffffb5a127276f48
+                                     |          
+                                      --0.03%--0xffffb5a1272a8740
+                                                0xffffb5a1264fbcfc
+                                                |          
+                                                 --0.03%--0xffffb5a1264fb310
+
+     0.63%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127295ed0
+            |
+            ---0xffffb5a127295ed0
+               |          
+               |--0.54%--0xffffb5a127294f7c
+               |          
+                --0.08%--0xffffb5a127294f84
+                          0xffffb5a12618ce54
+                          0xffffb5a1272a8dc4
+                          |          
+                          |--0.05%--0xffffb5a1272a8710
+                          |          |          
+                          |          |--0.04%--0xffffb5a127276e68
+                          |          |          
+                          |           --0.02%--0xffffb5a127276f48
+                          |          
+                           --0.03%--0xffffb5a1272a8740
+                                     0xffffb5a1264fbcfc
+                                     |          
+                                      --0.03%--0xffffb5a1264fb310
+
+     0.54%     0.54%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f7c
+
+     0.42%     0.42%  perf_model_repo  perf_model_report  [.] hash.wyhash.Wyhash.hash
+     0.26%     0.26%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).append
+     0.14%     0.14%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     0.08%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f84
+            |
+            ---0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               |          
+               |--0.05%--0xffffb5a1272a8710
+               |          |          
+               |          |--0.04%--0xffffb5a127276e68
+               |          |          
+               |           --0.02%--0xffffb5a127276f48
+               |          
+                --0.03%--0xffffb5a1272a8740
+                          0xffffb5a1264fbcfc
+                          |          
+                           --0.03%--0xffffb5a1264fb310
+
+     0.08%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a12618ce54
+            |
+            ---0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               |          
+               |--0.05%--0xffffb5a1272a8710
+               |          |          
+               |          |--0.04%--0xffffb5a127276e68
+               |          |          
+               |           --0.02%--0xffffb5a127276f48
+               |          
+                --0.03%--0xffffb5a1272a8740
+                          0xffffb5a1264fbcfc
+                          |          
+                           --0.03%--0xffffb5a1264fb310
+
+     0.08%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8dc4
+            |
+            ---0xffffb5a1272a8dc4
+               |          
+               |--0.05%--0xffffb5a1272a8710
+               |          |          
+               |          |--0.04%--0xffffb5a127276e68
+               |          |          
+               |           --0.02%--0xffffb5a127276f48
+               |          
+                --0.03%--0xffffb5a1272a8740
+                          0xffffb5a1264fbcfc
+                          |          
+                           --0.03%--0xffffb5a1264fb310
+
+     0.06%     0.06%  perf_model_repo  perf_model_report  [.] json.dynamic.handleCompleteValue__func_1111
+     0.05%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8710
+            |
+            ---0xffffb5a1272a8710
+               |          
+               |--0.04%--0xffffb5a127276e68
+               |          
+                --0.02%--0xffffb5a127276f48
+
+     0.05%     0.05%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.04%     0.04%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.04%     0.04%  perf_model_repo  [unknown]          [k] 0xffffb5a127276e68
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276e68
+
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.03%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8740
+            |
+            ---0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               |          
+                --0.03%--0xffffb5a1264fb310
+
+     0.03%     0.00%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fbcfc
+            |
+            ---0xffffb5a1264fbcfc
+               |          
+                --0.03%--0xffffb5a1264fb310
+
+     0.03%     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fb310
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8740
+               0xffffb5a1264fbcfc
+               0xffffb5a1264fb310
+
+     0.03%     0.03%  perf_model_repo  perf_model_report  [.] wordpiece.model.initFromVocab
+     0.02%     0.02%  perf_model_repo  [unknown]          [k] 0xffffb5a127276f48
+            |
+            ---0xffffb5a126161690
+               0xffffb5a127295ed0
+               0xffffb5a127294f84
+               0xffffb5a12618ce54
+               0xffffb5a1272a8dc4
+               0xffffb5a1272a8710
+               0xffffb5a127276f48
+
+
+
+#
+# (Tip: To count events every 1000 msec: perf stat -I 1000)
+#

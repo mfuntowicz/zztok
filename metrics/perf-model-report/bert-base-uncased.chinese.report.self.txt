@@ -1,0 +1,161 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cycles:u'
+# Event count (approx.): 11822020063
+#
+# Overhead  Command          Shared Object      Symbol                                         
+# ........  ...............  .................  ...............................................
+#
+    45.00%  perf_model_repo  perf_model_report  [.] wordpiece.wordpiece.encodeGap
+    14.27%  perf_model_repo  perf_model_report  [.] wordpiece.nfd.appendDecomposed
+    10.88%  perf_model_repo  perf_model_report  [.] mem.eql__func_50
+     8.57%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     6.57%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     3.95%  perf_model_repo  perf_model_report  [.] wordpiece.utf8.append
+     3.93%  perf_model_repo  perf_model_report  [.] wordpiece.nfd.appendOrdered
+     2.66%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     1.15%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u21,null).append
+     0.88%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).append
+     0.74%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a127294f7c
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.46%  perf_model_repo  perf_model_report  [.] hash.wyhash.Wyhash.hash
+     0.45%  perf_model_repo  perf_model_report  [.] wordpiece.pretokenizer.appendRange
+     0.05%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.04%  perf_model_repo  perf_model_report  [.] json.dynamic.handleCompleteValue__func_1111
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127267d1c
+            |
+            ---0xffffb5a127267d1c
+               0xffffb5a1264fbcfc
+               0xffffb5a1272a8740
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127276fc0
+            |
+            ---0xffffb5a127276fc0
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127276f74
+            |
+            ---0xffffb5a127276f74
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a1262cf2ec
+            |
+            ---0xffffb5a1262cf2ec
+               0xffffb5a1264fbcfc
+               0xffffb5a1272a8740
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a126529ec0
+            |
+            ---0xffffb5a126529ec0
+               0xffffb5a12652d364
+               0xffffb5a12652e280
+               0xffffb5a12656931c
+               0xffffb5a1265697dc
+               0xffffb5a126569a1c
+               0xffffb5a12618d51c
+               0xffffb5a1264f9454
+               0xffffb5a1264fb92c
+               0xffffb5a1264fbcfc
+               0xffffb5a1272a8740
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127276f50
+            |
+            ---0xffffb5a127276f50
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127276e60
+            |
+            ---0xffffb5a127276e60
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a1264eba40
+            |
+            ---0xffffb5a1264eba40
+               0xffffb5a1264ebef0
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a127276ed4
+            |
+            ---0xffffb5a127276ed4
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.03%  perf_model_repo  [unknown]          [k] 0xffffb5a1264fb3e0
+            |
+            ---0xffffb5a1264fb3e0
+               0xffffb5a1264fbcfc
+               0xffffb5a1272a8740
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.02%  perf_model_repo  [unknown]          [k] 0xffffb5a1272a8dc0
+            |
+            ---0xffffb5a1272a8dc0
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.02%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.02%  perf_model_repo  perf_model_report  [.] wordpiece.model.BytesIndex.build
+     0.02%  perf_model_repo  perf_model_report  [.] heap.ArenaAllocator.remap
+
+
+#
+# (Tip: To adjust path to source files to local file system use perf report --prefix=... --prefix-strip=...)
+#

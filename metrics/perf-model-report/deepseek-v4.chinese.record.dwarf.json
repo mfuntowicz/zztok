@@ -1,0 +1,30 @@
+{
+  "label": "deepseek-v4",
+  "model_path": "vendor/tokbench/data/models/deepseek-v4/tokenizer.json",
+  "corpus_path": "fixtures/chinese.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 128000,
+  "merge_len": 127741,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5245713,
+  "diagnostics_enabled": false,
+  "load_ms": 105.958185,
+  "read_ms": 3.310500,
+  "compile_ms": 102.647685,
+  "encode": {
+    "median_mb_s": 21.008872,
+    "min_mb_s": 19.313774,
+    "max_mb_s": 21.490398,
+    "median_ms": 249.690365,
+    "ids_per_iteration": 1220784,
+    "total_ids": 10987056,
+    "total_bytes": 47211417
+  },
+  "cache": {
+    "supported": true,
+    "note": "diagnostics disabled for perf-measured run; no piece cache counters collected"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

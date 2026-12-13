@@ -1,0 +1,30 @@
+{
+  "label": "llama-3",
+  "model_path": "vendor/tokbench/data/models/llama-3/tokenizer.json",
+  "corpus_path": "fixtures/chinese.txt",
+  "family": "bpe_byte_level",
+  "vocab_len": 128000,
+  "merge_len": 280147,
+  "iterations": 9,
+  "warmup_iterations": 2,
+  "corpus_bytes": 5245713,
+  "diagnostics_enabled": false,
+  "load_ms": 92.747408,
+  "read_ms": 4.851600,
+  "compile_ms": 87.895808,
+  "encode": {
+    "median_mb_s": 19.875762,
+    "min_mb_s": 18.903986,
+    "max_mb_s": 20.866415,
+    "median_ms": 263.925125,
+    "ids_per_iteration": 1614922,
+    "total_ids": 14534298,
+    "total_bytes": 47211417
+  },
+  "cache": {
+    "supported": true,
+    "note": "diagnostics disabled for perf-measured run; no piece cache counters collected"
+  },
+  "stage_attribution": null,
+  "bpe_counters": null
+}

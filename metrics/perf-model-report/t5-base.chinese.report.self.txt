@@ -1,0 +1,48 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 1K of event 'cycles:u'
+# Event count (approx.): 5060489919
+#
+# Overhead  Command          Shared Object      Symbol                                        
+# ........  ...............  .................  ..............................................
+#
+    80.02%  perf_model_repo  perf_model_report  [.] unigram.unigram.encodeGap
+    10.21%  perf_model_repo  perf_model_report  [.] unicode.utf8ValidateSlice
+     4.76%  perf_model_repo  perf_model_report  [.] unicode.utf8Decode
+     1.22%  perf_model_repo  perf_model_report  [.] compiler_rt.memcpy.memcpyFast
+     0.83%  perf_model_repo  perf_model_report  [.] unigram.viterbi.Vocabulary.init
+     0.75%  perf_model_repo  perf_model_report  [.] sentencepiece.grapheme_tables.isIncbLinker
+     0.50%  perf_model_repo  [unknown]          [k] 0xffffb5a127294f7c
+            |
+            ---0xffffb5a127294f7c
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.37%  perf_model_repo  perf_model_report  [.] array_list.Aligned(u32,null).append
+     0.34%  perf_model_repo  perf_model_report  [.] perf_model_report.encodeOnce
+     0.30%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.free
+     0.28%  perf_model_repo  perf_model_report  [.] json.Scanner.next
+     0.11%  perf_model_repo  perf_model_report  [.] json.Scanner.nextAllocMax
+     0.10%  perf_model_repo  perf_model_report  [.] heap.ArenaAllocator.alloc
+     0.07%  perf_model_repo  perf_model_report  [.] heap.SmpAllocator.alloc
+     0.06%  perf_model_repo  [unknown]          [k] 0xffffb5a1264eba40
+            |
+            ---0xffffb5a1264eba40
+               0xffffb5a1264ebef0
+               0xffffb5a1272a8710
+               0xffffb5a1272a8dc4
+               0xffffb5a12618ce54
+               0xffffb5a127294f84
+               0xffffb5a127295ed0
+               0xffffb5a126161690
+
+     0.05%  perf_model_repo  perf_model_report  [.] engine.compile
+     0.02%  perf_model_repo  perf_model_report  [.] compiler.json.skipValue
+
+
+#
+# (Tip: To add Node.js USDT(User-Level Statically Defined Tracing): perf buildid-cache --add `which node`)
+#
