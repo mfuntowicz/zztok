@@ -1,0 +1,254 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024000,
+    "total_characters": 1021731,
+    "corpus": "agentic-swe",
+    "model": "bert-base-uncased",
+    "reps": 1,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "hf-tokenizers",
+      "total_tokens_produced": 320577,
+      "mean_execution_time_seconds": 0.063946056,
+      "engine_version": "0.23.1",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "byte offsets, word ids, attention mask",
+      "internally_parallel": false,
+      "load_ms": 12.558290999999999,
+      "mbps": 7.635830581951763,
+      "ns_per_byte": 124.894640625,
+      "ids_hash": "156b90e74a69a215",
+      "verified": true
+    },
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 320577,
+      "mean_execution_time_seconds": 0.017911687,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 6.9960960000000005,
+      "mbps": 27.2604836160882,
+      "ns_per_byte": 34.983763671875,
+      "ids_hash": "156b90e74a69a215",
+      "verified": true
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1021731,
+        "corpus": "agentic-swe",
+        "model": "bert-base-uncased",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 320577,
+          "mean_execution_time_seconds": 0.063946056,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 12.558290999999999,
+          "mbps": 7.635830581951763,
+          "ns_per_byte": 124.894640625,
+          "ids_hash": "156b90e74a69a215",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 320577,
+          "mean_execution_time_seconds": 0.017911687,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 6.9960960000000005,
+          "mbps": 27.2604836160882,
+          "ns_per_byte": 34.983763671875,
+          "ids_hash": "156b90e74a69a215",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024101,
+        "total_characters": 379900,
+        "corpus": "chinese",
+        "model": "bert-base-uncased",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 346491,
+          "mean_execution_time_seconds": 0.07190395,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 9.526493,
+          "mbps": 6.791459278844709,
+          "ns_per_byte": 140.42259214848434,
+          "ids_hash": "3be2840b360bce01",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 346491,
+          "mean_execution_time_seconds": 0.034543176,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 6.595795,
+          "mbps": 14.136880419249403,
+          "ns_per_byte": 67.4600257004144,
+          "ids_hash": "3be2840b360bce01",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "bert-base-uncased",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 225210,
+          "mean_execution_time_seconds": 0.073360549,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 11.498192000000001,
+          "mbps": 6.655910522152718,
+          "ns_per_byte": 143.282322265625,
+          "ids_hash": "7fedcbe6a0d845ed",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 225210,
+          "mean_execution_time_seconds": 0.024979283,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 6.344696000000001,
+          "mbps": 19.547448579689014,
+          "ns_per_byte": 48.787662109375,
+          "ids_hash": "7fedcbe6a0d845ed",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024089,
+        "total_characters": 367937,
+        "corpus": "japanese",
+        "model": "bert-base-uncased",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 318208,
+          "mean_execution_time_seconds": 0.066209154,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 9.973993,
+          "mbps": 7.375434888071354,
+          "ns_per_byte": 129.30414692544753,
+          "ids_hash": "f945f3a546a5bc59",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 318208,
+          "mean_execution_time_seconds": 0.030277679,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 6.241395000000001,
+          "mbps": 16.128095694563942,
+          "ns_per_byte": 59.13124118724636,
+          "ids_hash": "f945f3a546a5bc59",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1015420,
+        "corpus": "math-latex",
+        "model": "bert-base-uncased",
+        "reps": 1,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "hf-tokenizers",
+          "total_tokens_produced": 288336,
+          "mean_execution_time_seconds": 0.076295146,
+          "engine_version": "0.23.1",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "byte offsets, word ids, attention mask",
+          "internally_parallel": false,
+          "load_ms": 10.154293,
+          "mbps": 6.399899280617407,
+          "ns_per_byte": 149.01395703125,
+          "ids_hash": "171f70da92d99eb8",
+          "verified": true
+        },
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 288336,
+          "mean_execution_time_seconds": 0.034937275,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 7.0406949999999995,
+          "mbps": 13.975939737715665,
+          "ns_per_byte": 68.236865234375,
+          "ids_hash": "171f70da92d99eb8",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

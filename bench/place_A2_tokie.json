@@ -1,0 +1,86 @@
+{
+  "dataset_metadata": {
+    "file_size_bytes": 1024000,
+    "total_characters": 1019948,
+    "corpus": "english",
+    "model": "qwen35-4b",
+    "reps": 5,
+    "warmup": true
+  },
+  "results": [
+    {
+      "tokenizer_name": "zztok",
+      "total_tokens_produced": 235836,
+      "mean_execution_time_seconds": 0.002877399,
+      "engine_version": "0.1.0 (zig 0.17.1)",
+      "engine_lang": "zig",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 2682.560254,
+      "mbps": 54.30251418034134,
+      "ns_per_byte": 17.562249755859376,
+      "ids_hash": "f5dbd41534997ad5",
+      "verified": null
+    },
+    {
+      "tokenizer_name": "tokie",
+      "total_tokens_produced": 235836,
+      "mean_execution_time_seconds": 0.002428899,
+      "engine_version": "0.1.4",
+      "engine_lang": "rust",
+      "engine_class": "native",
+      "also_computes": "",
+      "internally_parallel": false,
+      "load_ms": 417.719916,
+      "mbps": 64.32955837192078,
+      "ns_per_byte": 14.824822998046875,
+      "ids_hash": "f5dbd41534997ad5",
+      "verified": null
+    }
+  ],
+  "runs": [
+    {
+      "dataset_metadata": {
+        "file_size_bytes": 1024000,
+        "total_characters": 1019948,
+        "corpus": "english",
+        "model": "qwen35-4b",
+        "reps": 5,
+        "warmup": true
+      },
+      "results": [
+        {
+          "tokenizer_name": "zztok",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.002877399,
+          "engine_version": "0.1.0 (zig 0.17.1)",
+          "engine_lang": "zig",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 2682.560254,
+          "mbps": 54.30251418034134,
+          "ns_per_byte": 17.562249755859376,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": null
+        },
+        {
+          "tokenizer_name": "tokie",
+          "total_tokens_produced": 235836,
+          "mean_execution_time_seconds": 0.002428899,
+          "engine_version": "0.1.4",
+          "engine_lang": "rust",
+          "engine_class": "native",
+          "also_computes": "",
+          "internally_parallel": false,
+          "load_ms": 417.719916,
+          "mbps": 64.32955837192078,
+          "ns_per_byte": 14.824822998046875,
+          "ids_hash": "f5dbd41534997ad5",
+          "verified": null
+        }
+      ]
+    }
+  ]
+}

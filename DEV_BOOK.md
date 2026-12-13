@@ -32,7 +32,7 @@ crate, CLI, C header, image magic.
 | Item | Value |
 |---|---|
 | Date | 2026-12-12 |
-| Machine | WSL2, aarch64, 20× ARM Cortex-A725, 1 thread/core, L1d 64 KiB/core, L2 512 KiB/core, L3 16 MiB, 22 GiB RAM |
+| Machine | WSL2 guest on a HETEROGENEOUS aarch64 host: 10× Arm Cortex-X925 P-cores + 10× Cortex-A725 E-cores (host-class, user-confirmed; part numbers X925=0xD85, A725=0xD87 per Linux cputype.h). The guest sees 20 uniform vCPUs all identified as A725 (0xD87, flattened Hyper-V CPUID), 1 thread/core, L1d 64 KiB/core, L2 512 KiB/core, L3 16 MiB, 22 GiB RAM. Guest vCPU affinity is NOT a verified physical-core-class mapping: per-vCPU probe spread 44.8-69.5 MB/s (1.55x) with fast set {1,4,6,8,13,19}, but ABBA-balanced placement trials gave zztok/tokie ratios 0.70-0.89 across nominally identical placements. Every tokbench number below is a WSL mixed-core scheduling sample; engine-vs-engine comparisons within one run are fair (identical conditions), absolute values and gate ratios carry a P/E placement-roulette caveat. True performance-core numbers require native host runs or host-level P-core pinning. |
 | CPU features | `asimd fp asimdhp asimddp asimdrdm fcma fphp crc32 sha2 sha3 sm3 sm4 aes sha512 sve sve2 sveaes svebitperm svesha3 svesm4 i8mm bf16 ecv afp flagm flagm2 frint ilrcpc lrcpc paca pacg dcpop dcpodp sb` |
 | ISA notes | ARMv9-A: NEON (ASIMD) baseline, **SVE2 available**, i8mm/bf16 dot-product available. No AVX. |
 | Zig | 0.17.1 at `~/.zig/latest/zig` (binary `~/.zig/latest/zig`, stdlib `~/.zig/latest/lib`) |
@@ -1640,6 +1640,34 @@ lookupHashRank+encodePreTokenImpl (45.5% self, gate-critical); qwen
 chinese encodeReserved+lookupHashRank (61.9% self); T5 second-pass
 encodeGap profile; BERT four-way attribution A/B; deepseek
 splitWithGrammarOptions wrapper overhead vs inlined work.
+
+### 2026-12-13 - Hardware identification corrected: the guest sees E-cores; the P-cores are X925 and unreachable by pinning
+
+User correction, verified: the host is heterogeneous (10x Cortex-X925 P +
+10x Cortex-A725 E). The WSL2 guest reports 20 uniform vCPUs as A725
+(part 0xD87; X925 would be 0xD85 per Linux cputype.h) - Hyper-V flattens
+the CPUID, so lscpu's "Cortex-A725" label was literally correct about the
+guest and wrong about the machine. Consequences, measured:
+
+- Per-vCPU probe (qwen english, reps 2, taskset-pinned): 44.8-69.5 MB/s,
+  a 1.55x spread, fast set {1,4,6,8,13,19} - consistent with some vCPUs
+  landing on P-cores, but not a clean contiguous cluster.
+- ABBA-balanced placement trials (fast v1 vs slow v16, zztok/tokie both
+  engines, reps 5): ratios 0.885/0.844 (fast) and 0.865/0.701 (slow) -
+  nominally identical placements disagree by up to 0.18 in ratio, and
+  tokie hit 73.8 MB/s on the "slow" vCPU. The hypervisor's vCPU-to-physical
+  mapping is not stable or verifiable from inside the guest.
+- Therefore: the T1 variance previously attributed to "WSL host noise"
+  (zztok 44.9-63.7, tokie 58.5-73.9 across trials) is very largely P/E
+  placement roulette. Engine-vs-engine ratios within one run remain fair
+  (both engines see the same scheduling); absolute values and the gate
+  ratio carry the caveat.
+- The T8 waiver is relabeled: hardware-bound ON THE MIXED-SCHEDULING
+  SAMPLE SET, not necessarily on the machine. On consistent P-core
+  placement the ceiling could be higher - unverifiable from this guest.
+- Action for true performance-core numbers: run natively on the host, or
+  pin the P-core cluster at host level. Until then every number in this
+  repo keeps its "WSL mixed-core scheduling" qualifier.
 
 ## 9. Blog-post outline (seed)
 
