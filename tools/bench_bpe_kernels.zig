@@ -474,12 +474,15 @@ fn printTraceDiagnostics(
     for (trace.records) |record| histogram[lengthBucket(record.len)] += 1;
     printLengthHistogram("residual", &histogram);
 
-    var stats: bpe.Stats = .{};
+    var probe_history: std.AutoHashMap(u64, void) = .init(gpa);
+    defer probe_history.deinit();
+    var stats: bpe.Stats = .{ .hash_probe_history = &probe_history };
     var scratch: bpe.Scratch = .{ .statistics = &stats };
     defer scratch.deinit(gpa);
     var ids: std.ArrayList(u32) = .empty;
     defer ids.deinit(gpa);
     try encodeTrace(gpa, model, &scratch, trace, &ids);
+    if (stats.hash_probe_history_failed) return error.OutOfMemory;
     std.debug.print(
         "residual bpe_pretokens={d} bpe_bytes={d} merges={d} pair_candidates={d} " ++
             "dense_hit={d} dense_miss={d} hash_hit={d} hash_miss={d} " ++
@@ -495,6 +498,22 @@ fn printTraceDiagnostics(
             stats.hash_miss_count,
             stats.bitmap_rejected_count,
             ids.items.len,
+        },
+    );
+    const repeated = stats.hash_repeat_hit_count + stats.hash_repeat_miss_count;
+    const hash_count = stats.hash_hit_count + stats.hash_miss_count;
+    std.debug.print(
+        "hash_probe_classes first={d} repeated_hit={d} repeated_miss={d} " ++
+            "changed_adjacency={d} total={d} repeated={d} repeated_pct={d:.2}\n",
+        .{
+            stats.hash_first_occurrence_count,
+            stats.hash_repeat_hit_count,
+            stats.hash_repeat_miss_count,
+            stats.hash_changed_adjacency_count,
+            hash_count,
+            repeated,
+            100.0 * @as(f64, @floatFromInt(repeated)) /
+                @as(f64, @floatFromInt(hash_count)),
         },
     );
 }

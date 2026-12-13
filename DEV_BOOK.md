@@ -1341,6 +1341,84 @@ The certification bitset's 91.6% hit rate made the residual BPE workload
 small enough that kernel-level wins no longer move the needle; the
 remaining fight is per-text overhead and memory contention.
 
+### 2026-12-13 - Wave 4a: the T8 wall is the host, not the pool — and two more measured rejections
+
+Advisor review #3's diagnosis protocol ran before any code changed, and it
+changed the plan:
+
+- EIGHT-INDEPENDENT-WORKERS EXPERIMENT (no pool at all): 8 serial Workers
+  on disjoint text splits against one shared Model reached 234.8 MB/s
+  median (3.60x) — statistically identical to the pool's 229.1. The pool
+  is innocent. Width curve (15 reps each): 8W 234.8 -> 12W 265.2 -> 16W
+  280.2 -> 20W 311.7, per-lane rate collapsing 29.4 -> 15.6 MB/s, CPU
+  work inflating 1.59x -> 1.87x. Width-20 median sits BELOW tokie's
+  own-width 351.1: the T8 gap at equal width is host execution/scheduling
+  saturation with rising contention, not an algorithmic deficit. Some
+  reps exceed 351 (max 444) — the host is noisy, not incapable.
+- Decomposition E8 = 0.866 (concurrent work inflation) x 0.798
+  (callback occupancy/tails) x 0.944 (pool share). Lifecycle (create,
+  set_threads, reset, destroy) and cache capacity (0..4096: 264-289,
+  noise) are minor; finishJobs costs 0.28 ms — insufficient alone.
+  Recoverable software loss: the occupancy and pool-share terms only.
+- CertLookup (review #3's #1 path): REJECTED again, on data. Lookup
+  distribution first: 914,960 attempts, only 68,065 UNIQUE keys — 92.6%
+  of attempts are repeats (length-2: 98.7% repeats across 882 keys). A
+  2,048-slot exact front cache (32 KiB, 2.4 ms construction, 54.8% of
+  short certified hits) still LOST end-to-end: 58.91 vs 59.74 median,
+  same-process A/B 86.89 vs 88.62. The ~14 ns hash is already optimal
+  for this access pattern. Two consecutive "obvious" lookup wins have
+  now died on measurement (review #2's full index: 14.48 vs 14.14
+  ns/attempt; review #3's front cache: -1.4% E2E).
+- #4 validation/added fusion dropped without building: added_scan is
+  0.15% of attribution — below the review's own sub-1% don't-shave line.
+
+Wave 4b (in flight): hash-probe memo on the residual sparse branch
+(classification-first, >=10% repeat materiality gate) + batch-output
+copy elimination + pool lock combining + lifecycle hardening + the
+encodeJobFallible kernel-drift fix (shared destination-parameterized
+ordinary-piece kernel).
+
+Blog angle: the most valuable output of this wave is a negative result
+with a clean mechanism story — certification moved the workload into
+dependent irregular loads, and the host's concurrency saturation now
+bounds the 8-thread gate below tokie's 20-lane point. No pool redesign
+can fix that; only less work per byte (or more lanes than the gate
+allows) can.
+
+### 2026-12-13 - Wave 4b: the memo dies on classification; the scheduler stops on measurement
+
+- HashMemo (review #3 #3): classification-first gate fired — of 516,018
+  residual hash probes, only 832 (0.16%) are repeated; 99.84% are
+  first-occurrence. The memo would cache nothing. STOPPED before any
+  implementation. Third measured death of the "obvious" lookup family
+  (full index 14.48 vs 14.14 ns; front cache -1.4% E2E; memo 0.16%
+  repeats). Certification + the residual structure are now thoroughly
+  explored; the ~14 ns hash is the right cost for this access pattern.
+- BatchAndPool (review #3 C#2 + D + E): batch append pipeline (lanes
+  accumulate in worker.ids_scratch; the ids_scratch->lane.ids copy is
+  gone), pool completion+claim lock combining, lifecycle hardening
+  (worker mutex spanning preparation->publication, stable pool address,
+  fresh-state invariant, partial-init cleanup), the 200-round E4
+  lifecycle matrix with complete-ID-sequence comparison, and the E3
+  kernel-drift fix (serial and intra-text parallel now share ONE
+  destination-parameterized certified/1-byte/cache/BPE kernel).
+- Measurements, honestly: T1 median 62.74 (59.48 -> +5.5%); T8
+  8T 215-229 vs before 227 — NO reliable improvement; finishJobs
+  0.277 -> 0.436 ms (the copy elimination did not pay inside the
+  measured boundary); pool share 0.946 -> 0.925. Scheduler tuning
+  STOPPED on measurement, per the advisor's own rule. Suite 170/170
+  incl. 10 stress reps; conformance 30/30 (t5 5/5).
+- The test-order bug of the wave: an existing ABI test (112) hung off
+  test 111's partially-undefined worker mutex — order-dependent state
+  leak, fixed by initializing the mutex in the earlier test's model.
+  Direct optimized runs passed 170/170 while zig build test still
+  hung; isolation was the fix, not the lifecycle code.
+- Gate state: T1 62.74 vs tokie ~69 (1.10x). T8: hardware wall
+  proven (pool-free workers = pool; width curve saturates below
+  tokie's own-width point). Remaining T1 levers (#8 probe
+  interleaving, tiled scanner) are low-probability; the final advisor
+  review decides ship-or-declare-ceiling.
+
 ## 9. Blog-post outline (seed)
 
 1. Why a Zig tokenizer: no GC pauses, no runtime, comptime kernels, C ABI.

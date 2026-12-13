@@ -39,6 +39,12 @@ pub const Stats = struct {
     hash_miss_count: u64 = 0,
     hash_hit_probe_count: u64 = 0,
     hash_miss_probe_count: u64 = 0,
+    hash_first_occurrence_count: u64 = 0,
+    hash_repeat_hit_count: u64 = 0,
+    hash_repeat_miss_count: u64 = 0,
+    hash_changed_adjacency_count: u64 = 0,
+    hash_probe_history: ?*std.AutoHashMap(u64, void) = null,
+    hash_probe_history_failed: bool = false,
     heap_push_count: u64 = 0,
     heap_pop_count: u64 = 0,
     heap_stale_pop_count: u64 = 0,
@@ -309,6 +315,9 @@ fn runAdaptiveTiny(
     comptime profile: bool,
     stats: *Stats,
 ) !void {
+    if (profile) {
+        if (stats.hash_probe_history) |history| history.clearRetainingCapacity();
+    }
     if (bytes.len <= 2) {
         return runTiny(
             allocator,
@@ -1814,6 +1823,23 @@ fn lookupHashRank(
         } else {
             stats.hash_hit_count += 1;
             stats.hash_hit_probe_count += probe_count;
+        }
+        if (stats.hash_probe_history) |history| {
+            // adaptive_tiny's initial pairs all use the dense byte table; every
+            // sparse lookup therefore follows a merge and a changed adjacency.
+            stats.hash_changed_adjacency_count += 1;
+            const key = (@as(u64, left_id) << 32) | right_id;
+            const entry = history.getOrPut(key) catch {
+                stats.hash_probe_history_failed = true;
+                return rank;
+            };
+            if (!entry.found_existing) {
+                stats.hash_first_occurrence_count += 1;
+            } else if (rank == no_rank) {
+                stats.hash_repeat_miss_count += 1;
+            } else {
+                stats.hash_repeat_hit_count += 1;
+            }
         }
         return rank;
     }

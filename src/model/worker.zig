@@ -223,7 +223,8 @@ pub const InitError = error{Unsupported} || std.mem.Allocator.Error || std.Threa
 
 const ParallelLane = struct {
     worker: Worker,
-    /// Ordered results for every range or text claimed by this lane.
+    /// Ordered intra-text ranges. Whole-text batches instead accumulate in
+    /// worker.ids_scratch and skip this intermediate destination.
     ids: std.ArrayList(u32),
 
     fn init(
@@ -231,8 +232,9 @@ const ParallelLane = struct {
         cache_capacity: usize,
     ) !ParallelLane {
         // A full serial worker preserves normalization, added tokens,
-        // certification, and caching for whole-text batch jobs. Its allocator
-        // is safe for growth on any pool thread.
+        // certification, and caching for whole-text batch jobs. The page
+        // allocator is explicitly thread-safe, so concurrent ArrayList growth
+        // on distinct lane workers shares no unsafe allocator metadata.
         var lane_worker = try Worker.initWithAllocator(
             model,
             std.heap.page_allocator,
@@ -331,6 +333,10 @@ pub const Worker = struct {
     use_nfc_islands: bool = true,
     /// Null is the zero-synchronization serial configuration.
     parallel_state: ?*ParallelState = null,
+    /// Public operations hold this across preparation, execution, assembly, and
+    /// caller-output publication. Destruction waits for an entered operation;
+    /// callers must not start new operations after destruction begins.
+    lifecycle_mutex: std.Io.Mutex = .init,
 
     pub const SliceOutcome = encode_pipeline.SliceOutcome;
     pub const SliceOutcome2 = decode_pipeline.SliceOutcome;
@@ -388,6 +394,7 @@ pub const Worker = struct {
     }
 
     pub fn deinit(self: *Worker) void {
+        self.lockLifecycle();
         if (self.parallel_state) |state| {
             state.deinit(self.gpa);
             self.gpa.destroy(state);
@@ -402,16 +409,21 @@ pub const Worker = struct {
         self.splits.deinit(self.gpa);
         self.normalized.deinit(self.normalization_arena.allocator());
         self.normalization_arena.deinit();
+        self.unlockLifecycle();
         self.* = undefined;
     }
 
     /// Benchmark diagnostics opt in explicitly; normal encoding has no counter
     /// traffic and reset preserves the diagnostic sink across cache clears.
     pub fn setCacheStats(self: *Worker, stats: ?*CacheStats) void {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (self.cache) |*cache| cache.stats = stats;
     }
 
     pub fn reset(self: *Worker) void {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             state.pool.wait();
             for (state.lanes) |*lane| {
@@ -437,6 +449,8 @@ pub const Worker = struct {
     }
 
     pub fn encodeSlice(self: *Worker, text: []const u8, out: []u32) !SliceOutcome {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             if (text.len >= state.min_bytes) {
                 if (try parallel.encodeIntoScratch(self, text)) |required| {
@@ -454,6 +468,8 @@ pub const Worker = struct {
         text: []const u8,
         out: *std.ArrayList(u32),
     ) !void {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             if (text.len >= state.min_bytes) {
                 if (try parallel.encodeIntoScratch(self, text)) |required| {
@@ -471,6 +487,8 @@ pub const Worker = struct {
         texts: []const BatchText,
         out: []u32,
     ) !SliceOutcome {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         self.batch_ids_scratch.clearRetainingCapacity();
         if (self.parallel_state != null and texts.len >= 2) {
             const required = try parallel.encodeBatchIntoScratch(self, texts);
@@ -495,6 +513,8 @@ pub const Worker = struct {
     }
 
     pub fn count(self: *Worker, text: []const u8) !usize {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (self.parallel_state) |state| {
             if (text.len >= state.min_bytes) {
                 if (try parallel.encodeIntoScratch(self, text)) |required| return required;
@@ -504,6 +524,8 @@ pub const Worker = struct {
     }
 
     pub fn setThreads(self: *Worker, thread_count: usize) !void {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         if (thread_count == 0 or thread_count > thread_count_max) {
             return error.Unsupported;
         }
@@ -540,6 +562,8 @@ pub const Worker = struct {
         ids: []const u32,
         out: []u8,
     ) !SliceOutcome2 {
+        self.lockLifecycle();
+        defer self.unlockLifecycle();
         return decode_pipeline.decodeSliceScratch(
             self.model,
             ids,
@@ -547,11 +571,20 @@ pub const Worker = struct {
             &self.decode_scratch,
         );
     }
+
+    fn lockLifecycle(self: *Worker) void {
+        std.Io.Threaded.mutexLockUncancelable(&self.lifecycle_mutex);
+    }
+
+    fn unlockLifecycle(self: *Worker) void {
+        std.Io.Threaded.mutexUnlock(&self.lifecycle_mutex);
+    }
 };
 
 const CountingAllocator = struct {
     child: std.mem.Allocator,
     calls: usize = 0,
+    fail_after: ?usize = null,
 
     fn allocator(self: *CountingAllocator) std.mem.Allocator {
         return .{ .ptr = self, .vtable = &vtable };
@@ -576,6 +609,9 @@ const CountingAllocator = struct {
     ) ?[*]u8 {
         const self = fromPointer(pointer);
         self.calls += 1;
+        if (self.fail_after) |limit| {
+            if (self.calls > limit) return null;
+        }
         return self.child.rawAlloc(len, alignment, return_address);
     }
 
@@ -588,6 +624,9 @@ const CountingAllocator = struct {
     ) bool {
         const self = fromPointer(pointer);
         self.calls += 1;
+        if (self.fail_after) |limit| {
+            if (self.calls > limit) return false;
+        }
         return self.child.rawResize(memory, alignment, new_len, return_address);
     }
 
@@ -600,6 +639,9 @@ const CountingAllocator = struct {
     ) ?[*]u8 {
         const self = fromPointer(pointer);
         self.calls += 1;
+        if (self.fail_after) |limit| {
+            if (self.calls > limit) return null;
+        }
         return self.child.rawRemap(memory, alignment, new_len, return_address);
     }
 
@@ -715,6 +757,46 @@ fn expectParallelShortBuffer(
     try std.testing.expectEqual(expected_required, actual_required);
     try std.testing.expectEqualSlices(u32, &expected_output, &actual_output);
     for (actual_output) |value| try std.testing.expectEqual(@as(u32, 0xdeadbeef), value);
+}
+
+fn expectParallelBatchMatches(
+    serial: *Worker,
+    threaded: *Worker,
+    texts: []const BatchText,
+    expected_ids: *std.ArrayList(u32),
+    actual_ids: *std.ArrayList(u32),
+) !void {
+    expected_ids.clearRetainingCapacity();
+    for (texts) |text| {
+        try encode_pipeline.encodeAppend(
+            serial,
+            parallel.batchTextBytes(text),
+            expected_ids,
+            true,
+        );
+    }
+    try actual_ids.resize(std.testing.allocator, expected_ids.items.len);
+    @memset(actual_ids.items, 0xdeadbeef);
+    switch (try threaded.encodeBatchSlice(texts, actual_ids.items)) {
+        .ok => |written| try std.testing.expectEqual(expected_ids.items.len, written),
+        .space_left => return error.TestUnexpectedResult,
+    }
+    try std.testing.expectEqualSlices(u32, expected_ids.items, actual_ids.items);
+
+    if (expected_ids.items.len == 0) return;
+    @memset(actual_ids.items, 0xdeadbeef);
+    switch (try threaded.encodeBatchSlice(
+        texts,
+        actual_ids.items[0 .. expected_ids.items.len - 1],
+    )) {
+        .ok => return error.TestUnexpectedResult,
+        .space_left => |required| {
+            try std.testing.expectEqual(expected_ids.items.len, required);
+        },
+    }
+    for (actual_ids.items) |id| {
+        try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+    }
 }
 
 fn expectParallelEncode(
@@ -998,6 +1080,175 @@ test "batch fan-out matches sequential encoding and preserves atomicity" {
             threaded.encodeBatchSlice(&invalid_batch, &invalid_output),
         );
         for (invalid_output) |id| try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+    }
+}
+
+test "threading lifecycle matrix preserves complete ID sequences" {
+    // Two hundred resize rounds cover retained and fresh workers, both cache
+    // modes, invalid-input recovery, threshold crossings, short buffers, and
+    // allocation failure. Every successful encode is compared with an
+    // independent serial worker, including output after a short-buffer retry.
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
+        .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
+    };
+    const tokens = [_]model_module.AddedToken{
+        .{ .id = 258, .content = "<xy>", .special = true },
+        .{ .id = 259, .content = "<x>", .special = false },
+    };
+    const model = try createTestModel(std.testing.allocator, &merges, &tokens);
+    defer model.deinit();
+    var serial = try Worker.init(model, .{ .cache_capacity = 1 });
+    defer serial.deinit();
+
+    const threshold = parallel.min_input_bytes;
+    const storage = try std.testing.allocator.alloc(u8, 4 * threshold);
+    defer std.testing.allocator.free(storage);
+    const below = storage[0 .. threshold - 1];
+    const exact = storage[threshold - 1 .. 2 * threshold - 1];
+    const above = storage[2 * threshold - 1 .. 3 * threshold];
+    const non_ascii = storage[3 * threshold .. 4 * threshold];
+    const ascii_pattern = "abc ababc <x> can't you're 123\r\n  !?";
+    for (below, 0..) |*byte, index| byte.* = ascii_pattern[index % ascii_pattern.len];
+    for (exact, 0..) |*byte, index| {
+        byte.* = ascii_pattern[(index + 3) % ascii_pattern.len];
+    }
+    for (above, 0..) |*byte, index| {
+        byte.* = ascii_pattern[(index + 7) % ascii_pattern.len];
+    }
+    for (0..non_ascii.len / 2) |index| {
+        non_ascii[index * 2] = 0xc3;
+        non_ascii[index * 2 + 1] = 0xa9;
+    }
+
+    const small_texts = [_]BatchText{
+        makeBatchText(""),
+        makeBatchText("abc<x>ab<xy>tail"),
+        makeBatchText("é e\u{0301}<x>\u{0301}"),
+        makeBatchText("<x><xy><x>"),
+        makeBatchText("ordinary tail"),
+    };
+    const retry_texts = [_]BatchText{
+        makeBatchText("different valid input"),
+        makeBatchText(""),
+        makeBatchText("<xy>abc<x>"),
+    };
+    const large_texts = [_]BatchText{
+        makeBatchText(""),
+        makeBatchText(below),
+        makeBatchText("<x>"),
+        makeBatchText(above),
+        makeBatchText(non_ascii),
+    };
+    const invalid_bytes = [_]u8{0xff};
+    const invalid_texts = [_]BatchText{
+        makeBatchText("valid prefix"),
+        makeBatchText(&invalid_bytes),
+        makeBatchText("valid suffix"),
+    };
+    const thread_counts = [_]usize{ 1, 8, 2, 1, 8 };
+
+    for ([_]usize{ 0, 3 }) |cache_capacity| {
+        var threaded = try Worker.init(model, .{ .cache_capacity = cache_capacity });
+        defer threaded.deinit();
+        var expected: std.ArrayList(u32) = .empty;
+        defer expected.deinit(std.testing.allocator);
+        var actual: std.ArrayList(u32) = .empty;
+        defer actual.deinit(std.testing.allocator);
+
+        for (0..100) |iteration| {
+            const thread_count = thread_counts[iteration % thread_counts.len];
+            try threaded.setThreads(thread_count);
+            const texts: []const BatchText = if (iteration % 20 == 0)
+                &large_texts
+            else
+                &small_texts;
+            try expectParallelBatchMatches(
+                &serial,
+                &threaded,
+                texts,
+                &expected,
+                &actual,
+            );
+
+            if (iteration % 10 == 0) {
+                var invalid_output: [32]u32 = @splat(0xdeadbeef);
+                try std.testing.expectError(
+                    error.InvalidUtf8,
+                    threaded.encodeBatchSlice(&invalid_texts, &invalid_output),
+                );
+                for (invalid_output) |id| {
+                    try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+                }
+                try expectParallelBatchMatches(
+                    &serial,
+                    &threaded,
+                    &retry_texts,
+                    &expected,
+                    &actual,
+                );
+            }
+            if (iteration % 7 == 0) {
+                threaded.reset();
+                try expectParallelBatchMatches(
+                    &serial,
+                    &threaded,
+                    &retry_texts,
+                    &expected,
+                    &actual,
+                );
+            }
+            if (iteration % 20 == 0) {
+                for ([_][]const u8{ below, exact, above, non_ascii }) |text| {
+                    try expectParallelEncode(
+                        &serial,
+                        &threaded,
+                        text,
+                        &expected,
+                        &actual,
+                    );
+                }
+            }
+            if (iteration % 25 == 0) {
+                var fresh = try Worker.init(model, .{
+                    .cache_capacity = cache_capacity,
+                    .thread_count = thread_count,
+                });
+                defer fresh.deinit();
+                try expectParallelBatchMatches(
+                    &serial,
+                    &fresh,
+                    texts,
+                    &expected,
+                    &actual,
+                );
+            }
+        }
+
+        var failing: CountingAllocator = .{ .child = std.testing.allocator };
+        var allocation_worker = try Worker.initWithAllocator(
+            model,
+            failing.allocator(),
+            .{ .cache_capacity = cache_capacity, .thread_count = 2 },
+        );
+        defer allocation_worker.deinit();
+        failing.fail_after = failing.calls;
+        var failed_output: [64]u32 = @splat(0xdeadbeef);
+        try std.testing.expectError(
+            error.OutOfMemory,
+            allocation_worker.encodeBatchSlice(&small_texts, &failed_output),
+        );
+        for (failed_output) |id| {
+            try std.testing.expectEqual(@as(u32, 0xdeadbeef), id);
+        }
+        failing.fail_after = null;
+        try expectParallelBatchMatches(
+            &serial,
+            &allocation_worker,
+            &small_texts,
+            &expected,
+            &actual,
+        );
     }
 }
 

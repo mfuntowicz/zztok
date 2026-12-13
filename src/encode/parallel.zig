@@ -1,7 +1,6 @@
 const std = @import("std");
 const scanner = @import("scanner.zig");
 const added = @import("added.zig");
-const bpe = @import("bpe.zig");
 const encode_pipeline = @import("encode.zig");
 
 /// ASCII pretokens below this size stay on the serial path unless a test
@@ -92,7 +91,7 @@ pub fn encodeIntoScratch(worker: anytype, text: []const u8) !?usize {
         }
     };
     state.pool.run(@ptrCast(&context), state.jobs.items.len, Dispatch.encode);
-    const required = try finishJobs(worker, &worker.ids_scratch);
+    const required = try finishJobs(worker, &worker.ids_scratch, false);
     return required;
 }
 
@@ -105,7 +104,8 @@ pub fn encodeBatchIntoScratch(
     std.debug.assert(texts.len >= 2);
     const state = worker.parallel_state.?;
     state.jobs.clearRetainingCapacity();
-    for (state.lanes) |*lane| lane.ids.clearRetainingCapacity();
+    for (state.lanes) |*lane| lane.worker.ids_scratch.clearRetainingCapacity();
+    try reserveBatchLaneOutputs(worker, texts);
     try state.jobs.ensureTotalCapacity(worker.gpa, texts.len);
     for (texts, 0..) |_, text_index| {
         state.jobs.appendAssumeCapacity(.{
@@ -131,10 +131,33 @@ pub fn encodeBatchIntoScratch(
         }
     };
     state.pool.run(@ptrCast(&context), state.jobs.items.len, Dispatch.encode);
-    return finishJobs(worker, &worker.batch_ids_scratch);
+    return finishJobs(worker, &worker.batch_ids_scratch, true);
 }
 
-fn finishJobs(worker: anytype, target_ids: *std.ArrayList(u32)) !usize {
+/// English measures about 0.231 IDs per input byte. Reserving 0.3125 per byte
+/// across the active lanes covers that density with headroom while retaining
+/// growth for skewed dynamic scheduling and less compressible inputs.
+fn reserveBatchLaneOutputs(worker: anytype, texts: []const BatchText) !void {
+    const state = worker.parallel_state.?;
+    var total_bytes: usize = 0;
+    for (texts) |text| {
+        total_bytes = std.math.add(usize, total_bytes, text.len) catch {
+            return error.Unsupported;
+        };
+    }
+    const active_lane_count = @min(texts.len, state.lanes.len);
+    const estimated_ids = total_bytes / 4 + total_bytes / 16;
+    const lane_capacity = estimated_ids / active_lane_count + 256;
+    for (state.lanes[0..active_lane_count]) |*lane| {
+        try lane.worker.ids_scratch.ensureTotalCapacity(lane.worker.gpa, lane_capacity);
+    }
+}
+
+fn finishJobs(
+    worker: anytype,
+    target_ids: *std.ArrayList(u32),
+    comptime batch_output: bool,
+) !usize {
     const state = worker.parallel_state.?;
     var required: usize = 0;
     for (state.jobs.items) |*job| {
@@ -148,7 +171,11 @@ fn finishJobs(worker: anytype, target_ids: *std.ArrayList(u32)) !usize {
     target_ids.items.len = required;
     for (state.jobs.items) |job| {
         const lane = &state.lanes[job.lane_index];
-        const source = lane.ids.items[job.id_start..][0..job.id_count];
+        const lane_ids = if (batch_output)
+            lane.worker.ids_scratch.items
+        else
+            lane.ids.items;
+        const source = lane_ids[job.id_start..][0..job.id_count];
         const target = target_ids.items[job.output_offset..][0..job.id_count];
         @memcpy(target, source);
     }
@@ -165,18 +192,18 @@ fn encodeBatchJob(
     const job = &state.jobs.items[job_index];
     const lane = &state.lanes[lane_index];
     job.lane_index = lane_index;
-    job.id_start = lane.ids.items.len;
+    job.id_start = lane.worker.ids_scratch.items.len;
     job.id_count = 0;
-    encode_pipeline.encodeAppend(
+    encode_pipeline.encodeAppendToScratch(
         &lane.worker,
         batchTextBytes(texts[job.piece_start]),
-        &lane.ids,
         true,
     ) catch |err| {
+        std.debug.assert(lane.worker.ids_scratch.items.len == job.id_start);
         job.failure = err;
         return;
     };
-    job.id_count = lane.ids.items.len - job.id_start;
+    job.id_count = lane.worker.ids_scratch.items.len - job.id_start;
 }
 
 fn appendGapPieces(
@@ -280,6 +307,7 @@ fn encodeJob(
     job.id_start = lane.ids.items.len;
     job.id_count = 0;
     encodeJobFallible(worker, text, lane, job) catch |err| {
+        lane.ids.items.len = job.id_start;
         job.failure = err;
         return;
     };
@@ -292,43 +320,51 @@ fn encodeJobFallible(
     lane: anytype,
     job: *Job,
 ) !void {
-    for (statePieces(worker)[job.piece_start..job.piece_end]) |piece| {
+    const pieces = statePieces(worker)[job.piece_start..job.piece_end];
+    var reserve_count: usize = 0;
+    for (pieces) |piece| {
+        reserve_count = std.math.add(
+            usize,
+            reserve_count,
+            piece.end - piece.start,
+        ) catch return error.Unsupported;
+    }
+    try lane.ids.ensureUnusedCapacity(lane.worker.gpa, reserve_count);
+
+    if (worker.model.ignore_merges) {
+        if (lane.worker.cache == null) {
+            return encodePieces(text, pieces, lane, true, false);
+        }
+        return encodePieces(text, pieces, lane, true, true);
+    }
+    if (lane.worker.cache == null) {
+        return encodePieces(text, pieces, lane, false, false);
+    }
+    return encodePieces(text, pieces, lane, false, true);
+}
+
+fn encodePieces(
+    text: []const u8,
+    pieces: []const Piece,
+    lane: anytype,
+    comptime ignore_merges: bool,
+    comptime use_cache: bool,
+) !void {
+    for (pieces) |piece| {
         if (piece.added_id) |added_id| {
-            try lane.ids.append(lane.worker.gpa, added_id);
+            lane.ids.appendAssumeCapacity(added_id);
             continue;
         }
         const bytes = text[piece.start..piece.end];
         std.debug.assert(bytes.len > 0);
-        if (worker.model.ignore_merges) {
-            if (worker.model.bytes_to_id.get(bytes)) |id| {
-                try lane.ids.append(lane.worker.gpa, id);
-                continue;
-            }
-        } else if (bytes.len == 1) {
-            const id = lane.worker.single_byte_ids[bytes[0]];
-            if (id != std.math.maxInt(u32)) {
-                try lane.ids.append(lane.worker.gpa, id);
-                continue;
-            }
-        }
-        if (lane.worker.cache) |*cache| {
-            if (cache.get(bytes)) |cached_ids| {
-                try lane.ids.appendSlice(lane.worker.gpa, cached_ids);
-                continue;
-            }
-        }
-
-        const first_new_id = lane.ids.items.len;
-        try bpe.encode(
-            lane.worker.gpa,
-            lane.worker.model,
-            &lane.worker.bpe_scratch,
+        try encode_pipeline.encodeOrdinaryPiece(
+            &lane.worker,
             bytes,
             &lane.ids,
+            ignore_merges,
+            use_cache,
+            true,
         );
-        if (lane.worker.cache) |*cache| {
-            try cache.put(bytes, lane.ids.items[first_new_id..]);
-        }
     }
 }
 

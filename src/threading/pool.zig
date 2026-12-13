@@ -82,10 +82,23 @@ pub const Pool = struct {
         allocator: std.mem.Allocator,
         thread_count: usize,
     ) !void {
+        return initImpl(self, allocator, thread_count, spawnThread);
+    }
+
+    fn initImpl(
+        self: *Pool,
+        allocator: std.mem.Allocator,
+        thread_count: usize,
+        comptime spawn_thread: anytype,
+    ) !void {
         std.debug.assert(thread_count >= 2);
         std.debug.assert(self.threads.len == 0);
         std.debug.assert(self.contexts.len == 0);
 
+        // A pool may be reinitialized only after its threads have joined. Reset
+        // every lifecycle field so a prior shutdown can never leak into it.
+        self.* = .empty;
+        errdefer self.* = .empty;
         self.allocator = allocator;
         const spawned_count = thread_count - 1;
         self.threads = try allocator.alloc(ThreadHandle, spawned_count);
@@ -106,7 +119,7 @@ pub const Pool = struct {
                 .pool = self,
                 .lane_index = index + 1,
             };
-            try spawnThread(&self.threads[index], context);
+            try spawn_thread(&self.threads[index], context);
             initialized_count += 1;
         }
     }
@@ -123,8 +136,7 @@ pub const Pool = struct {
         for (self.threads) |thread| joinThread(thread);
         self.allocator.free(self.threads);
         self.allocator.free(self.contexts);
-        self.threads = &.{};
-        self.contexts = &.{};
+        self.* = .empty;
     }
 
     pub fn threadCount(self: *const Pool) usize {
@@ -166,8 +178,9 @@ pub const Pool = struct {
         unlock(&self.mutex);
     }
 
-    /// Explicit join seam for reset and backing-storage destruction. Normal
-    /// runs already join before returning, so this is ordinarily immediate.
+    /// Explicit job join for reset and backing-storage destruction. This is not
+    /// a multi-waiter lifecycle barrier: Worker holds its lifecycle mutex over
+    /// the surrounding assembly and publication before reset or destruction.
     pub fn wait(self: *Pool) void {
         lock(&self.mutex);
         while (self.remaining != 0) {
@@ -235,8 +248,8 @@ pub const Pool = struct {
     }
 
     fn executeJobs(self: *Pool, lane_index: usize) void {
+        lock(&self.mutex);
         while (true) {
-            lock(&self.mutex);
             if (self.next_job == self.job_count) {
                 unlock(&self.mutex);
                 return;
@@ -250,15 +263,19 @@ pub const Pool = struct {
 
             callback(callback_context, lane_index, job_index);
 
+            // Retain this acquisition to claim the next job. Completion and
+            // claiming therefore cost one lock rather than two per job.
             lock(&self.mutex);
             std.debug.assert(self.remaining > 0);
             self.remaining -= 1;
             if (self.remaining == 0) self.done_condition.signal(io());
-            unlock(&self.mutex);
         }
     }
 
     fn io() std.Io {
+        // This executor label does not restrict synchronization to one thread:
+        // the mutex and condition operations are atomic/futex based. They use
+        // no executor-local or Zig-TLS state, including on host pthreads.
         return std.Io.Threaded.global_single_threaded.io();
     }
 
@@ -270,6 +287,50 @@ pub const Pool = struct {
         std.Io.Threaded.mutexUnlock(mutex);
     }
 };
+
+test "partial pool initialization joins spawned threads and permits retry" {
+    // Failure after two successful spawns must join both threads and restore a
+    // genuinely empty value, not merely leave dangling allocation slices.
+    const Spawn = struct {
+        fn failThird(thread: *ThreadHandle, context: *Pool.WorkerContext) !void {
+            if (context.lane_index == 3) return error.ThreadQuotaExceeded;
+            return Pool.spawnThread(thread, context);
+        }
+    };
+    var pool: Pool = .empty;
+    try std.testing.expectError(
+        error.ThreadQuotaExceeded,
+        pool.initImpl(std.testing.allocator, 4, Spawn.failThird),
+    );
+    try std.testing.expectEqual(@as(usize, 0), pool.threads.len);
+    try std.testing.expectEqual(@as(usize, 0), pool.contexts.len);
+    try std.testing.expect(!pool.shutdown);
+    try std.testing.expect(!pool.active);
+    try std.testing.expectEqual(@as(u64, 0), pool.generation);
+    try std.testing.expectEqual(@as(usize, 0), pool.remaining);
+
+    const Context = struct {
+        values: [8]usize,
+
+        fn encode(raw: *anyopaque, lane_index: usize, job_index: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            std.debug.assert(lane_index < 4);
+            self.values[job_index] = job_index + 11;
+        }
+    };
+    var context: Context = .{ .values = @splat(0) };
+    try pool.init(std.testing.allocator, 4);
+    pool.run(@ptrCast(&context), context.values.len, Context.encode);
+    pool.deinit();
+    for (context.values, 0..) |value, index| {
+        try std.testing.expectEqual(index + 11, value);
+    }
+
+    // Reinitialization after normal destruction exercises the same fresh-state
+    // invariant as the failure path above.
+    try pool.init(std.testing.allocator, 2);
+    pool.deinit();
+}
 
 test "persistent pool stores every job result and shuts down repeatedly" {
     // Distinct jobs write disjoint ordered slots. Reusing one pool across

@@ -108,7 +108,14 @@ fn encodeSliceImpl(
 ) !SliceOutcome {
     const total_start = profileNow(mode, context);
     defer profileRecord(mode, context, .total, total_start);
-    const required = try encodeIntoScratch(worker, text, mode, context, use_ascii_proof);
+    const required = try encodeIntoScratch(
+        worker,
+        text,
+        true,
+        mode,
+        context,
+        use_ascii_proof,
+    );
     if (required > out.len) return .{ .space_left = required };
     const output_start = profileNow(mode, context);
     @memcpy(out[0..required], worker.ids_scratch.items);
@@ -125,6 +132,7 @@ pub fn encodeAppend(
     const required = try encodeIntoScratch(
         worker,
         text,
+        true,
         .none,
         undefined,
         use_ascii_proof,
@@ -133,12 +141,32 @@ pub fn encodeAppend(
     try out.appendSlice(worker.gpa, worker.ids_scratch.items);
 }
 
+/// Append one complete text to the worker's ID scratch without an intermediate
+/// copy. Batch lanes clear once per batch, so a failed text must not expose its
+/// partial output to the next job or to ordered result assembly.
+pub fn encodeAppendToScratch(
+    worker: anytype,
+    text: []const u8,
+    use_ascii_proof: bool,
+) !void {
+    const original_len = worker.ids_scratch.items.len;
+    errdefer worker.ids_scratch.items.len = original_len;
+    _ = try encodeIntoScratch(
+        worker,
+        text,
+        false,
+        .none,
+        undefined,
+        use_ascii_proof,
+    );
+}
+
 pub fn count(
     worker: anytype,
     text: []const u8,
     use_ascii_proof: bool,
 ) !usize {
-    return encodeIntoScratch(worker, text, .none, undefined, use_ascii_proof);
+    return encodeIntoScratch(worker, text, true, .none, undefined, use_ascii_proof);
 }
 
 /// Run the complete encode semantics into worker-owned id scratch. Returning
@@ -147,6 +175,7 @@ pub fn count(
 fn encodeIntoScratch(
     worker: anytype,
     text: []const u8,
+    comptime reset_output: bool,
     comptime mode: ProfileMode,
     context: ProfileContext,
     use_ascii_proof: bool,
@@ -155,7 +184,7 @@ fn encodeIntoScratch(
     const text_is_ascii = try scanner.validateUtf8WithAsciiProof(text, use_ascii_proof);
     profileRecord(mode, context, .validation, validation_start);
     worker.added_events.clearRetainingCapacity();
-    worker.ids_scratch.clearRetainingCapacity();
+    if (comptime reset_output) worker.ids_scratch.clearRetainingCapacity();
     const added_start = profileNow(mode, context);
     try scanAddedTokens(worker, text);
     profileRecord(mode, context, .added_scan, added_start);
@@ -552,6 +581,7 @@ fn encodeRanges(
                 try encodePreTokenImpl(
                     worker,
                     bytes,
+                    &worker.ids_scratch,
                     false,
                     use_cache,
                     true,
@@ -572,6 +602,7 @@ fn encodeRanges(
         try encodePreTokenImpl(
             worker,
             bytes,
+            &worker.ids_scratch,
             true,
             use_cache,
             false,
@@ -589,43 +620,104 @@ fn encodePreToken(
 ) !void {
     if (worker.model.ignore_merges) {
         if (worker.cache == null) {
-            return encodePreTokenImpl(worker, bytes, true, false, false, mode, context);
+            return encodePreTokenImpl(
+                worker,
+                bytes,
+                &worker.ids_scratch,
+                true,
+                false,
+                false,
+                mode,
+                context,
+            );
         }
-        return encodePreTokenImpl(worker, bytes, true, true, false, mode, context);
+        return encodePreTokenImpl(
+            worker,
+            bytes,
+            &worker.ids_scratch,
+            true,
+            true,
+            false,
+            mode,
+            context,
+        );
     }
     if (worker.cache == null) {
-        return encodePreTokenImpl(worker, bytes, false, false, false, mode, context);
+        return encodePreTokenImpl(
+            worker,
+            bytes,
+            &worker.ids_scratch,
+            false,
+            false,
+            false,
+            mode,
+            context,
+        );
     }
-    return encodePreTokenImpl(worker, bytes, false, true, false, mode, context);
+    return encodePreTokenImpl(
+        worker,
+        bytes,
+        &worker.ids_scratch,
+        false,
+        true,
+        false,
+        mode,
+        context,
+    );
 }
 
 inline fn appendPreTokenId(
     worker: anytype,
+    destination: *std.ArrayList(u32),
     id: u32,
     comptime output_reserved: bool,
 ) !void {
     if (output_reserved) {
-        worker.ids_scratch.appendAssumeCapacity(id);
+        destination.appendAssumeCapacity(id);
     } else {
-        try worker.ids_scratch.append(worker.gpa, id);
+        try destination.append(worker.gpa, id);
     }
 }
 
 inline fn appendPreTokenIds(
     worker: anytype,
+    destination: *std.ArrayList(u32),
     ids: []const u32,
     comptime output_reserved: bool,
 ) !void {
     if (output_reserved) {
-        worker.ids_scratch.appendSliceAssumeCapacity(ids);
+        destination.appendSliceAssumeCapacity(ids);
     } else {
-        try worker.ids_scratch.appendSlice(worker.gpa, ids);
+        try destination.appendSlice(worker.gpa, ids);
     }
+}
+
+/// The intra-text parallel path selects model and cache policy once per job,
+/// then uses this exact serial kernel with its own ordered destination.
+pub fn encodeOrdinaryPiece(
+    worker: anytype,
+    bytes: []const u8,
+    destination: *std.ArrayList(u32),
+    comptime ignore_merges: bool,
+    comptime use_cache: bool,
+    comptime output_reserved: bool,
+) !void {
+    return encodePreTokenImpl(
+        worker,
+        bytes,
+        destination,
+        ignore_merges,
+        use_cache,
+        output_reserved,
+        .none,
+        undefined,
+    );
 }
 
 fn encodePreTokenImpl(
     worker: anytype,
     bytes: []const u8,
+    destination: *std.ArrayList(u32),
     comptime ignore_merges: bool,
     comptime use_cache: bool,
     comptime output_reserved: bool,
@@ -637,7 +729,7 @@ fn encodePreTokenImpl(
     std.debug.assert((worker.cache != null) == use_cache);
     if (ignore_merges) {
         if (worker.model.bytes_to_id.get(bytes)) |id| {
-            try appendPreTokenId(worker, id, output_reserved);
+            try appendPreTokenId(worker, destination, id, output_reserved);
             return;
         }
     } else {
@@ -645,7 +737,7 @@ fn encodePreTokenImpl(
             const id = worker.single_byte_ids[bytes[0]];
             if (id != std.math.maxInt(u32)) {
                 const emit_start = profileNowFine(mode, context);
-                try appendPreTokenId(worker, id, output_reserved);
+                try appendPreTokenId(worker, destination, id, output_reserved);
                 profileRecordFine(mode, context, .id_emit, emit_start);
                 return;
             }
@@ -668,7 +760,7 @@ fn encodePreTokenImpl(
                         ] += 1;
                     }
                     const emit_start = profileNowFine(mode, context);
-                    try appendPreTokenId(worker, id, output_reserved);
+                    try appendPreTokenId(worker, destination, id, output_reserved);
                     profileRecordFine(mode, context, .id_emit, emit_start);
                     return;
                 }
@@ -693,13 +785,13 @@ fn encodePreTokenImpl(
         profileRecordFine(mode, context, .cache_lookup, lookup_start);
         if (cached) |cached_ids| {
             const emit_start = profileNowFine(mode, context);
-            try appendPreTokenIds(worker, cached_ids, output_reserved);
+            try appendPreTokenIds(worker, destination, cached_ids, output_reserved);
             profileRecordFine(mode, context, .id_emit, emit_start);
             return;
         }
     }
 
-    const first_new_id = worker.ids_scratch.items.len;
+    const first_new_id = destination.items.len;
     const bpe_start = profileNowFine(mode, context);
     if (output_reserved) {
         try bpe.encodeReserved(
@@ -707,7 +799,7 @@ fn encodePreTokenImpl(
             worker.model,
             &worker.bpe_scratch,
             bytes,
-            &worker.ids_scratch,
+            destination,
         );
     } else {
         try bpe.encode(
@@ -715,14 +807,14 @@ fn encodePreTokenImpl(
             worker.model,
             &worker.bpe_scratch,
             bytes,
-            &worker.ids_scratch,
+            destination,
         );
     }
     profileRecordFine(mode, context, .bpe, bpe_start);
     if (use_cache) {
         const cache = &worker.cache.?;
         const insert_start = profileNowFine(mode, context);
-        try cache.put(bytes, worker.ids_scratch.items[first_new_id..]);
+        try cache.put(bytes, destination.items[first_new_id..]);
         profileRecordFine(mode, context, .cache_insert, insert_start);
     }
 }

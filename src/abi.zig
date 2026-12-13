@@ -460,6 +460,7 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
     model.added_len = 0;
     var worker: Worker = undefined;
     worker.model = &model;
+    worker.lifecycle_mutex = .init;
     // Ceiling zero selects the original fallback paths, which is exactly
     // what this status-mapping test pins.
     worker.decode_scratch = decode_pipeline.Scratch.init(std.testing.allocator, 0);
