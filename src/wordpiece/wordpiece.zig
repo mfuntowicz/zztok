@@ -68,9 +68,6 @@ fn encodeGap(
 
 fn matchAddedAt(model: *const Model, text: []const u8, index: usize) ?AddedToken {
     std.debug.assert(index < text.len);
-    // Every pinned added token starts with '['. Avoid five failed equality
-    // calls at each ordinary input byte; exact bytes still authorize a match.
-    if (text[index] != '[') return null;
     for (model.added) |added_token| {
         const content = added_token.content;
         if (content.len > text.len - index) continue;
