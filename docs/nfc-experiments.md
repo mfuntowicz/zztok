@@ -7,10 +7,13 @@ localized NFC path in the production tokenizer.
 
 - **N1 and N2:** validated correct prefilters on the tested AArch64 targets;
   diagnostic-only and not promoted. Native x86 qualification is pending.
-- **N3a:** **reject**. Its five-pair screening aggregate is 0.737× R.
-- **N3b:** **experimental**. Its screening aggregate is 1.740× R, but the
-  beginning-edit and dense-transition guards fail and natural-corpus/short-
-  request qualification is incomplete.
+- **N3a:** **reject**. Its initial five-pair screening aggregate is 0.737× R,
+  and no cell in the completed natural second pass satisfies the gates.
+- **N3b:** **experimental**. Its initial screening aggregate is 1.740× R and
+  the natural 64 KiB second-pass aggregate is 1.170× [1.089, 1.362], but
+  beginning-edit, dense-transition, Bengali, Tamil, short-request, and p99
+  guards prevent promotion. Final 15-pair, adequately powered qualification is
+  incomplete.
 - **True F and independent S:** pending. The old F label was a localized-R
   variant, and the old S label aliased R; neither is evidence for the required
   control.
@@ -424,24 +427,97 @@ The older 0.698/1.635 and 0.6775/1.6166 numbers mixed different statistics and
 implementations. They are not substituted for this production-kernel result.
 `tools/nfc3_summary.zig` regenerates both aggregates without Python.
 
-### 7.2 Screening battery cells
+### 7.2 Completed screening battery
 
-The interleaved battery comprises five pairs for R/localized-R plus N1/N2
-diagnostics, followed by the N3a/N3b second pass. Each variant uses its resolved
-backend and exact parity checks. No raw throughput, paired ratio, CI, p99, or
-replay value from that battery is available to this report yet. The following
-cells are deliberately not estimated:
+The G6 thresholds and frozen matrix were predeclared before the held-out natural
+results were inspected. Five fresh-process pairs used rotated order, 12 natural
+corpora, disjoint warmup, cache off, complete output verification, and one
+MIDR-verified A725 CPU. The natural manifest is SHA-256
+`133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7`;
+the disjoint warmup manifest is
+`9b98f5a30311403082db04e026e946046c593623c3cc4d05765c429e7e0f6ab2`.
+This is a completed screening battery, not final promotion qualification.
 
-| Battery variant / target | Raw MB/s, M IDs/s, paired ratio + 95% CI, p99, and replay cells | Decision while evidence is pending |
-|---|---|---|
-| N1 scalar / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Diagnostic-only; not promoted |
-| N1 NEON / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Diagnostic-only; not promoted |
-| N1 SVE2 VL=16 / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Diagnostic-only; not promoted |
-| N2 page 64/128/256/512/1024/direct, separate selectors / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Correct layouts; no page winner claimed |
-| N3a second pass / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Reject on the completed 0.737× screening aggregate |
-| N3b second pass / A725 | BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench) | Experimental; beginning/dense guards and held-out cells remain decisive |
-| N1/N2 AVX2/AVX-512 / x86 | Native hardware qualification pending; no battery number claimed | Pending |
-| N1/N2/N3 / X925 | No exposed X925 worker; no battery number claimed | Pending |
+#### Ranked R versus localized-R
+
+Aggregate MB/s is contextual; the median paired equal-weight geometric mean and
+whole-pair 95% bootstrap CI are decisive. Every cell has corpus-guard failures.
+
+| Cell | R MB/s | Localized-R MB/s | Median paired geo-mean [95% CI] | p99 R / candidate (µs) | Distinct workloads | G6 verdict |
+|---|---:|---:|---:|---:|---:|---|
+| 64 KiB | 27.341 | 21.002 | **0.709× [0.673, 0.746]** | 6231.4 / 8724.2 | 12 | **Fail**: geo-mean, corpus guards, p99 |
+| 512 B | 45.466 | 41.899 | **0.902× [0.869, 1.052]** | 101.3 / 167.6 | 12 | **Fail**: corpus guards and p99; preliminary |
+| 16–128 B | 41.385 | 37.831 | **0.907× [0.831, 1.019]** | 9.4 / 9.4 | 48 | **Fail**: geo-mean/corpus guards; preliminary |
+
+The candidate/R p99 ratios are approximately 1.400× at 64 KiB and 1.654× at
+512 B, above the 1.10× guard. The short-cell p99 ratio is 1.000× but lacks the
+required independent sample count. Localized-R therefore fails every cell and
+remains a control only. Source:
+`nfc-bench-results/screening-battery/runs/R_QUICK_FULL/*/summary.json`.
+
+#### N1/N2 diagnostic-only observations
+
+All N1/N2 rows pass complete ID parity. They remain
+`integration=unfused-prefilter`, `ranking=diagnostic-only`, and
+`not_g6_eligible=true`; `nfc_analyze.zig` rejects them from ranked ratios. The
+following are simple aggregates over all five pairs and 12 corpora, **not paired
+CIs or promotion results**, from
+`nfc-bench-results/screening-battery/diagnostic-only/aggregates.jsonl`.
+
+| Variant | 64 KiB ratio | 512 B ratio | 16–128 B ratio | Candidate 64 KiB MB/s | Verdict |
+|---|---:|---:|---:|---:|---|
+| N1 scalar | 0.938 | 0.857 | 0.915 | 25.537 | Diagnostic only; no G6 eligibility |
+| N1 NEON | 0.983 | 0.980 | 0.954 | 26.355 | Diagnostic only; no G6 eligibility |
+| N1 SVE2 | 0.946 | 0.964 | 0.953 | 24.542 | Diagnostic only; no G6 eligibility |
+| N2 direct | 0.927 | 0.918 | 1.143 | 25.656 | Diagnostic only; short ratio is not qualification |
+| N2 page 64 | 0.957 | 0.866 | 0.879 | 26.231 | Diagnostic only; no G6 eligibility |
+| N2 page 128 | 0.957 | 0.940 | 0.947 | 25.005 | Diagnostic only; no G6 eligibility |
+| N2 page 256 | 0.935 | 0.911 | 0.851 | 24.751 | Diagnostic only; no G6 eligibility |
+| N2 page 512 | 0.966 | 0.923 | 0.842 | 26.326 | Diagnostic only; no G6 eligibility |
+| N2 page 1024 | 0.931 | 0.846 | 0.861 | 26.206 | Diagnostic only; no G6 eligibility |
+
+No page layout is selected from these non-ranked aggregates. The first-pass
+audit retained 27 intended analyzer rejections and no ranked-summary exclusions.
+
+The initial Japanese N2-direct truth mismatch was a **harness-side artifact**:
+the auxiliary predicate treated precomposed U+00C0 as attention. Commit
+`d80f30d05c97b02107ed51fe5962cbafb1ac4c47055dfd7005e818a901aa7c60`
+aligned dispatch verification with the pinned direct-bitmap control without
+changing the frozen input bytes or the N2 kernels. The rerun passed complete ID
+parity. The original `DispatchMismatch` record is retained at
+`nfc-bench-results/screening-battery/mismatch-N2_DIRECT-pair1.stderr`.
+
+#### Fused N3 second pass
+
+N3 rows use revision
+`70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124`
+and binary SHA-256
+`1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf`.
+The second-pass audit passed: 360 rows per 64 KiB/512 B cell, 1,440 short rows,
+12 corpora and six variants per cell, 15 ranked summaries, 10,000 whole-pair
+bootstrap resamples per summary, zero exclusions, and exact parity. Raw rows and
+per-corpus intervals are under `nfc-bench-results/n3-second-pass/runs/`.
+
+| Cell | Variant | Candidate MB/s | R MB/s | Median paired geo-mean [95% CI] | p99 R / candidate (µs) | G6 verdict |
+|---|---|---:|---:|---:|---:|---|
+| 64 KiB | N3a | 27.377 | 25.922 | 1.119× [0.882, 1.214] | 6447.4 / 7734.4 | **Reject**: CI, four corpus guards and p99 fail |
+| 64 KiB | N3b | 30.018 | 25.922 | **1.170× [1.089, 1.362]** | 6447.4 / 6119.9 | **Experimental**: geo-mean/CI/p99 pass; Bengali 0.942× and Tamil 0.782× fail |
+| 512 B | N3a | 48.734 | 43.985 | 1.194× [0.995, 1.223] | 37.3 / 54.7 | **Reject**: CI, four corpus guards and p99 fail |
+| 512 B | N3b | 52.102 | 43.985 | 1.230× [1.064, 1.287] | 37.3 / 134.4 | **Experimental**: English/Bengali/Tamil and p99 fail; preliminary |
+| 16–128 B | N3a | 42.288 | 43.319 | 1.007× [0.944, 1.018] | 13.7 / 17.8 | **Reject**: geo-mean, six corpus guards and p99 fail |
+| 16–128 B | N3b | 46.632 | 43.319 | 1.115× [1.019, 1.154] | 13.7 / 14.2 | **Experimental**: four corpus guards fail; p99 passes but is preliminary |
+
+N3a has no passing cell and remains rejected. N3b's 512 B candidate p99 is
+approximately 3.60× R; its aggregate and p99 successes do not override corpus
+failures. N3b remains experimental and is not promotion-qualified. Any future
+promotion requires a separate final evaluation with at least 15 pairs,
+adequately powered short cells, every corpus and p99 guard, and all correctness
+and resource gates.
+
+All planned battery variant/cell observations are complete. True F and
+independent S remain separately pending with null measurements; native x86 and
+X925 qualification also remain outside this A725 battery. Production remains R.
+Source: `NFC-REPORT.md` §§First-pass results and Second-pass results.
 
 ## 8. Gate decisions G0–G7
 
@@ -453,8 +529,8 @@ cells are deliberately not estimated:
 | G3 N3 | **Pass for tested correctness and transactions** | Safe cuts, every official split, chunking, joins, 100,000 seeded inputs per variant, guard pages, and model parity pass. N3a performance rejection and N3b performance guard failures are separate. |
 | G4 release correctness | **Pass for the documented native release scope; other targets pending** | ReleaseFast forced-backend, OOM/reset, invalid-input, worker, Qwen scanner, and golden-ID checks pass. Native x86 and full production qualification are not claimed. |
 | G5 resources | **Research checks pass; production integration pending** | Selected N1/N2 tables total 7,168 B before excluded artifacts; N3 records zero post-warmup allocations and 2,930 B scratch high-water. Full shipped-image, per-worker peak, reserve-exhaustion, and selected-artifact integration remain open. |
-| G6 performance | **N3 five-pair screening complete; promotion not qualified; battery pending** | N3a 0.737× is rejected. N3b 1.740× is experimental but fails beginning/dense guards. The 15-pair natural, short-request/p99, cache, X925, and x86 requirements are not satisfied. |
-| G7 reproducibility | **Pass for retained N1/N2/N3 artifacts; battery rows pending** | Fetch/check/regeneration, build commands, raw rows, summaries, exclusions, fallback selectors, and digests are durable. Missing cells stay pending rather than being declared complete. |
+| G6 performance | **Screening battery complete; no candidate promotion-qualified** | Localized-R fails all three cells; N1/N2 are diagnostic-only; N3a has no passing cell; N3b is experimental with corpus and p99 failures. Final 15-pair, adequately powered, X925, and x86 qualification remain unsatisfied. |
+| G7 reproducibility | **Pass for retained N1/N2/N3 and battery artifacts** | Fetch/check/regeneration, build commands, raw rows, summaries, exclusions, analyzer rejections, fallback selectors, and digests are durable. Final-qualification and other-target cells remain explicitly pending. |
 
 ## 9. Raw artifacts and complete reproduction
 
@@ -471,6 +547,11 @@ cells are deliberately not estimated:
 - `nfc-bench-results/pre-normalized/`: P diagnostic, excluded from raw ranking.
 - `nfc-bench-results/gates.log`: analyzer negative tests, harness/workload tests,
   shell syntax, and dispatch audit.
+- `nfc-bench-results/screening-battery/`: frozen natural/warmup manifests,
+  first-pass raw rows, ranked localized-R summaries, N1/N2 diagnostic
+  aggregates and intended analyzer rejections, mismatch record, and audit.
+- `nfc-bench-results/n3-second-pass/`: fused N3 raw rows, 15 ranked summaries,
+  per-corpus intervals, replay/repair counters, build identity, and audit.
 - `nfc3-results.jsonl`: all 180 final N3 observations, including the English
   trial-5 outlier; no post-inspection exclusions.
 - `nfc3-summary.json`, `nfc3-bench-plan.json`, `tools/nfc3_summary.zig`: frozen
@@ -534,27 +615,28 @@ every row.
 
 | Variant / target | Decision | Decisive evidence | Outstanding failures or missing qualification |
 |---|---|---|---|
-| N1 portable scalar / A725 | **experimental (diagnostic-only)** | Exhaustive byte/scalar and official parity; no promoted performance result | Battery, fused integration, cycles/byte |
-| N1 NEON / A725 | **experimental (diagnostic-only)** | Native lane/tail/guard and assembly checks pass | Battery and end-to-end promotion gates |
-| N1 SVE2 VL=16 / A725 | **experimental (diagnostic-only)** | Predicated native gates pass; no evidence it beats NEON | Battery, constant-hoisting evaluation |
+| N1 portable scalar / A725 | **experimental (diagnostic-only)** | Exhaustive parity; battery aggregate ratios 0.938/0.857/0.915 by size are non-ranked | Fused integration, cycles/byte |
+| N1 NEON / A725 | **experimental (diagnostic-only)** | Native gates pass; battery aggregate ratios 0.983/0.980/0.954 are non-ranked | End-to-end promotion gates |
+| N1 SVE2 VL=16 / A725 | **experimental (diagnostic-only)** | Native gates pass; battery aggregate ratios 0.946/0.964/0.953 are non-ranked | Constant-hoisting evaluation; no promotion |
 | N1 AVX2 / AVX-512 / x86 | **pending** | Cross-compiled expected instructions only | Native correctness and performance |
 | N1 / Cortex-X925 | **pending** | No X925 worker exposed | All native measurements |
-| N2 page-256 / A725 | **experimental (diagnostic-only)** | Exact all-scalar/official behavior; selected tables 7,168 B | Battery, production G5, fused bypass |
-| N2 other pages and direct bitmap / A725 | **experimental controls** | Exact on all scalars; no page-size performance winner | Battery; direct bitmap is not resource-competitive |
+| N2 page-256 / A725 | **experimental (diagnostic-only)** | Exact behavior; selected tables 7,168 B; battery ratios 0.935/0.911/0.851 are non-ranked | Production G5, fused bypass |
+| N2 other pages and direct bitmap / A725 | **experimental controls** | Exact on all scalars; complete battery parity; no page-size winner from non-ranked aggregates | Direct bitmap is not resource-competitive; no promotion |
 | N2 / x86 or X925 | **pending** | No native qualification on those targets | Native correctness and performance |
-| N3a / A725 | **reject** | 0.737× [0.704, 0.815]; whole-unit replay drives beginning/middle losses | No production promotion; R retained |
+| N3a / A725 | **reject** | Initial aggregate 0.737× [0.704, 0.815]; second-pass 64 KiB/512 B/short ratios 1.119×/1.194×/1.007× have no passing cell | No production promotion; R retained |
 | N3a / x86 or X925 | **pending** | Not measured natively | No claim beyond A725 rejection |
-| N3b / A725 | **experimental** | 1.740× [1.669, 1.947], exact parity and transactional/resource gates | Beginning 0.872×, dense transitions 0.740×, English inconclusive; natural/p99/cache cells |
+| N3b / A725 | **experimental** | Initial aggregate 1.740× [1.669, 1.947]; second-pass 64 KiB 1.170× [1.089, 1.362], exact parity | Bengali 0.942×, Tamil 0.782×, other short-cell corpus failures, 512 B p99 about 3.60× R; final qualification |
 | N3b / x86 or X925 | **pending** | Not measured natively | Native correctness and complete G6 qualification |
-| Production dispatch / all targets | **enable unchanged R** | No candidate satisfies the complete integration and promotion contract | True F, independent S, battery, and target-specific pending cells |
+| Production dispatch / all targets | **enable unchanged R** | Completed battery promotes no candidate; R remains the verified fallback | True F, independent S, final-qualification, and target-specific pending cells |
 
 ## 11. Outstanding work and dominant stage
 
 Outstanding items are exact, not implicit: implement true F and independent S;
-retain and analyze the running battery's raw rows; complete the 15-pair natural
-held-out matrix with adequately sampled short requests and p99; measure
-production-cache cells; finish shipped-artifact G5 accounting; and qualify x86
-and X925 natively. None of these pending items is treated as a passing gate.
+preserve the completed battery's raw evidence; run any future final N3b
+evaluation with at least 15 pairs and adequately sampled short requests/p99;
+measure production-cache cells; finish shipped-artifact G5 accounting; and
+qualify x86 and X925 natively. None of these pending items is treated as a
+passing gate, and no planned battery cell remains unmeasured.
 
 **The stage accounting for the most cycles cannot currently be identified in
 measured cycles per raw input byte.** The result rows leave cycles/byte null,

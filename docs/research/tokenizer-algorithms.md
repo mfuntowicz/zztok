@@ -456,7 +456,15 @@ ranking.
 ## 13. Related NFC battery status
 
 The NFC experiments have a separate contract and final report at
-`docs/nfc-experiments.md`. Production NFC dispatch is likewise unchanged. Its
-interleaved screening-battery cells are intentionally not estimated here:
-
-BATTERY PENDING — /home/mfuntowicz/workspace/zztok-rd/nfcbench/nfc-bench-results/ (GrumpyLlama, rd/nfc-bench)
+`docs/nfc-experiments.md`. The completed screening battery leaves production NFC
+dispatch on R. Localized-R fails every predeclared G6 cell: 64 KiB
+0.709× [0.673, 0.746], 512 B 0.902× [0.869, 1.052], and 16–128 B
+0.907× [0.831, 1.019]. N1/N2 rows all pass ID parity but remain unfused,
+diagnostic-only, and analyzer-rejected from ranked results. N3a has no passing
+second-pass cell. N3b remains experimental: its 64 KiB aggregate is
+1.170× [1.089, 1.362] and passes p99, but Bengali 0.942× and Tamil 0.782× miss
+the corpus guard; 512 B has further corpus failures and candidate p99 about
+3.60× R, while short-cell sampling is preliminary. Sources: `NFC-REPORT.md`
+§§First-pass results and Second-pass results,
+`nfc-bench-results/screening-battery/`, and
+`nfc-bench-results/n3-second-pass/`.
