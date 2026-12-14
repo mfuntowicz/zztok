@@ -28,6 +28,7 @@ pub const bpe = @import("encode/bpe.zig");
 pub const encode = @import("encode/encode.zig");
 pub const parallel = @import("encode/parallel.zig");
 pub const pool = @import("threading/pool.zig");
+pub const experimental_blocks = @import("experimental/blocks.zig");
 
 pub const decode = @import("decode/decode.zig");
 pub const abi = @import("abi.zig");
@@ -68,6 +69,7 @@ test {
     _ = &engine_differential;
     _ = &tier_differential;
     _ = &simd_dispatch_test;
+    _ = &experimental_blocks;
 }
 
 pub const Engine = engine.Engine;
