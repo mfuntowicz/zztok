@@ -18,7 +18,7 @@ const added_token_prefix: u8 = '[';
 /// Encodes with add_special_tokens=false: literal added tokens in the input are
 /// still recognized, but TemplateProcessing never inserts CLS or SEP.
 pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
-    try utf8.validate(text);
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
     const allocator = model.allocator;
 
     // Model.added is runtime data despite its pinned defaults. Retain the generic
@@ -41,14 +41,17 @@ pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !
         std.debug.assert(added_token.content.len > 0);
         std.debug.assert(added_token.content[0] == added_token_prefix);
         if (index > gap_start) {
-            try encodeGap(model, text[gap_start..index], out);
+            try encodeGap(model, text[gap_start..index], out, true);
         }
         try out.append(allocator, added_token.id);
         search = index + added_token.content.len;
+        // '[' begins at a scalar boundary. A custom matcher ending within
+        // a scalar must still fail before consuming an ill-formed gap.
+        if (search < text.len and text[search] & 0xc0 == 0x80) return error.InvalidUtf8;
         gap_start = search;
     }
     if (gap_start < text.len) {
-        try encodeGap(model, text[gap_start..], out);
+        try encodeGap(model, text[gap_start..], out, true);
     }
 }
 
@@ -71,7 +74,7 @@ fn encodeGenericAddedScan(
     while (index < text.len) {
         if (matchAddedAt(model, text, index)) |added_token| {
             if (index > gap_start) {
-                try encodeGap(model, text[gap_start..index], out);
+                try encodeGap(model, text[gap_start..index], out, false);
             }
             try out.append(allocator, added_token.id);
             index += added_token.content.len;
@@ -81,7 +84,7 @@ fn encodeGenericAddedScan(
         }
     }
     if (gap_start < text.len) {
-        try encodeGap(model, text[gap_start..], out);
+        try encodeGap(model, text[gap_start..], out, false);
     }
 }
 
@@ -104,12 +107,13 @@ const ProductionWordSink = struct {
     }
 };
 
-fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32)) !void {
+fn encodeGap(model: *const Model, gap: []const u8, out: *std.ArrayList(u32), comptime validated: bool) !void {
     std.debug.assert(gap.len > 0);
     const output_checkpoint = out.items.len;
     var sink = ProductionWordSink{ .model = model, .out = out };
     var encoder: fusion.Encoder(ProductionWordSink) = .{ .sink = &sink };
-    encoder.encodeGap(gap) catch |err| {
+    const result = if (comptime validated) encoder.encodeValidatedGap(gap) else encoder.encodeGap(gap);
+    result catch |err| {
         if (err != error.UnsupportedFusion) return err;
 
         // A future pinned-table exception uses the exact generic pipeline. Any

@@ -102,26 +102,34 @@ pub fn Encoder(comptime WordSink: type) type {
         /// state behind. A following gap therefore cannot reorder across an
         /// added-token boundary.
         pub fn encodeGap(self: *Self, gap: []const u8) !void {
-            return self.encodeGapImpl(gap, true);
+            return self.encodeGapImpl(gap, true, true);
+        }
+
+        /// Only for scalar-aligned slices of the validated WordPiece input.
+        pub fn encodeValidatedGap(self: *Self, gap: []const u8) !void {
+            return self.encodeGapImpl(gap, true, false);
         }
 
         /// Test-only V3 selector. This is comptime dispatched and adds no mode
         /// field or runtime branch to the production encoder.
         pub fn encodeGapGenericForTest(self: *Self, gap: []const u8) !void {
-            return self.encodeGapImpl(gap, false);
+            return self.encodeGapImpl(gap, false, true);
         }
 
         fn encodeGapImpl(
             self: *Self,
             gap: []const u8,
             comptime ascii_specialized: bool,
+            comptime validate_gap: bool,
         ) !void {
             std.debug.assert(self.pending_len == 0);
             std.debug.assert(self.word.byte_len == 0);
             std.debug.assert(self.word.scalar_count == 0);
             std.debug.assert(!self.word.over_limit);
 
-            if (comptime ascii_specialized) {
+            if (comptime !validate_gap) {
+                try normalizer.streamValidated(self, gap);
+            } else if (comptime ascii_specialized) {
                 try normalizer.stream(self, gap);
             } else {
                 try normalizer.streamGenericForTest(self, gap);

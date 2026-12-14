@@ -32,8 +32,29 @@ const ModelHandle = struct {
 };
 
 const WorkerHandle = struct {
-    // The engine borrows its model; only a BPE worker is owned here.
     engine: engine_module.Engine,
+    // Preserve atomic short-buffer semantics, but keep the ID backing
+    // storage on the C worker instead of mapping a fresh list per call.
+    ids: std.ArrayList(u32) = .empty,
+
+    fn materialize(self: *WorkerHandle, text: []const u8) ![]const u32 {
+        self.ids.clearRetainingCapacity();
+        try engine_module.encode(&self.engine, text, &self.ids);
+        return self.ids.items;
+    }
+
+    fn encodeSlice(self: *WorkerHandle, text: []const u8, target: []u32) !engine_module.SliceOutcome {
+        if (self.engine == .bpe_byte_level) return engine_module.encodeSlice(&self.engine, text, target);
+        const ids = try self.materialize(text);
+        if (ids.len > target.len) return .{ .space_left = ids.len };
+        @memcpy(target[0..ids.len], ids);
+        return .{ .ok = ids.len };
+    }
+
+    fn count(self: *WorkerHandle, text: []const u8) !usize {
+        if (self.engine == .bpe_byte_level) return engine_module.count(&self.engine, text);
+        return (try self.materialize(text)).len;
+    }
 };
 
 pub const WorkerOptionsC = extern struct {
@@ -226,13 +247,17 @@ pub export fn zztok_worker_new(
 
 pub export fn zztok_worker_destroy(worker: ?*WorkerHandle) void {
     if (worker) |handle| {
+        handle.ids.deinit(engine_module.getAllocator(&handle.engine));
         engine_module.destroyWorker(&handle.engine);
         allocator.destroy(handle);
     }
 }
 
 pub export fn zztok_worker_reset(worker: ?*WorkerHandle) void {
-    if (worker) |handle| engine_module.reset(&handle.engine);
+    if (worker) |handle| {
+        handle.ids.clearRetainingCapacity();
+        engine_module.reset(&handle.engine);
+    }
 }
 
 pub export fn zztok_worker_set_threads(
@@ -285,11 +310,12 @@ pub export fn zztok_encode(
     const handle = worker orelse return ZZ_ERR_INVALID_ARG;
     const source = bytesInput(text, text_len) orelse return ZZ_ERR_INVALID_ARG;
     const target = idsOutput(out_ids, out_cap) orelse return ZZ_ERR_INVALID_ARG;
-    if (!std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
+    // WordPiece validates before emitting; the other families are unchanged.
+    if (handle.engine != .wordpiece and !std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
 
-    const outcome = engine_module.encodeSlice(&handle.engine, source, target) catch |err| {
+    const outcome = handle.encodeSlice(source, target) catch |err| {
         if (err == error.SpaceLeft) {
-            const required = engine_module.count(&handle.engine, source) catch |count_err| {
+            const required = handle.count(source) catch |count_err| {
                 return mapEncodeError(count_err);
             };
             setOptional(required_ids, required);
@@ -360,9 +386,9 @@ pub export fn zztok_encode_count(
     output.* = 0;
     const handle = worker orelse return ZZ_ERR_INVALID_ARG;
     const source = bytesInput(text, text_len) orelse return ZZ_ERR_INVALID_ARG;
-    if (!std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
+    if (handle.engine != .wordpiece and !std.unicode.utf8ValidateSlice(source)) return ZZ_ERR_INVALID_ARG;
 
-    output.* = engine_module.count(&handle.engine, source) catch |err| {
+    output.* = handle.count(source) catch |err| {
         output.* = 0;
         return mapEncodeError(err);
     };

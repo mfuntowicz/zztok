@@ -163,23 +163,31 @@ pub fn normalize(
 /// scalars from nfd.decomposeScalar and owns canonical ordering, Mn removal,
 /// lowercasing, splitting, and bounded word accumulation.
 pub fn stream(context: anytype, text: []const u8) !void {
-    return streamImpl(context, text, true);
+    return streamImpl(context, text, true, true);
+}
+
+/// Precondition: gap boundaries are scalar-aligned in validated input.
+pub fn streamValidated(context: anytype, text: []const u8) !void {
+    return streamImpl(context, text, true, false);
 }
 
 /// Test-only selector for the V3 scalar path used by three-way differentials.
 pub fn streamGenericForTest(context: anytype, text: []const u8) !void {
-    return streamImpl(context, text, false);
+    return streamImpl(context, text, false, true);
 }
 
 fn streamImpl(
     context: anytype,
     text: []const u8,
     comptime ascii_specialized: bool,
+    comptime validate_gap: bool,
 ) !void {
     // Preserve whole-gap error semantics without an ASCII-only preflight. Raw
     // ASCII runs below never enter UTF-8 scalar decoding or Unicode callbacks.
-    try utf8.validate(text);
-    context.observeUtf8Validation(text.len);
+    if (comptime validate_gap) {
+        try utf8.validate(text);
+        context.observeUtf8Validation(text.len);
+    }
 
     var index: usize = 0;
     while (index < text.len) {
