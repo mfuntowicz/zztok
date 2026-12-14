@@ -1,0 +1,5 @@
+pair=1	order=R,N2_256	cell=64KiB	reps=4
+pair=2	order=N2_256,R	cell=64KiB	reps=4
+pair=3	order=R,N2_256	cell=64KiB	reps=4
+pair=4	order=N2_256,R	cell=64KiB	reps=4
+pair=5	order=R,N2_256	cell=64KiB	reps=4

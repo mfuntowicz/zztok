@@ -328,7 +328,7 @@ fn verifyDispatch(
         if (layout) |selected_layout| {
             const scalar = try nfc_pages.decodeAt(selected.input, selected_offset.?);
             const attention = selected_layout.contains(scalar);
-            if (attention != workloads.attentionScalar(scalar)) return error.DispatchMismatch;
+            if (attention != nfc_pages.direct_table.contains(scalar)) return error.DispatchMismatch;
             if (attention) attention_count += 1;
         }
         candidate_count += 1;

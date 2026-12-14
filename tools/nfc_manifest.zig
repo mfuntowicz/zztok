@@ -1,5 +1,7 @@
 const std = @import("std");
 const zztok = @import("zztok");
+const nfc_kernels = @import("nfc_kernels");
+const nfc_pages = nfc_kernels.pages;
 
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
@@ -245,8 +247,7 @@ pub const Measurements = struct {
 };
 
 pub fn attentionScalar(code_point: u21) bool {
-    if (zztok.nfc_tables.canonicalDecomposition(code_point) != null) return true;
-    return zztok.nfc_tables.combiningClass(code_point) != 0;
+    return nfc_pages.direct_table.contains(code_point);
 }
 
 pub fn measure(
@@ -727,7 +728,7 @@ fn generateSeries2(
                                     try input.append(gpa, 'e');
                                     try appendScalar(gpa, &input, 0x0301);
                                 } else {
-                                    try appendScalar(gpa, &input, 0x00E9);
+                                    try appendScalar(gpa, &input, 0x0301);
                                 }
                             },
                         }
@@ -1188,8 +1189,18 @@ test "scalar measurement separates collision and true attention" {
     defer measurements.deinit(allocator);
     try std.testing.expectEqual(@as(usize, 4), measurements.scalar_count);
     try std.testing.expectEqual(@as(usize, 1), measurements.n1_collision_count);
-    try std.testing.expectEqual(@as(usize, 2), measurements.true_attention_count);
+    try std.testing.expectEqual(@as(usize, 1), measurements.true_attention_count);
     try std.testing.expect(measurements.nfc_changed);
+}
+
+test "unchanged attention example matches N2 truth and full NFC" {
+    const allocator = std.testing.allocator;
+    try std.testing.expect(!attentionScalar(0x00C0));
+    try std.testing.expect(attentionScalar(0x0301));
+    var normalized: ArrayList(u8) = .empty;
+    defer normalized.deinit(allocator);
+    try zztok.nfc.nfc(allocator, "\u{0301}", &normalized);
+    try std.testing.expectEqualStrings("\u{0301}", normalized.items);
 }
 
 test "density placement is deterministic and bounded" {

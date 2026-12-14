@@ -1,0 +1,1 @@
+bench_nfc variant=R resolved_backend=production-localized-scalar trial_pair=4 diagnostic=false

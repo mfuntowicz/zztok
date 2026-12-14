@@ -1,0 +1,1 @@
+pid 88306's current affinity list: 0-19
