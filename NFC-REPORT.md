@@ -102,6 +102,65 @@ The complete per-trial and per-corpus rows are under `runs/`; these aggregate ro
 - **P:** diagnostic only, excluded from rankings.
 - **Production default:** remains R. The integrated N3a/N3b promotable-candidate class is evaluated in a separate second pass.
 
+## Second-pass results — fused N3a/N3b
+
+N3 rows use harness revision `70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124` and binary SHA-256 `1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf`. The same natural manifest `133a282b…` and disjoint warmup manifest `9b98f5a30311403082db04e026e946046c593623c3cc4d05765c429e7e0f6ab2` are used. Every fused row is `ranking=raw-input`, `integration=fused-production-kernels`, with complete R/staged/N3a/N3b/replay-control parity.
+
+The second-pass audit passed: 360 rows per 64 KiB/512 B cell, 1,440 short rows, 12 corpora and six variants per cell, 15 ranked summaries, 10,000 whole-pair bootstrap resamples per summary, zero exclusions, and CPU 0 before/after.
+
+### N3a/N3b decision statistics
+
+Aggregate MB/s is shown separately from the paired geometric-mean decision statistic.
+
+| Cell | Variant | Candidate MB/s | R MB/s | Median paired geo-mean, 95% CI | p99 R / candidate (µs) | G6 result |
+|---|---|---:|---:|---:|---:|---|
+| 64 KiB | N3a | 27.377 | 25.922 | 1.119× [0.882, 1.214] | 6447.4 / 7734.4 | **Reject**: CI, four corpus guards and p99 fail |
+| 64 KiB | N3b | 30.018 | 25.922 | **1.170× [1.089, 1.362]** | 6447.4 / 6119.9 | **Experimental**: geo-mean/CI/p99 pass; Bengali and Tamil fail |
+| 512 B | N3a | 48.734 | 43.985 | 1.194× [0.995, 1.223] | 37.3 / 54.7 | **Reject**: CI, four corpus guards and p99 fail |
+| 512 B | N3b | 52.102 | 43.985 | 1.230× [1.064, 1.287] | 37.3 / 134.4 | **Experimental**: English/Bengali/Tamil and p99 fail; preliminary |
+| 16–128 B | N3a | 42.288 | 43.319 | 1.007× [0.944, 1.018] | 13.7 / 17.8 | **Reject**: geo-mean, six corpus guards and p99 fail |
+| 16–128 B | N3b | 46.632 | 43.319 | 1.115× [1.019, 1.154] | 13.7 / 14.2 | **Experimental**: four corpus guards fail; p99 passes but is preliminary |
+
+N3b's 64 KiB result does not qualify: Bengali is 0.942× and Tamil is 0.782×, below the predeclared 0.95× corpus guard. The 512 B candidate p99 is approximately 3.60× R. No threshold was relaxed. N3a has no passing cell.
+
+### Per-corpus N3 paired ratios
+
+Values are median paired ratios. Whole-pair confidence intervals are retained in each variant's `summary.json`.
+
+| Corpus | N3a 64K | N3b 64K | N3a 512B | N3b 512B | N3a short | N3b short |
+|---|---:|---:|---:|---:|---:|---:|
+| English | 1.352 | 1.279 | 1.025 | 0.916 | 1.199 | 1.249 |
+| Chinese | 1.331 | 1.351 | 1.404 | 1.298 | 1.325 | 1.308 |
+| Japanese | 1.202 | 1.246 | 1.522 | 1.507 | 1.245 | 1.330 |
+| Korean | 1.434 | 1.486 | 1.566 | 1.527 | 1.353 | 1.452 |
+| `agentic-swe` | 0.893 | 1.054 | 1.025 | 1.020 | 0.937 | 0.895 |
+| `math-latex` | 1.030 | 1.100 | 1.795 | 1.768 | 0.922 | 0.936 |
+| `chat-chatml` | 1.092 | 1.147 | 1.022 | 1.028 | 0.956 | 0.928 |
+| Arabic | 0.857 | 1.275 | 0.654 | 1.179 | 0.803 | 1.261 |
+| Hebrew | 1.280 | 1.494 | 1.434 | 1.457 | 1.371 | 1.383 |
+| Hindi | 0.952 | 1.028 | 0.844 | 1.049 | 0.843 | 1.050 |
+| Bengali | 0.885 | 0.942 | 0.868 | 0.936 | 0.791 | 1.004 |
+| Tamil | 0.870 | 0.782 | 0.874 | 0.705 | 0.798 | 0.939 |
+
+### N3 §8.2 aggregate rows
+
+Complete per-trial rows and all fallback/replay/repair counters are under `n3-second-pass/runs/`. `fallback_reason` is null in these aggregate rows because the per-workload reasons vary and are retained individually.
+
+```jsonl
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3a","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"64KiB","raw_bytes":15728520,"output_ids":3372440,"elapsed_ns":574507323,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.1186953724083937,"paired_95_ci":[0.8819011349067142,1.213964782546809],"p99_ns":7734401,"replayed_bytes":5242860,"bytes_reclassified":5242860,"repair_interval_bytes":0,"scratch_bytes_high_water":1205094,"exclusions":[]}
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3b","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"64KiB","raw_bytes":15728520,"output_ids":3372440,"elapsed_ns":523965519,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.1700262349530144,"paired_95_ci":[1.089121237114679,1.3615041557908656],"p99_ns":6119901,"replayed_bytes":0,"bytes_reclassified":1310720,"repair_interval_bytes":1946520,"scratch_bytes_high_water":1066868,"exclusions":[]}
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3a","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"512B","raw_bytes":982240,"output_ids":218240,"elapsed_ns":20155301,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.1943766018752036,"paired_95_ci":[0.9948657820229552,1.2225080356838176],"p99_ns":54700,"short_gate":"preliminary","replayed_bytes":327040,"bytes_reclassified":327040,"repair_interval_bytes":0,"scratch_bytes_high_water":1054318,"exclusions":[]}
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3b","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"512B","raw_bytes":982240,"output_ids":218240,"elapsed_ns":18852201,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.22965905538918,"paired_95_ci":[1.064412291304454,1.287439063452355],"p99_ns":134400,"short_gate":"preliminary","replayed_bytes":0,"bytes_reclassified":81600,"repair_interval_bytes":118720,"scratch_bytes_high_water":1006556,"exclusions":[]}
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3a","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"16-128B","raw_bytes":913600,"output_ids":209600,"elapsed_ns":21604301,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.0073032698308777,"paired_95_ci":[0.9442019272308831,1.0175373075799607],"p99_ns":17800,"short_gate":"preliminary","replayed_bytes":248320,"bytes_reclassified":248320,"repair_interval_bytes":0,"scratch_bytes_high_water":1054318,"exclusions":[]}
+{"record_type":"summary","schema":"8.2","revision":"70ca1b63c685f90953f038500a3e3617567c05a0561c09f03d6a20737bc49124","variant":"N3b","resolved_backend":"production-nfc_scan+nfc_pages+fused-qwen-scanner","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7","binary_digest":"1deb5310c7e1b169ee599243f08be0303db179229be4359d35772c15d23b10bf","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":16,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"ALL(12)","size_class":"16-128B","raw_bytes":913600,"output_ids":209600,"elapsed_ns":19591600,"parity":"pass","fallback_reason":null,"paired_median_ratio":1.114620017455812,"paired_95_ci":[1.0194887213555883,1.1535957586071788],"p99_ns":14200,"short_gate":"preliminary","replayed_bytes":0,"bytes_reclassified":0,"repair_interval_bytes":50240,"scratch_bytes_high_water":1006556,"exclusions":[]}
+```
+
+### Second-pass decisions
+
+- **N3a: reject.** No cell satisfies the predeclared G6 criteria; keep R.
+- **N3b: experimental.** The 64 KiB aggregate is promising, but corpus guards fail there and at 512 B/short cells. The 512 B p99 regression is approximately 3.60× R. Do not enable by default.
+- Any future N3b promotion requires a new final evaluation with at least 15 pairs, adequately powered short cells, every corpus and p99 guard, and the complete correctness/resource gates. Screening above 1.05× does not substitute for that evaluation.
+
 ---
 
 # NFC N3 experiment report

@@ -1,0 +1,1 @@
+/home/mfuntowicz/.zig/latest/zig build-exe -OReleaseFast -mcpu=baseline --dep zztok -Mroot=tools/nfc3_bench_runner.zig -Mzztok=src/root.zig -lc -femit-bin=/tmp/zztok-bench-runs/nfc3_matrix
