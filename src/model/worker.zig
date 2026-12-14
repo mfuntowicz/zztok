@@ -10,6 +10,7 @@ const decode_pipeline = @import("../decode/decode.zig");
 const compiler = @import("../compiler/compile.zig");
 const pool_module = @import("../threading/pool.zig");
 const parallel = @import("../encode/parallel.zig");
+const pair_rank_module = @import("index.zig");
 
 pub const Backend = enum {
     auto,
@@ -19,6 +20,18 @@ pub const Backend = enum {
 
 pub const BpeKernel = bpe_proposal.Kernel;
 pub const PairCheck = bpe_proposal.PairCheck;
+
+pub const P5PairLookup = enum {
+    auto,
+    generic,
+    packed18,
+    packed18_qwen,
+};
+
+pub const P5DispatchStats = struct {
+    pair_plan_selections: u64 = 0,
+    sparse_rank_calls: u64 = 0,
+};
 
 pub const WorkerOptions = struct {
     cache_capacity: usize = 4096,
@@ -37,6 +50,8 @@ pub const WorkerOptions = struct {
     bpe_kernel: ?BpeKernel = null,
     /// Null resolves ZZTOK_PAIR_CHECK once per worker, defaulting to reencode.
     pair_check: ?PairCheck = null,
+    /// P5 variants remain opt-in until their qualification is recorded.
+    p5_pair_lookup: P5PairLookup = .auto,
 };
 
 pub const EncodeError = error{
@@ -263,6 +278,61 @@ fn resolvePairCheck(configured: ?PairCheck) InitError!PairCheck {
     return error.Unsupported;
 }
 
+const packed_id_count_max: u32 = 1 << 18;
+const qwen_merge_count: usize = 247_587;
+
+fn packedModelIdsFit(model: *const model_module.Model) bool {
+    if (model.vocab_len > packed_id_count_max) return false;
+    if (model.merges.len > packed_id_count_max) return false;
+    for (model.byte_to_id) |id| {
+        if (id >= packed_id_count_max) return false;
+    }
+    for (model.merges) |merge| {
+        if (merge.left_id >= packed_id_count_max) return false;
+        if (merge.right_id >= packed_id_count_max) return false;
+        if (merge.result_id >= packed_id_count_max) return false;
+    }
+    return true;
+}
+
+fn packedPlanForCapacity(
+    model: *const model_module.Model,
+) InitError!pair_rank_module.PairLookupPlan {
+    if (!packedModelIdsFit(model)) return error.Unsupported;
+    if (model.pair_rank.supportsPackedLayout(pair_rank_module.packed_18_qwen_524288)) {
+        return .packed18_qwen;
+    }
+    if (model.pair_rank.supportsPackedLayout(pair_rank_module.packed_18_gpt2_131072)) {
+        return .packed18_gpt2;
+    }
+    if (model.pair_rank.supportsPackedLayout(
+        pair_rank_module.packed_18_deepseek_v4_262144,
+    )) {
+        return .packed18_deepseek_v4;
+    }
+    return error.Unsupported;
+}
+
+fn resolvePairLookupPlan(
+    model: *const model_module.Model,
+    configured: P5PairLookup,
+) InitError!pair_rank_module.PairLookupPlan {
+    switch (configured) {
+        .auto, .generic => return .generic,
+        .packed18 => return packedPlanForCapacity(model),
+        .packed18_qwen => {
+            if (model.merges.len != qwen_merge_count) return error.Unsupported;
+            if (!packedModelIdsFit(model)) return error.Unsupported;
+            if (!model.pair_rank.supportsPackedLayout(
+                pair_rank_module.packed_18_qwen_524288,
+            )) {
+                return error.Unsupported;
+            }
+            return .packed18_qwen;
+        },
+    }
+}
+
 const ParallelLane = struct {
     worker: Worker,
     /// Ordered intra-text ranges. Whole-text batches instead accumulate in
@@ -272,6 +342,7 @@ const ParallelLane = struct {
     fn init(
         model: *const model_module.Model,
         cache_capacity: usize,
+        pair_plan: pair_rank_module.PairLookupPlan,
     ) !ParallelLane {
         // A full serial worker preserves normalization, added tokens,
         // certification, and caching for whole-text batch jobs. The page
@@ -283,6 +354,8 @@ const ParallelLane = struct {
             .{ .cache_capacity = cache_capacity },
         );
         errdefer lane_worker.deinit();
+        lane_worker.pair_plan = pair_plan;
+        lane_worker.bpe_scratch.pair_plan = pair_plan;
         return .{
             .worker = lane_worker,
             .ids = .empty,
@@ -309,6 +382,7 @@ pub const ParallelState = struct {
         model: *const model_module.Model,
         thread_count: usize,
         cache_capacity: usize,
+        pair_plan: pair_rank_module.PairLookupPlan,
     ) !*ParallelState {
         std.debug.assert(thread_count >= 2);
         std.debug.assert(thread_count <= thread_count_max);
@@ -335,7 +409,11 @@ pub const ParallelState = struct {
             self.lanes = &.{};
         }
         for (self.lanes) |*lane| {
-            lane.* = try ParallelLane.init(model, cache_capacity);
+            lane.* = try ParallelLane.init(
+                model,
+                cache_capacity,
+                pair_plan,
+            );
             initialized_count += 1;
         }
         return self;
@@ -368,6 +446,7 @@ pub const Worker = struct {
     proposal_scratch: bpe_proposal.Scratch = .{},
     bpe_kernel: BpeKernel = .ranked,
     pair_check: PairCheck = .reencode,
+    pair_plan: pair_rank_module.PairLookupPlan = .generic,
     cache: ?PieceCache,
     /// Exact one-byte vocabulary ids avoid hashing and BPE setup in the encoder.
     single_byte_ids: [256]u32,
@@ -400,6 +479,7 @@ pub const Worker = struct {
     ) InitError!Worker {
         const bpe_kernel = try resolveBpeKernel(options.bpe_kernel);
         const pair_check = try resolvePairCheck(options.pair_check);
+        const pair_plan = try resolvePairLookupPlan(model, options.p5_pair_lookup);
         const backend: Backend = switch (options.backend) {
             .auto, .scalar => .scalar,
             .neon => return error.Unsupported,
@@ -439,6 +519,8 @@ pub const Worker = struct {
         errdefer self.deinit();
         self.bpe_kernel = bpe_kernel;
         self.pair_check = pair_check;
+        self.pair_plan = pair_plan;
+        self.bpe_scratch.pair_plan = pair_plan;
         if (bpe_kernel == .propose) {
             if (try bpe_proposal.Proposal.build(allocator, model)) |proposal| {
                 self.proposal = proposal;
@@ -613,6 +695,7 @@ pub const Worker = struct {
             self.model,
             thread_count,
             cache_capacity,
+            self.pair_plan,
         );
         if (self.parallel_state) |state| {
             state.deinit(self.gpa);

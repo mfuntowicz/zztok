@@ -35,6 +35,8 @@ const Options = struct {
     ab_mode: ?AbMode = null,
     profile_force_off: bool = false,
     verify_nfc: bool = false,
+    p5_pair_lookup: zztok.worker.P5PairLookup = .auto,
+    p5_dispatch_stats: bool = false,
 };
 
 const RunProfile = struct {
@@ -159,6 +161,25 @@ fn parseOptions(init: std.process.Init) !Options {
             argument_index += 1;
             continue;
         }
+        if (std.mem.startsWith(u8, argument, "--p5-pair-lookup=")) {
+            const value = argument["--p5-pair-lookup=".len..];
+            if (std.mem.eql(u8, value, "generic")) {
+                options.p5_pair_lookup = .generic;
+            } else if (std.mem.eql(u8, value, "packed18-qwen")) {
+                options.p5_pair_lookup = .packed18_qwen;
+            } else if (std.mem.eql(u8, value, "packed18")) {
+                options.p5_pair_lookup = .packed18;
+            } else {
+                return error.InvalidArguments;
+            }
+            argument_index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--p5-dispatch-stats")) {
+            options.p5_dispatch_stats = true;
+            argument_index += 1;
+            continue;
+        }
         return error.InvalidArguments;
     }
     if (options.corpus_filter) |name| {
@@ -194,12 +215,14 @@ fn benchmarkCorpus(
     var worker = try zztok.Worker.init(model, .{
         .cache_capacity = options.cache_capacity,
         .backend = .scalar,
+        .p5_pair_lookup = options.p5_pair_lookup,
     });
     defer worker.deinit();
     var baseline_storage: ?zztok.Worker = if (options.ab_mode != null)
         try zztok.Worker.init(model, .{
             .cache_capacity = options.cache_capacity,
             .backend = .scalar,
+            .p5_pair_lookup = options.p5_pair_lookup,
         })
     else
         null;
@@ -326,6 +349,24 @@ fn benchmarkCorpus(
     worker.bpe_scratch.statistics = null;
     try std.testing.expectEqualSlices(u32, expected_ids, output[0..diagnostic_count]);
     printCounters(spec.name, &cache_stats, &bpe_stats);
+    if (options.p5_dispatch_stats) {
+        const p5_stats: zztok.worker.P5DispatchStats = .{
+            .pair_plan_selections = bpe_stats.pre_token_count,
+            .sparse_rank_calls = bpe_stats.hash_hit_count + bpe_stats.hash_miss_count,
+        };
+        std.debug.print(
+            "{s} p5 policies: pair_lookup={s}\n",
+            .{ spec.name, @tagName(worker.pair_plan) },
+        );
+        std.debug.print(
+            "{s} p5 dispatch: pair_plan_selections={d} sparse_rank_calls={d}\n",
+            .{
+                spec.name,
+                p5_stats.pair_plan_selections,
+                p5_stats.sparse_rank_calls,
+            },
+        );
+    }
 }
 
 fn printThroughput(

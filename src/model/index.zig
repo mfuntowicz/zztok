@@ -45,8 +45,55 @@ fn hashPairKeyLegacy(input: u64) u64 {
     return value ^ (value >> 31);
 }
 
-const packed_id_bits = 18;
-const packed_rank_shift = 36;
+/// A validated packed table geometry is part of the probe's type. Workers prove
+/// every model id before selecting one of these plans, so the hot loop needs no
+/// width guard, layout branch, or runtime mask loads.
+pub const PairLookupLayout = struct {
+    id_bits: u6,
+    rank_shift: u6,
+    capacity: usize,
+    mask: usize,
+
+    pub fn validate(comptime self: PairLookupLayout) void {
+        comptime {
+            std.debug.assert(self.id_bits == 18);
+            std.debug.assert(self.rank_shift == 2 * self.id_bits);
+            std.debug.assert(self.capacity >= 8);
+            std.debug.assert(std.math.isPowerOfTwo(self.capacity));
+            std.debug.assert(self.mask == self.capacity - 1);
+            std.debug.assert(self.rank_shift + self.id_bits + 1 <= 64);
+        }
+    }
+};
+
+pub const packed_18_qwen_524288: PairLookupLayout = .{
+    .id_bits = 18,
+    .rank_shift = 36,
+    .capacity = 524_288,
+    .mask = 524_287,
+};
+pub const packed_18_gpt2_131072: PairLookupLayout = .{
+    .id_bits = 18,
+    .rank_shift = 36,
+    .capacity = 131_072,
+    .mask = 131_071,
+};
+pub const packed_18_deepseek_v4_262144: PairLookupLayout = .{
+    .id_bits = 18,
+    .rank_shift = 36,
+    .capacity = 262_144,
+    .mask = 262_143,
+};
+
+pub const PairLookupPlan = enum {
+    generic,
+    packed18_qwen,
+    packed18_gpt2,
+    packed18_deepseek_v4,
+};
+
+const packed_id_bits = packed_18_qwen_524288.id_bits;
+const packed_rank_shift = packed_18_qwen_524288.rank_shift;
 const packed_id_mask: u64 = (@as(u64, 1) << packed_id_bits) - 1;
 const packed_pair_mask: u64 = (@as(u64, 1) << packed_rank_shift) - 1;
 
@@ -269,6 +316,74 @@ pub const PairRank = struct {
     /// Skips operand-role checks for encode kernels specialized with filtering off.
     pub fn rankUnfiltered(self: *const PairRank, left_id: u32, right_id: u32) u32 {
         return self.rankImpl(left_id, right_id, false, false, undefined);
+    }
+
+    /// Check the immutable table geometry before a worker selects a direct
+    /// probe. Merge and vocabulary id ranges are validated separately by prep.
+    pub fn supportsPackedLayout(
+        self: *const PairRank,
+        comptime layout: PairLookupLayout,
+    ) bool {
+        layout.validate();
+        if (!self.packed_layout) return false;
+        if (self.legacy_hash) return false;
+        if (self.entries.len != layout.capacity) return false;
+        return self.mask == layout.mask;
+    }
+
+    /// Probe a validated packed table with the mask folded into this instance.
+    /// The caller's worker prep proves that both operands fit `layout.id_bits`.
+    pub fn rankPacked(
+        self: *const PairRank,
+        comptime layout: PairLookupLayout,
+        left_id: u32,
+        right_id: u32,
+    ) u32 {
+        return self.rankPackedImpl(layout, left_id, right_id, false, undefined);
+    }
+
+    /// Diagnostic counterpart whose probe counter is compiled out of timed paths.
+    pub fn rankPackedCounted(
+        self: *const PairRank,
+        comptime layout: PairLookupLayout,
+        left_id: u32,
+        right_id: u32,
+        probe_count: *u64,
+    ) u32 {
+        return self.rankPackedImpl(layout, left_id, right_id, true, probe_count);
+    }
+
+    fn rankPackedImpl(
+        self: *const PairRank,
+        comptime layout: PairLookupLayout,
+        left_id: u32,
+        right_id: u32,
+        comptime count_probes: bool,
+        probe_count: *u64,
+    ) u32 {
+        layout.validate();
+        std.debug.assert(self.supportsPackedLayout(layout));
+        const id_mask: u64 = (@as(u64, 1) << layout.id_bits) - 1;
+        std.debug.assert(left_id <= id_mask);
+        std.debug.assert(right_id <= id_mask);
+        const pair_mask: u64 = (@as(u64, 1) << layout.rank_shift) - 1;
+        const pair_payload = (@as(u64, left_id) << layout.id_bits) |
+            @as(u64, right_id);
+        const key = pairKey(left_id, right_id);
+        const wide_mask: u64 = @intCast(layout.mask);
+        const entries = self.entries;
+        var slot: usize = @intCast(hashPairKey(key) & wide_mask);
+        var probes: usize = 0;
+        while (probes < layout.capacity) : (probes += 1) {
+            if (count_probes) probe_count.* += 1;
+            const stored = entries[slot];
+            if (stored == 0) return NONE;
+            if ((stored & pair_mask) == pair_payload) {
+                return @intCast((stored >> layout.rank_shift) - 1);
+            }
+            slot = (slot + 1) & layout.mask;
+        }
+        unreachable;
     }
 
     pub fn rankCounted(

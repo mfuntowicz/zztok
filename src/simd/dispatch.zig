@@ -93,7 +93,7 @@ fn buildSelection(primary: *const kernel.Vtable) Selection {
 fn detectSelection() Selection {
     const forced = forced_tier.load(.acquire);
     const primary = if (forced != no_force)
-        platform.tableForTier(@enumFromInt(forced)) orelse platform.autoVtable()
+        platform.tableForTier(@fromBackingInt(@intCast(forced))) orelse platform.autoVtable()
     else
         platform.autoVtable();
     return buildSelection(primary);

@@ -1,5 +1,6 @@
 const std = @import("std");
 const model_module = @import("../model/model.zig");
+const pair_rank_module = @import("../model/index.zig");
 
 pub const no_rank = std.math.maxInt(u32);
 const no_piece = std.math.maxInt(u32);
@@ -7,6 +8,111 @@ const no_piece = std.math.maxInt(u32);
 // The rejection sentinel is above every real rank and below no_rank. Since
 // merges.len < no_rank, no_rank - 1 cannot be a real merge rank.
 const bitmap_rejected_rank = no_rank - 1;
+
+/// This view changes only the sparse pair probe's type. All other model fields
+/// are borrowed, and the large byte-id table remains a pointer to immutable
+/// model storage rather than a per-pre-token copy.
+fn PackedPairModel(comptime layout: pair_rank_module.PairLookupLayout) type {
+    layout.validate();
+    return struct {
+        byte_to_id: *const [256]u32,
+        merges: []const model_module.Merge,
+        boundary_bitmap: *const model_module.BoundaryBitmap,
+        dense_pair_rank: *const model_module.DensePairRank,
+        pair_rank: DirectPairRank,
+
+        const Self = @This();
+
+        const DirectPairRank = struct {
+            base: *const pair_rank_module.PairRank,
+            operand_filter_enabled: bool,
+
+            fn operandFilterRejects(
+                self: *const @This(),
+                left_id: u32,
+                right_id: u32,
+            ) bool {
+                return self.base.operandFilterRejects(left_id, right_id);
+            }
+
+            fn rank(self: *const @This(), left_id: u32, right_id: u32) u32 {
+                if (self.operandFilterRejects(left_id, right_id)) return no_rank;
+                return self.base.rankPacked(layout, left_id, right_id);
+            }
+
+            fn rankUnfiltered(
+                self: *const @This(),
+                left_id: u32,
+                right_id: u32,
+            ) u32 {
+                return self.base.rankPacked(layout, left_id, right_id);
+            }
+
+            fn rankCounted(
+                self: *const @This(),
+                left_id: u32,
+                right_id: u32,
+                probe_count: *u64,
+            ) u32 {
+                if (self.operandFilterRejects(left_id, right_id)) return no_rank;
+                return self.base.rankPackedCounted(
+                    layout,
+                    left_id,
+                    right_id,
+                    probe_count,
+                );
+            }
+
+            fn rankCountedUnfiltered(
+                self: *const @This(),
+                left_id: u32,
+                right_id: u32,
+                probe_count: *u64,
+            ) u32 {
+                return self.base.rankPackedCounted(
+                    layout,
+                    left_id,
+                    right_id,
+                    probe_count,
+                );
+            }
+        };
+
+        fn init(model: *const model_module.Model) Self {
+            return .{
+                .byte_to_id = &model.byte_to_id,
+                .merges = model.merges,
+                .boundary_bitmap = model.boundary_bitmap,
+                .dense_pair_rank = model.dense_pair_rank,
+                .pair_rank = .{
+                    .base = model.pair_rank,
+                    .operand_filter_enabled = model.pair_rank.operand_filter_enabled,
+                },
+            };
+        }
+    };
+}
+
+fn runAdaptiveTinyPacked(
+    comptime layout: pair_rank_module.PairLookupLayout,
+    allocator: std.mem.Allocator,
+    model: *const model_module.Model,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+) !void {
+    var packed_model = PackedPairModel(layout).init(model);
+    return runAdaptiveTiny(
+        allocator,
+        &packed_model,
+        scratch,
+        bytes,
+        out,
+        true,
+        false,
+        undefined,
+    );
+}
 
 /// Geometry-carrying kernels remain selectable so benchmarks can interleave
 /// reference and flat kernels in one process without rebuilding the model.
@@ -89,6 +195,8 @@ pub const Scratch = struct {
     candidates: std.ArrayList(Candidate) = .empty,
     tiny_pairs: ?*TinyPairTable = null,
     tiny_pair_model: ?*const anyopaque = null,
+    /// Worker prep validates this tag before any reserved-output pair loop.
+    pair_plan: pair_rank_module.PairLookupPlan = .generic,
     head: u32 = no_piece,
     live_count: usize = 0,
     algorithm: Algorithm = .adaptive_tiny,
@@ -165,16 +273,42 @@ pub fn encodeReserved(
     std.debug.assert(out.capacity - out.items.len >= bytes.len);
     if (scratch.statistics == null) {
         if (scratch.algorithm == .adaptive_tiny) {
-            return runAdaptiveTiny(
-                allocator,
-                model,
-                scratch,
-                bytes,
-                out,
-                true,
-                false,
-                undefined,
-            );
+            switch (scratch.pair_plan) {
+                .generic => return runAdaptiveTiny(
+                    allocator,
+                    model,
+                    scratch,
+                    bytes,
+                    out,
+                    true,
+                    false,
+                    undefined,
+                ),
+                .packed18_qwen => return runAdaptiveTinyPacked(
+                    pair_rank_module.packed_18_qwen_524288,
+                    allocator,
+                    model,
+                    scratch,
+                    bytes,
+                    out,
+                ),
+                .packed18_gpt2 => return runAdaptiveTinyPacked(
+                    pair_rank_module.packed_18_gpt2_131072,
+                    allocator,
+                    model,
+                    scratch,
+                    bytes,
+                    out,
+                ),
+                .packed18_deepseek_v4 => return runAdaptiveTinyPacked(
+                    pair_rank_module.packed_18_deepseek_v4_262144,
+                    allocator,
+                    model,
+                    scratch,
+                    bytes,
+                    out,
+                ),
+            }
         }
     }
     try run(allocator, model, scratch, bytes, out);

@@ -9,6 +9,8 @@ pub const engine = @import("engine.zig");
 pub const model = @import("model/model.zig");
 pub const index = @import("model/index.zig");
 pub const image = @import("model/image.zig");
+pub const image_matrix_test = @import("model/image_matrix_test.zig");
+pub const p5_pair_test = @import("model/p5_pair_test.zig");
 pub const worker = @import("model/worker.zig");
 pub const session = @import("model/session.zig");
 
@@ -65,6 +67,8 @@ test {
     _ = &model;
     _ = &index;
     _ = &image;
+    _ = &image_matrix_test;
+    _ = &p5_pair_test;
     _ = &worker;
     _ = &session;
     _ = &compile;

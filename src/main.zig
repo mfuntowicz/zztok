@@ -19,9 +19,16 @@ const Command = enum {
     verify,
 };
 
+const SourceMode = enum {
+    auto,
+    json,
+    image,
+};
+
 const Options = struct {
     command: Command,
     model_path: []const u8,
+    source_mode: SourceMode = .auto,
     input_path: []const u8 = "-",
     output_path: []const u8 = default_output_path,
     golden_path: ?[]const u8 = null,
@@ -79,6 +86,14 @@ fn parseOptions(args: []const [:0]const u8) !Options {
         const argument = args[index];
         if (std.mem.eql(u8, argument, "--json")) {
             options.json = true;
+            index += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--source")) {
+            if (command == .compile) return error.InvalidArguments;
+            index += 1;
+            if (index >= args.len) return error.InvalidArguments;
+            options.source_mode = try parseSourceMode(args[index]);
             index += 1;
             continue;
         }
@@ -167,10 +182,17 @@ fn parseBackend(argument: []const u8) !Backend {
     return error.InvalidArguments;
 }
 
+fn parseSourceMode(argument: []const u8) !SourceMode {
+    if (std.mem.eql(u8, argument, "auto")) return .auto;
+    if (std.mem.eql(u8, argument, "json")) return .json;
+    if (std.mem.eql(u8, argument, "image")) return .image;
+    return error.InvalidArguments;
+}
+
 fn runInspect(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    var engine = try loadEngine(gpa, source);
+    var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
 
     var digest: [32]u8 = undefined;
@@ -296,7 +318,7 @@ fn runCompile(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    var engine = try loadEngine(gpa, source);
+    var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
     try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const text = try readPathAlloc(gpa, io, options.input_path);
@@ -327,7 +349,7 @@ fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    var engine = try loadEngine(gpa, source);
+    var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
     try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const ids_text = try readPathAlloc(gpa, io, options.input_path);
@@ -353,7 +375,7 @@ fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
 fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     const source = try readPathAlloc(gpa, io, options.model_path);
     defer gpa.free(source);
-    var engine = try loadEngine(gpa, source);
+    var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
     try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
     const corpus = try readPathAlloc(gpa, io, options.input_path);
@@ -406,8 +428,22 @@ fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     try writeStdout(io, output.items);
 }
 
-fn loadEngine(gpa: std.mem.Allocator, source: []const u8) !engine_module.Engine {
-    if (isImage(source)) {
+fn loadEngine(
+    gpa: std.mem.Allocator,
+    source: []const u8,
+    source_mode: SourceMode,
+) !engine_module.Engine {
+    const detected_image = isImage(source);
+    switch (source_mode) {
+        .auto => {},
+        .json => {
+            if (detected_image) return error.SourceTypeMismatch;
+        },
+        .image => {
+            if (!detected_image) return error.SourceTypeMismatch;
+        },
+    }
+    if (detected_image) {
         const model = try image.loadFromSlice(gpa, source);
         errdefer model.deinit();
         return engine_module.fromBpeModel(gpa, model);
@@ -685,14 +721,17 @@ fn writeStdout(io: std.Io, bytes: []const u8) !void {
 
 fn writeUsage(io: std.Io) !void {
     try writeStdout(io, "usage:\n" ++
-        "  zztok inspect <tokenizer.json> [--json]\n" ++
+        "  zztok inspect <tokenizer.json|image> [--source auto|json|image] [--json]\n" ++
         "  zztok compile <tokenizer.json> [-o model.zztokimg] [--json]\n" ++
         "  zztok encode <tokenizer.json|image> [--input f|-] [--json]" ++
-        " [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
+        " [--source auto|json|image] [--backend auto|scalar|neon]" ++
+        " [--cache-capacity N]\n" ++
         "  zztok decode <tokenizer.json|image> [--ids f|-] [--json]" ++
-        " [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
-        "  zztok verify <tokenizer.json> [--corpus f|-] [--golden jsonl]" ++
-        " [--json] [--backend auto|scalar|neon] [--cache-capacity N]\n" ++
+        " [--source auto|json|image] [--backend auto|scalar|neon]" ++
+        " [--cache-capacity N]\n" ++
+        "  zztok verify <tokenizer.json|image> [--corpus f|-] [--golden jsonl]" ++
+        " [--source auto|json|image] [--json] [--backend auto|scalar|neon]" ++
+        " [--cache-capacity N]\n" ++
         "compile supports BPE images only; cache capacity is a no-op for other families.\n" ++
         "NEON is unavailable. WordPiece and Unigram verify use --golden for exact text.\n");
 }
