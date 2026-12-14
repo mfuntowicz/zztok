@@ -24,6 +24,14 @@ in `nfc3-results.jsonl`, and the durable harness artifacts in
 `nfc-bench-results/`. The implementation is merged into main by `2ef7dde`,
 with root-registration corrections `c51d13a` and `b917f4b`.
 
+All NFC work is merged to `main`. The merged-tree repo-wide `zig build test`
+exited 0, including the registered NFC N3 suite
+(`/tmp/gate-main-final2.log`, `FINAL2_EXIT=0`). All three NFC deliverables
+received judge approval, and the implementation advisor FIX items were landed
+and re-gated (`/tmp/advisor-final-NFC.md`; `/tmp/advisor-final-RD.md`). These
+approvals validate research delivery, not promotion of the experimental
+implementations.
+
 ## 1. Frozen contract
 
 ### 1.1 Oracle and version separation
@@ -84,7 +92,8 @@ unknown inputs fail closed.
 
 All Zig gates used 0.17.1 at `~/.zig/latest/zig`. N3 native timing used
 `ReleaseFast`, `-mcpu=baseline`, CPU 0, Cortex-A725, MIDR
-`0x00000000410fd871`, production N1 resolved to 16-byte NEON, and N2 page-256.
+`0x00000000410fd871`, the experimental benchmark's real N1 resolved to 16-byte
+NEON, and N2 page-256.
 The host exposes no X925 core to these workers. Native AVX2/AVX-512 execution
 was not available or emulated.
 
@@ -115,7 +124,8 @@ also present in `nfc3-results.jsonl`.
 
 Before the Zig implementation, the appendix's Python 15.1.0 checker was run
 with assertions enabled and reproduced every published count exactly:
-1,112,064 valid scalars across all five layouts; 95,370 official input columns;
+**19 lead bytes**, five page layouts, 1,112,064 valid scalars across all five
+layouts; 95,370 official input columns;
 39,404 N1 bypasses; 19,692 additional N2 bypasses; 59,096 combined bypasses;
 36,274 attention inputs; 7,567 attention-but-unchanged inputs; 28,707 changed
 inputs; zero changed inputs incorrectly bypassed; and 20,000 extra seeded full-
@@ -131,7 +141,7 @@ Those counts were not hard-coded as 17.0.0 expectations. Source: `DEV_BOOK.md`
 | F | Required forced full normalization on every independent input, with no quick-check identity shortcut; **pending implementation** |
 | S | Required independent scalar-attention check over every decoded scalar followed by exact repair; **pending implementation** |
 | `localized-R-variant` | Former “F”: production R with identity/island shortcuts disabled (`R_QUICK_FULL`); not true F |
-| `S_N2` | N3 matched staged control using production N1/N2 and exact NFC; not independent S |
+| `S_N2` | N3 matched staged control using the real N1/N2 kernels in the experimental benchmark plus exact NFC; not independent S |
 | N1/N2 | Real resolved prefilter followed by production R; currently unfused and diagnostic-only |
 | N3a | Fused optimistic scanner with at most one exact staged replay per normalization unit |
 | N3b | Fused localized repair over disjoint safe-cut intervals with certified scanner joins |
@@ -153,16 +163,27 @@ rows were R under another label and measured process noise; their roughly 0.97×
 values are not independent-S evidence. True F and independent S have pending
 rows with null elapsed time and parity in `nfc-bench-results/pending/`.
 
-The localized variant reframes the optimization target: R already avoids most
-of that variant's work. It does not establish a true-full-NFC Amdahl share or a
-remaining cycles/byte bottleneck.
+The localized variant reframes the optimization target. Under the journal's
+stated interpretation, the former-F localized-R result of 0.267–0.273× implies
+that R avoids approximately **73% of that variant's elapsed cost** for
+equivalent work. This is a proxy comparison, not a true-full-normalization
+measurement or a measurement of normalization's residual production share.
+Quantitatively, if normalization were 5% of production runtime, eliminating all
+of it would still yield only `1/(1-0.05) = 1.053×` end-to-end speedup
+(`DEV_BOOK.md` §8o). Neither this Amdahl illustration nor the localized-R
+comparison establishes a remaining cycles/byte bottleneck.
 
 ## 3. N1 — SIMD candidate detection
 
 ### Implementation and correctness
 
-Unicode 17 generation derives 2,177 attention scalars: 1,120 NFC_QC No, 132
-Maybe, and 968 nonzero CCC. There are 19 lead bytes:
+Unicode 17 generation derives **2,177 distinct attention scalars as a union** of
+1,120 NFC_QC No, 132 Maybe, and 968 nonzero-CCC scalars. The categories are not
+a partition: their counts sum to 2,220, so **43 scalars occur both in the
+non-Yes quick-check set and in the nonzero-CCC set**. This follows the generated
+predicate `quick_check != yes or CCC != 0` and its distinct-attention count in
+`src/unicode/nfc_gen.zig` (attention assignment and counter). There are 19 lead
+bytes:
 
 ```text
 CC CD CE D2 D6 D7 D8 D9 DB DC DD DF E0 E1 E2 E3 EA EF F0
@@ -309,7 +330,8 @@ one true attention point. These observations verify real dispatch only.
 ### Invariants and correctness
 
 `src/unicode/nfc_segment.zig` is the executable scalar safe-cut specification.
-`src/unicode/nfc_repair.zig` implements N3a over production N1/N2. N3a has only
+`src/unicode/nfc_repair.zig` implements N3a over the integrated experimental
+N1/N2 kernels. N3a has only
 a unit-start joint checkpoint. Its first true attention point discards all
 uncommitted optimistic work and performs one exact staged replay; there is no
 retry per hit. Dirty segments always use existing exact NFC. Output, scanner,
@@ -375,11 +397,16 @@ not enabled:
   but synthetic-heavy.
 
 The late-edit ratios must not be read as equivalent candidate speedups. N3b
-absolute throughput rises 16.0% from beginning to end edit (209.071 to 242.490
-MB/s), while R falls 8.39× (241.836 to 28.811 MB/s), producing about a 9.44×
-ratio change. R's identity proof can scan a long unresolved suffix before a late
+absolute median throughput rises 16.0% from beginning to end edit (209.071 to
+242.490 MB/s), while R falls 8.39× (241.836 to 28.811 MB/s). The ratio formed
+from those absolute medians is
+`(242.490/28.811) / (209.071/241.836) = 9.736×`, **not 9.44×**. The reported
+9.44× sensitivity instead comes from the paired median ratios:
+`8.232 / 0.872 = 9.438×`. These are different estimators; the 16.0% and 8.39×
+absolute changes must not be arithmetically attributed to the 9.44× paired-ratio
+change. R's identity proof can scan a long unresolved suffix before a late
 mismatch. Absolute R, staged control, and candidate rows are therefore retained
-together.
+together (`NFC-REPORT.md` §Anomaly reconciliation and `nfc3-summary.json`).
 
 The full 15-pair natural-corpus held-out evaluation, adequately sampled short-
 request p99, production-cache cells, X925, and native x86 qualification remain
@@ -394,16 +421,29 @@ A725. Ratios are medians of paired `R_elapsed/variant_elapsed`, with 10,000
 whole-pair bootstrap resamples and seed 20261214. Absolute MB/s and M IDs/s in
 each cell are paired medians; they are not derived from the displayed ratio.
 All rows have exact complete-ID parity. `p99` is unmeasured, not zero.
+
+The ID-throughput unit is explicitly
+**M IDs/s = `1000 * output_ids / elapsed_ns`**. Raw `output_ids` and `raw_bytes`
+in `nfc3-results.jsonl` include identical inner-repetition accounting, so no
+additional repetition multiplier is needed. For example, English R trial 1 has
+487,020 IDs in 22,115,201 ns, or 22.028 M IDs/s; the five-trial median is
+16.801614 M IDs/s. The legacy `median_m_ids_s` values in `nfc3-summary.json`
+are `output_ids/elapsed_ns` (IDs/ns), not M IDs/s, and are not copied here.
+The corrected values below were recomputed directly from the raw rows and
+cross-checked against the correct formula in
+`tools/nfc_analyze.zig:millionIdsPerSecond`. English R's
+`72.349 / 16.802 = 4.306` bytes/ID is on the same scale as §2's
+`97.271 / 21.972 = 4.427` bytes/ID on its different manifest.
 Sources: `NFC-REPORT.md`, `nfc3-results.jsonl`, and `nfc3-summary.json`.
 
 | Corpus / size | R MB/s (M IDs/s) | N3a MB/s (M IDs/s) | N3b MB/s (M IDs/s) | N3a ratio to R [95% CI] | N3b ratio to R [95% CI] | p99 | Replayed/raw N3a / N3b | Extra shared / N3 scratch | Parity / gate |
 |---|---:|---:|---:|---:|---:|---|---:|---|---|
-| English / 512 KiB | 72.349 (0.016802) | 88.348 (0.020517) | 94.575 (0.021963) | 1.105 [0.932, 3.241] | 1.106 [0.990, 2.883] | null | 0 / 0 | 7,168 B selected tables / 2,930 B high-water | Exact; inconclusive |
-| Series 3 begin / 64 KiB | 241.836 (0.058629) | 41.682 (0.010105) | 209.071 (0.050685) | 0.174 [0.161, 0.285] | 0.872 [0.528, 1.343] | null | 1 / 0 | Same accounting | Exact; N3a reject, N3b guard fail |
-| Series 3 middle / 64 KiB | 50.818 (0.012318) | 35.082 (0.008503) | 191.133 (0.046328) | 0.691 [0.557, 0.762] | 3.830 [3.416, 4.397] | null | 1 / 0 | Same accounting | Exact; N3a fail |
-| Series 3 end / 64 KiB | 28.811 (0.006984) | 32.409 (0.007856) | 242.490 (0.058784) | 1.178 [1.022, 1.365] | 8.232 [8.118, 8.817] | null | 1 / 0 | Same accounting | Exact; synthetic-only |
-| Series 4 transitions / 64 KiB | 33.968 (0.014153) | 31.100 (0.012958) | 24.371 (0.010154) | 0.930 [0.851, 0.988] | 0.740 [0.652, 0.756] | null | 1 / 0 | Same accounting | Exact; both guard fail |
-| Series 4 adversarial / 64 KiB | 9.577 (0.002999) | 9.665 (0.003027) | 11.580 (0.003626) | 0.963 [0.932, 1.088] | 1.208 [1.139, 1.326] | null | 1 / 0 | Same accounting | Exact; N3a inconclusive |
+| English / 512 KiB | 72.349 (**16.802**) | 88.348 (**20.517**) | 94.575 (**21.963**) | 1.105 [0.932, 3.241] | 1.106 [0.990, 2.883] | null | 0 / 0 | 7,168 B selected tables / 2,930 B high-water | Exact; inconclusive |
+| Series 3 begin / 64 KiB | 241.836 (**58.629**) | 41.682 (**10.105**) | 209.071 (**50.685**) | 0.174 [0.161, 0.285] | 0.872 [0.528, 1.343] | null | 1 / 0 | Same accounting | Exact; N3a reject, N3b guard fail |
+| Series 3 middle / 64 KiB | 50.818 (**12.318**) | 35.082 (**8.503**) | 191.133 (**46.328**) | 0.691 [0.557, 0.762] | 3.830 [3.416, 4.397] | null | 1 / 0 | Same accounting | Exact; N3a fail |
+| Series 3 end / 64 KiB | 28.811 (**6.984**) | 32.409 (**7.856**) | 242.490 (**58.784**) | 1.178 [1.022, 1.365] | 8.232 [8.118, 8.817] | null | 1 / 0 | Same accounting | Exact; synthetic-only |
+| Series 4 transitions / 64 KiB | 33.968 (**14.153**) | 31.100 (**12.958**) | 24.371 (**10.154**) | 0.930 [0.851, 0.988] | 0.740 [0.652, 0.756] | null | 1 / 0 | Same accounting | Exact; both guard fail |
+| Series 4 adversarial / 64 KiB | 9.577 (**2.999**) | 9.665 (**3.027**) | 11.580 (**3.626**) | 0.963 [0.932, 1.088] | 1.208 [1.139, 1.326] | null | 1 / 0 | Same accounting | Exact; N3a inconclusive |
 
 N3b repair/raw is zero on English, 0.000045776 on each series-3 cell, 1.0 on
 series-4 transitions, and 0.000686656 on series-4 adversarial. Replayed bytes
@@ -424,13 +464,22 @@ from their ablations:
 | **N3b** | **1.740 [1.669, 1.947]** | **1.734** |
 
 The older 0.698/1.635 and 0.6775/1.6166 numbers mixed different statistics and
-implementations. They are not substituted for this production-kernel result.
+implementations. They are not substituted for this integrated experimental-
+kernel result.
 `tools/nfc3_summary.zig` regenerates both aggregates without Python.
 
 ### 7.2 Completed screening battery
 
 The G6 thresholds and frozen matrix were predeclared before the held-out natural
-results were inspected. Five fresh-process pairs used rotated order, 12 natural
+results were inspected. A promotable screening candidate requires median paired
+geometric mean **at least 1.05× R**, paired CI lower endpoint **strictly above
+1.00×**, every primary corpus **at least 0.95× R**, and every adequately sampled
+primary p99 **at most 1.10× R**. Five pairs are screening only; final
+qualification requires at least 15 pairs, the complete frozen corpus set, and at
+least 10,000 distinct short requests per gating cell. Gate annotations below
+list decisive failures and are not exhaustive.
+
+Five fresh-process pairs used rotated order, 12 natural
 corpora, disjoint warmup, cache off, complete output verification, and one
 MIDR-verified A725 CPU. The natural manifest is SHA-256
 `133a282b2cb1ff2e941a3f820facf02be2b53d6cca0906358975b89d58f621d7`;
@@ -438,16 +487,16 @@ the disjoint warmup manifest is
 `9b98f5a30311403082db04e026e946046c593623c3cc4d05765c429e7e0f6ab2`.
 This is a completed screening battery, not final promotion qualification.
 
-#### Ranked R versus localized-R
+#### R versus forced-per-input localized-R variant (`R_QUICK_FULL`)
 
 Aggregate MB/s is contextual; the median paired equal-weight geometric mean and
 whole-pair 95% bootstrap CI are decisive. Every cell has corpus-guard failures.
 
 | Cell | R MB/s | Localized-R MB/s | Median paired geo-mean [95% CI] | p99 R / candidate (µs) | Distinct workloads | G6 verdict |
 |---|---:|---:|---:|---:|---:|---|
-| 64 KiB | 27.341 | 21.002 | **0.709× [0.673, 0.746]** | 6231.4 / 8724.2 | 12 | **Fail**: geo-mean, corpus guards, p99 |
-| 512 B | 45.466 | 41.899 | **0.902× [0.869, 1.052]** | 101.3 / 167.6 | 12 | **Fail**: corpus guards and p99; preliminary |
-| 16–128 B | 41.385 | 37.831 | **0.907× [0.831, 1.019]** | 9.4 / 9.4 | 48 | **Fail**: geo-mean/corpus guards; preliminary |
+| 64 KiB | 27.341 | 21.002 | **0.709× [0.673, 0.746]** | 6231.4 / 8724.2 | 12 | **Fail**: geo-mean, CI floor, corpus guards, p99 |
+| 512 B | 45.466 | 41.899 | **0.902× [0.869, 1.052]** | 101.3 / 167.6 | 12 | **Fail**: geo-mean, CI floor, corpus guards, p99; preliminary |
+| 16–128 B | 41.385 | 37.831 | **0.907× [0.831, 1.019]** | 9.4 / 9.4 | 48 | **Fail**: geo-mean, CI floor, corpus guards; preliminary |
 
 The candidate/R p99 ratios are approximately 1.400× at 64 KiB and 1.654× at
 512 B, above the 1.10× guard. The short-cell p99 ratio is 1.000× but lacks the
@@ -530,9 +579,9 @@ Source: `NFC-REPORT.md` §§First-pass results and Second-pass results.
 | G4 release correctness | **Pass for the documented native release scope; other targets pending** | ReleaseFast forced-backend, OOM/reset, invalid-input, worker, Qwen scanner, and golden-ID checks pass. Native x86 and full production qualification are not claimed. |
 | G5 resources | **Research checks pass; production integration pending** | Selected N1/N2 tables total 7,168 B before excluded artifacts; N3 records zero post-warmup allocations and 2,930 B scratch high-water. Full shipped-image, per-worker peak, reserve-exhaustion, and selected-artifact integration remain open. |
 | G6 performance | **Screening battery complete; no candidate promotion-qualified** | Localized-R fails all three cells; N1/N2 are diagnostic-only; N3a has no passing cell; N3b is experimental with corpus and p99 failures. Final 15-pair, adequately powered, X925, and x86 qualification remain unsatisfied. |
-| G7 reproducibility | **Pass for retained N1/N2/N3 and battery artifacts** | Fetch/check/regeneration, build commands, raw rows, summaries, exclusions, analyzer rejections, fallback selectors, and digests are durable. Final-qualification and other-target cells remain explicitly pending. |
+| G7 reproducibility | **Pass for retained-artifact reanalysis; original dirty-tree executable reproduction limited** | Fetch/check/regeneration, build commands, raw rows, summaries, exclusions, analyzer rejections, fallback selectors, and digests are durable. The initial N3 `067fa37…-dirty` measurement has no clean source snapshot; final-qualification and other-target cells remain pending. |
 
-## 9. Raw artifacts and complete reproduction
+## 9. Raw artifacts and reproduction entry points
 
 ### 9.1 Evidence locations
 
@@ -562,6 +611,14 @@ Source: `NFC-REPORT.md` §§First-pass results and Second-pass results.
   anomaly reconciliation.
 
 ### 9.2 N3 build, benchmark, and summary
+
+Retained artifacts support exact reanalysis. The initial N3 measurement identity
+is `067fa37…-dirty`, without a clean source snapshot, so this report does not
+claim clean reproduction of that original executable or environment. The merged
+source is verified separately. The following are historical measurement entry
+points; adapt author-specific worktree, lock, and binary paths to the local
+checkout. Fresh observations go to new `/tmp` files rather than overwriting the
+archived evidence.
 
 ```sh
 cd /home/mfuntowicz/workspace/zztok-rd/nfc3
@@ -594,12 +651,22 @@ for trial in 1 2 3 4 5; do
     2>"/tmp/zztok-bench-runs/nfc3-integrated-trial${trial}.jsonl" || exit
 done
 cat /tmp/zztok-bench-runs/nfc3-integrated-trial{1,2,3,4,5}.jsonl \
-  > nfc3-results.jsonl
+  > /tmp/zztok-bench-runs/nfc3-reproduction-results.jsonl
 
 ~/.zig/latest/zig build-exe -OReleaseFast \
   tools/nfc3_summary.zig -femit-bin=/tmp/nfc3_summary
-/tmp/nfc3_summary nfc3-results.jsonl nfc3-summary.json
+/tmp/nfc3_summary \
+  /tmp/zztok-bench-runs/nfc3-reproduction-results.jsonl \
+  /tmp/zztok-bench-runs/nfc3-reproduction-summary.json
 ```
+
+The completed natural battery has separate retained entry points:
+`nfc-bench-results/screening-battery/run-battery.sh` for R/localized-R and
+N1/N2, and `nfc-bench-results/n3-second-pass/run-n3-battery.sh` for fused N3.
+Both scripts preserve their historical `ROOT`, manifest, warmup, binary,
+analyzer, and bench-lock settings; adjust those paths for a fresh checkout.
+Their existing `runs/*/summary.json` files and `nfc_analyze.zig` commands are
+the archival reanalysis path. Fresh runs must use new output directories.
 
 x86 assembly-only qualification used `build-obj -OReleaseFast` with
 `-target x86_64-linux -mcpu=x86_64_v3` for AVX2 and `x86_64_v4` for AVX-512,

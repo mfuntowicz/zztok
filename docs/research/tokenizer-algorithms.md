@@ -6,8 +6,15 @@ This is the final report for the eight-experiment algorithm guide. The starting
 production implementation is `R` at commit
 `2cef2a0c1538b2a509f0c29093b4fb642b0f4453e0efe2fd931ac4f2dc0c5f9c`.
 The integrated research tree was reviewed and pushed as `11d5216`; the merge and
-integration history is recorded in `DEV_BOOK.md` §8n. **No E1–E8 candidate is
-promoted into an ordinary production kernel.** The production defaults remain
+integration history is recorded in `DEV_BOOK.md` §8n. All work was subsequently
+merged to `main`. The merged-tree repo-wide `zig build test` exited 0, including
+the registered NFC N3 suite (`/tmp/gate-main-final2.log`, `FINAL2_EXIT=0`).
+Judges approved 8/8 E-wave experiments and 3/3 NFC deliverables, and the
+implementation advisor FIX items were landed and re-gated (`DEV_BOOK.md` §8n;
+`/tmp/advisor-final-RD.md`; `/tmp/advisor-final-NFC.md`). These are research-
+delivery approvals, not production promotion of an experiment.
+
+**No E1–E8 candidate is promoted into an ordinary production kernel.** The production defaults remain
 WordPiece `current`, BPE `ranked`, Unigram `current` with dominance `off`, and
 sequential block processing. E5 and the research-only E8 APIs are additive.
 
@@ -137,8 +144,9 @@ Added-token candidate reuse (E2d) was rejected because boundary filtering can
 require a shorter candidate than the longest raw literal.
 
 **Result.** The best candidate was E2c dense-root/validity/byte scratch:
-61.536892 word MB/s versus 150.476949 for `L` (**−59.10%**), and 50.962243
-versus 97.333773 public MB/s (−47.65%). Compact scalar scratch with validity
+61.536892 word MB/s versus 150.476949 for `L` (**−59.11%**), and 50.962243
+versus 97.333773 public MB/s (−47.64%). These percentages are computed directly
+from the displayed throughputs. Compact scalar scratch with validity
 was the worst isolated representation at −70.07%. Dense-root AC storage is
 3,000,356 B (compact AC 2,999,332 B plus 1,024 B); the English run wrote
 4,336,738 picks. Validity avoided only nine provisional IDs relative to
@@ -167,8 +175,8 @@ hits, so the result is non-vacuous. Direct 32 KiB public encode was 73.934152
 versus 121.296722 MB/s (−39.05%). The strongest failing policy was sorted
 128 KiB longest-first at −83.97%, with 2,151,193 failed probes. The direct
 64 KiB table uses 32,436 B; scratch and worker peak are separately unmeasured.
-`DEV_BOOK.md` §8n summarizes the best local loss as 41.4%; the detailed per-cell
-table cited here is authoritative for the exact 64 KiB and public numbers above.
+This matches the corrected `DEV_BOOK.md` §8n entry: −58.7% post-fixups with
+83,208 real width-2 hits. No superseded pre-fixups figure is used here.
 Final decision: **remove stride 2/4/8, longest-first, open/sorted representations,
 and E3-over-E1 from production consideration; retain stride 1/current.**
 
@@ -195,7 +203,10 @@ relying on vocabulary membership, a final-pair merge, or a hash. V0 performs
 the exact check; V1 only accepts proven absent adjacency; V2 caches exact
 ordered-pair outcomes. V3/V4 remain blocked for lack of a trajectory-ordering
 proof. Real-model differentials covered 8,105,480 piece/mode encodings with zero
-mismatches.
+mismatches; separately stated as an acceptance metric, the campaign had **zero
+incorrect acceptances in 8.1 million comparisons** (`DEV_BOOK.md` §8n). The
+former is the full differential count and the latter is the accepted-proposal
+safety result; neither is substituted for the other.
 
 **Result.** Against `ranked`, cached-cold residual BPE lost 62.29% and
 cached-warm residual lost 66.55%. In the actual English pipeline, the best
@@ -268,8 +279,19 @@ bits, and public IDs matched on all pretokens of English, Chinese, and
 Math-LaTeX; 1,406 HF golden records also matched. No fallback to `current`
 occurred in the measured AC DP.
 
-**Result.** The geometric mean of corpus median-throughput ratios is 1.0901 for
-E6a and 1.0318 for E6b. Paired speedups are:
+**Result.** Two estimators are reported separately. First, divide candidate by
+current median throughput within each corpus, then take the equal-weight
+geometric mean across English, Chinese, and Math-LaTeX. The corpus-median ratios
+in that order are 1.122574 / 0.981700 / 1.175351 for E6a and
+1.114440 / 0.894890 / 1.101324 for E6b, yielding **1.0901 and 1.0318**.
+Second, the per-trial paired estimator is
+`exp(-mean(log(t_X/t_R)))` with a Student-t interval on log elapsed time; the
+geometric mean of its three corpus point estimates is **1.0789 for E6a and
+1.0293 for E6b**. These are not ratios of the displayed medians and are not
+interchanged with the first estimator. Source: `docs/research/e6-e7-unigram.md`
+§E6 Throughput and `e6-results/summary.json`.
+
+Per-corpus paired speedups are:
 
 | Corpus | E6a [95% CI] | E6b [95% CI] |
 |---|---:|---:|
@@ -280,7 +302,9 @@ E6a and 1.0318 for E6b. Paired speedups are:
 The AC matcher adds 3,306,880 shared bytes. At the longest English pretoken,
 retained scratch is 6,744 B current, 9,740 B E6a, and 7,624 B E6b: the ring saves
 21.72% versus E6a but is 13.05% larger than current before the matcher. E6b's
-Chinese median regression is 10.51%. Final decision: **E6a workload-specific
+Chinese **median-throughput** regression is 10.51% (`1 - 47.337/52.897`);
+its distinct per-trial paired point estimate is 0.8983, a 10.17% regression
+under that estimator. Final decision: **E6a workload-specific
 opt-in; E6b experimental; default current.** E6c/E6d are unmeasured.
 
 ```sh
@@ -305,10 +329,15 @@ the unmasked matcher. The `-2^54` rounding counterexample stays active because
 its mathematical margin does not survive floating-point addition. Public IDs,
 vocabulary, scores, unknown behavior, and decode tables are unchanged.
 
-**Result.** The 439 full-lattice pruning opportunities become only 218 skipped
-relaxations after production bypasses. Masked outputs are still visited. AC
-masked/off intervals all include parity; AC compact loses on every corpus,
-including Chinese 0.9162 [0.8422, 0.9968]. Masked mode totals 3,439,744 B
+**Result.** The audit finds **439 pruning opportunities among 20,855,201
+full-lattice enumerator-output edges (0.002105%)** before certified whole-piece
+bypasses. After those bypasses, only 218 relaxations are actually skipped; this
+is a different denominator and population, not a replacement for the 439-edge
+audit result. Masked outputs are still visited. AC masked/off intervals all
+include parity; AC compact loses on every corpus, with the complete paired-point
+range **0.916–0.951×**: English 0.9189 [0.8779, 0.9619], Chinese
+0.9162 [0.8422, 0.9968], and Math-LaTeX 0.9508 [0.9127, 0.9905].
+Masked mode totals 3,439,744 B
 including audit. Compact allocates another 4,713,266 B while retaining the
 3,306,880 B masked matcher for oversized fallback; total simultaneous storage
 including audit is 8,153,010 B. A separate control measured 2.67% carrying cost
@@ -340,18 +369,37 @@ Fifteen full-fixture rows had zero event/status/offset mismatches. WordPiece
 whole-word unknown rollback and BPE output history are explicit counterexamples
 to plain event concatenation; Unigram was not attempted.
 
-**Result.** At 1 MiB English/eight cores, exact+convergence took 5.110 ms versus
-17.085 sequential and 5.023 independent. Paired wall-time ratios were
-exact/sequential 0.350 [0.310, 0.390] and independent/sequential
-0.296 [0.263, 0.328]; exact was therefore 19.7% slower than independent,
-ratio 1.197 [1.095, 1.299]. It also used more total CPU than sequential. The
-specialized no-safe-boundary `long-word` case is the opt-in: 6.956 ms exact
-versus 13.397 sequential and 15.036 independent. The strongest small-input
-failure was 4 KiB: 241.6 µs versus 63.4 µs sequential (3.81× time). Eight-core
-accounted English scratch is 2,264,376 B exact versus 5,946,764 B independent;
-this is not worker RSS. Final decision: **exact+convergence opt-in only for
-qualified degenerate workloads; naive exact and speculative remove; sequential
-remains default. No automatic size threshold or model-stage extension is enabled.**
+**Result.** Two ordinary-English analyses use different run sets and estimators
+and must not be conflated. In the fixed-configuration scaling runs,
+exact+convergence took 5.110 ms wall / 32.079 ms total CPU, independent took
+5.023 / 23.973 ms, and sequential took 17.085 / 17.090 ms. The displayed wall
+times are therefore near parity (5.110/5.023 = 1.017), while exact uses 1.338×
+the independent CPU time and 1.879× the sequential CPU time. This is the
+`DEV_BOOK.md` §8m finding of **ordinary-English wall-time parity at higher CPU
+cost**, not a general speed win over the best equal-core control.
+
+Separately, 15 paired trials on the same 1 MiB English slice
+(`9a42f5e197c263eb13afe9c4053b26b0f020f70a7076adf192d145c9c27bca61`)
+compared exact 16 KiB blocks with independent 64 KiB blocks. The arithmetic
+mean of the 15 per-trial exact/independent wall-time ratios is
+**1.197 [1.095, 1.299]**, and the corresponding exact/sequential and
+independent/sequential mean ratios are 0.350 [0.310, 0.390] and
+0.296 [0.263, 0.328]. Thus exact is 19.7% slower **on the paired mean-ratio
+estimator**. That figure is not `5.110/5.023` and does not contradict the
+near-parity fixed-configuration medians. The exact comparator, trial count,
+and raw observations are in `rd-data/e8/paired.jsonl`;
+`rd-data/e8/manifest.json` records the paired-file SHA-256
+`7f511846aa1626efeaeedd95d0b6ee855ff71e50f5bb353d5055a5b05f2874ff`.
+
+The specialized no-safe-boundary `long-word` case is the opt-in: 6.956 ms exact
+versus 13.397 sequential and 15.036 independent. This is a five-run screening
+result with **no claimed CI**; the ordinary-English intervals above do not apply
+to it. The strongest small-input failure was 4 KiB: 241.6 µs versus 63.4 µs
+sequential (3.81× time). Eight-core accounted English scratch is 2,264,376 B
+exact versus 5,946,764 B independent; this is not worker RSS. Final decision:
+**exact+convergence opt-in only for qualified degenerate workloads; naive exact
+and speculative remove; sequential remains default. No automatic size threshold
+or model-stage extension is enabled.**
 
 ```sh
 cd /home/mfuntowicz/workspace/zztok-rd/blocks
@@ -379,14 +427,16 @@ predeclared aggregate, not an absolute comparison across different manifests.
 | E4 | Cached V1/V2+V0, warm pipeline 39.876 vs 62.187 MB/s | Ranked BPE, with and without whole-piece shortcuts | Not established (5 screening pairs) | Cached-warm residual −66.55%; cached-cold pipeline −44.90% | 12,074,580 B/worker cached | Qwen verified; other BPE models unqualified | **Experimental; ranked unchanged** |
 | E5 | Prefix+LCA append p50 2.1 µs vs 977.001 µs | Full re-encode; flat history+turn; slow path oracle | No CI; 2,048 prefix and 48 session append samples are preliminary | Session 256/90 cumulative +26.8% time | 18,899,288 B automaton +16 B/prefix + caches/scratch; session storage separately reported | Qwen verified | **E5a/E5b opt-in; E5c experimental** |
 | E6 | E6a full arrays; 1.0901 corpus-median geomean | Current Viterbi, same cache/bypass | English 1.1159 [1.0827,1.1500]; Chinese 0.9671 [0.9406,0.9944]; math 1.1637 [1.1240,1.2049] | E6b Chinese 0.8983 [0.8747,0.9225], median −10.51% | 3,306,880 B shared; scratch 9,740 B full /7,624 B ring vs 6,744 B current | T5 verified | **E6a opt-in; E6b experimental** |
-| E7 | AC masked (best point estimates; no verified win) | Corresponding current/AC off kernel | Masked intervals include 1.0; compact Chinese 0.9162 [0.8422,0.9968] | Compact loses all corpora; E7-off carrying cost 2.67% | Masked 3,439,744 B; compact total 8,153,010 B | T5: two certified pieces only | **Remove; dominance off** |
-| E8 | Exact+convergence, long-word 6.956 ms | Sequential and best equal-core independent | Ordinary English exact/sequential 0.350 [0.310,0.390]; exact/independent 1.197 [1.095,1.299] | 4 KiB 3.81× sequential time; ordinary loses to independent | 2,264,376 B accounted scratch at 8 cores; true RSS unmeasured | Delimiter fixture only; model extensions blocked | **Opt-in only; sequential unchanged** |
+| E7 | AC masked (best point estimates; no verified win) | Corresponding current/AC off kernel | Masked intervals include 1.0; compact complete range 0.916–0.951× | 439/20,855,201 full-lattice visited reduction; compact loses all corpora; E7-off carrying cost 2.67% | Masked 3,439,744 B; compact total 8,153,010 B | T5: two certified pieces only | **Remove; dominance off** |
+| E8 | Exact+convergence, long-word 6.956 ms | Sequential and best equal-core independent | Separate 15-pair ordinary-English mean ratios: exact/sequential 0.350 [0.310,0.390], exact/independent 1.197 [1.095,1.299]; **no long-word CI** | 4 KiB 3.81× sequential time; fixed-config ordinary English near wall parity but 32.079 vs 23.973 CPU ms | 2,264,376 B accounted scratch at 8 cores; true RSS unmeasured | Delimiter fixture only; model extensions blocked | **Opt-in only; sequential unchanged** |
 
 ## 11. Combined production configuration and external comparison
 
 Because no E1–E8 candidate was promoted, the combined configuration is exactly
 `R` at `2cef2a0`: no new default table, matcher, session, or parallel scanner is
-enabled, and its incremental default memory is zero. The following is the final
+enabled. Consequently no candidate-owned default allocation is introduced; this
+is a configuration fact, not an independently remeasured whole-process memory
+claim. The following is the final
 x64 v10 production/experiment rollup. “Versus R” is identity, not a fabricated
 second timing. Absolute v10 external medians are not reproduced in
 `DEV_BOOK.md` §8n and are therefore not invented here.
@@ -408,7 +458,7 @@ cells. Where verification fails, no verified external ranking is claimed.
 the Wave-4 external validation; §8n is the final v10 run and supersedes earlier
 standings for this report.
 
-### x64 confirmation of every experiment family
+### x64 confirmation of measured experiment variants
 
 The v10 HF matrix on five Zen 2 `cpu-upgrade` machines reproduced the local
 negative decisions. Every measured research variant lost to production:
@@ -422,9 +472,18 @@ negative decisions. Every measured research variant lost to production:
 | T5 E6 | 12.2 | 14.7 |
 | T5 E7 | 11.2 | 14.7 |
 
-E5 and E8 have no general one-shot production promotion to enter this matrix;
-their specialized decisions remain as measured above. Source: `DEV_BOOK.md`
-§8n, with v10 source commit `11d5216`.
+The GPT-2 E4 row is a timing comparison only; it does not qualify GPT-2 for E4,
+whose eligibility proof remains Qwen-specific. E5 and E8 have no general
+one-shot production promotion to enter this matrix; their specialized decisions
+remain as measured above. Source: `DEV_BOOK.md` §8n, with v10 source commit
+`11d5216`; raw machine logs are retained as `/tmp/hf-v10-results/zztok-v10-{1..5}.log`.
+
+Production results in the same v10 journal are also retained: verified decode
+throughput is BPE **233–352 MB/s**, T5 **46.7–47.3 MB/s**, and BERT **10.2 MB/s**.
+The threads=8 curve scales **19.1 → 44.8 MB/s** at the reported **59% parallel
+efficiency**, above tokie's 36.8 MB/s single point. Tokie is unverified 0/5 on
+DeepSeek/Llama/Qwen encode **and all BERT decode**, so those external throughput
+cells are not verified-engine comparisons (`DEV_BOOK.md` §8n).
 
 ## 12. Remaining bottleneck and measurement limit
 
@@ -468,3 +527,16 @@ the corpus guard; 512 B has further corpus failures and candidate p99 about
 §§First-pass results and Second-pass results,
 `nfc-bench-results/screening-battery/`, and
 `nfc-bench-results/n3-second-pass/`.
+
+Qualification remains distinct from correctness: N1/N2 are validated-correct
+prefilters but diagnostic-only and not promoted; NEON and SVE2 native gates
+passed, while native x86 is pending. N3a is rejected (initial 0.737× screening
+and no G6-passing cell), and N3b is experimental, not promotion-qualified.
+True F and independent S remain pending: former F was the localized-R variant
+at 0.267–0.273×, and former S was R-alias noise. The former-F proxy implies
+approximately 73% of that variant's cost already avoided; independently, a 5%
+runtime share would have only a 1.053× Amdahl ceiling. Neither is true-F
+qualification. The Japanese N2-direct mismatch was harness-side (precomposed
+U+00C0 misclassified by the auxiliary predicate); the kernels were correct, the
+rerun passed, and `mismatch-N2_DIRECT-pair1.stderr` is retained. Production NFC
+dispatch remains R (`docs/nfc-experiments.md`; `DEV_BOOK.md` §8o).
