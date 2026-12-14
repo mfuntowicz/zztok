@@ -42,6 +42,11 @@ pub const vectors = @import("unicode/vectors.zig");
 pub const engine_differential = @import("engine_differential.zig");
 pub const tier_differential = @import("simd/tier_differential_test.zig");
 pub const simd_dispatch_test = @import("simd/dispatch_test.zig");
+pub const nfc_gen = @import("unicode/nfc_gen.zig");
+pub const nfc_scan = @import("unicode/nfc_scan.zig");
+pub const nfc_pages = @import("unicode/nfc_pages.zig");
+pub const nfc_attention_tables = @import("unicode/nfc_attention_tables.zig");
+pub const nfc_regression = @import("unicode/nfc_regression.zig");
 
 // Zig 0.17 registers an imported file's test declarations only when the file
 // is forced into analysis from a test block; pub-const imports alone do not
@@ -76,6 +81,11 @@ test {
     _ = &tier_differential;
     _ = &simd_dispatch_test;
     _ = &experimental_blocks;
+    _ = &nfc_gen;
+    _ = &nfc_scan;
+    _ = &nfc_pages;
+    _ = &nfc_attention_tables;
+    _ = &nfc_regression;
 }
 
 pub const Engine = engine.Engine;
