@@ -345,6 +345,15 @@ extract_frozen_cell() {
   [[ -n "$SIZE_CLASS" ]] || { log "predeclare --size-class"; exit 2; }
 }
 
+result_label() {
+  case "$1" in
+    R_QUICK_FULL|LOCALIZED_R_VARIANT) printf '%s\n' localized-R-variant ;;
+    N3A) printf '%s\n' N3a ;;
+    N3B) printf '%s\n' N3b ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
 run_analyzer() {
   local out="$1"
   local candidate="$2"
@@ -398,7 +407,7 @@ pair_cmd() {
     snapshot_conditions "$out/pair-$pair-after"
     check_thermal_drift "$out" "$pair"
   done
-  run_analyzer "$out" "$candidate" any any 0 "$baseline_rows" "$candidate_rows"
+  run_analyzer "$out" "$(result_label "$candidate")" any any 0 "$baseline_rows" "$candidate_rows"
 }
 
 baseline_cmd() {
