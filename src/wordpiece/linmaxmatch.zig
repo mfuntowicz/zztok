@@ -79,6 +79,25 @@ pub const PopStats = struct {
 
 pub const StatsParameter = if (builtin.is_test) ?*PopStats else void;
 
+/// END is outside the byte alphabet, so resolving end-of-word never aliases NUL.
+pub const end_symbol: u16 = alphabet_size;
+
+pub const StepStatus = enum {
+    step,
+    finish,
+    reject,
+};
+
+/// The E3-facing scalar transition contract. A caller presents exactly one byte
+/// or END, receives all ordered failure pops, and advances its source only on
+/// `.step`. Multi-byte composition can therefore replay this interface without
+/// reproducing failure handling or conflating END with an input byte.
+pub const Step = struct {
+    status: StepStatus,
+    next_state: u32,
+    failure_steps: u32,
+};
+
 fn noStats() StatsParameter {
     return if (builtin.is_test) null else {};
 }
@@ -100,6 +119,60 @@ pub const Automaton = struct {
         allocator.free(self.hot.check);
         allocator.free(self.hot.base);
         self.* = undefined;
+    }
+
+    /// Resolves one symbol from one automaton state. Failure pops are appended
+    /// provisionally to `out`; on `.reject` the caller must rewind its own word
+    /// checkpoint. No whole-word retry is hidden behind this step interface.
+    pub fn resolve(
+        self: *const Automaton,
+        allocator: std.mem.Allocator,
+        state: u32,
+        symbol: u16,
+        out: *std.ArrayList(u32),
+    ) !Step {
+        std.debug.assert(state < self.hot.check.len);
+        std.debug.assert(self.hot.check[state] != empty_slot);
+        std.debug.assert(symbol <= end_symbol);
+
+        var current_state = state;
+        var failure_steps: u32 = 0;
+        while (true) {
+            if (symbol == end_symbol) {
+                if (current_state == self.base_root or
+                    current_state == self.continuation_root)
+                {
+                    return .{
+                        .status = .finish,
+                        .next_state = current_state,
+                        .failure_steps = failure_steps,
+                    };
+                }
+            } else if (transition(&self.hot, current_state, @intCast(symbol))) |next| {
+                return .{
+                    .status = .step,
+                    .next_state = next,
+                    .failure_steps = failure_steps,
+                };
+            }
+
+            const failure_code = self.cold.failure[current_state];
+            if (failure_code == 0) {
+                return .{
+                    .status = .reject,
+                    .next_state = current_state,
+                    .failure_steps = failure_steps,
+                };
+            }
+            _ = try self.appendFailurePops(allocator, current_state, out, noStats());
+            current_state = failure_code - slot_bias;
+            failure_steps += 1;
+            // Table construction separately proves the stronger rank descent.
+            // This independent bound also fail-closes a corrupted runtime image.
+            if (failure_steps > self.state_count) {
+                @panic("cycle in LinMaxMatch symbol resolution");
+            }
+        }
     }
 
     /// Runs LinMaxMatch without constructing scratch buffers. The only possible
@@ -223,7 +296,7 @@ pub const Automaton = struct {
         return pop_count;
     }
 
-    fn encodeBareSuffixMarker(
+    pub fn encodeBareSuffixMarker(
         self: *const Automaton,
         allocator: std.mem.Allocator,
         unk_id: u32,
@@ -262,7 +335,7 @@ fn emitUnknown(
     return 1;
 }
 
-fn transition(hot: *const Hot, state: u32, byte: u8) ?u32 {
+pub fn transition(hot: *const Hot, state: u32, byte: u8) ?u32 {
     const state_index: usize = state;
     std.debug.assert(state_index < hot.base.len);
     const biased_offset = hot.base[state_index];

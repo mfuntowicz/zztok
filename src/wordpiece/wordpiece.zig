@@ -4,6 +4,7 @@ const linmaxmatch = @import("linmaxmatch.zig");
 const model_module = @import("model.zig");
 const normalizer = @import("normalizer.zig");
 const pretokenizer = @import("pretokenizer.zig");
+const resolved = @import("resolved.zig");
 const utf8 = @import("utf8.zig");
 
 const Model = model_module.Model;
@@ -197,7 +198,49 @@ fn matchKnownWithinLimit(
     out: *std.ArrayList(u32),
 ) !u32 {
     std.debug.assert(word.len > 0);
-    return model.automaton.encode(model.allocator, word, model.unk_id, out);
+    if (model.multibyte_table) |*table| {
+        std.debug.assert(model.wp_stride > 1);
+        std.debug.assert(model.wp_kernel != .reverse_ac);
+        const resolved_table: ?*const resolved.Table = if (model.resolved_table) |*current|
+            current
+        else
+            null;
+        return table.encode(
+            &model.automaton,
+            resolved_table,
+            model.allocator,
+            word,
+            model.unk_id,
+            out,
+            model.multibyte_policy,
+            null,
+        );
+    }
+    return switch (model.wp_kernel) {
+        .current => model.automaton.encode(model.allocator, word, model.unk_id, out),
+        .resolved => if (model.resolved_table) |*table|
+            table.encode(
+                &model.automaton,
+                model.allocator,
+                word,
+                model.unk_id,
+                out,
+                null,
+            )
+        else
+            unreachable,
+        .reverse_ac => if (model.reverse_table) |*table|
+            table.encode(
+                model.allocator,
+                word,
+                model.unk_id,
+                out,
+                model.reverse_mode,
+                model.reverse_scratch,
+            )
+        else
+            unreachable,
+    };
 }
 
 const toy_vocab = [_][]const u8{
@@ -505,6 +548,28 @@ test "LinMaxMatch scalar-limit differentials include multibyte byte overflow" {
 
     try expectWordMatchesReference(&model, "play\u{1F916}ing");
     try expectWordMatchesReference(&model, "xy\u{1F916}z");
+}
+
+test "resolved kernel preserves Unicode scalar-limit boundaries" {
+    var model = try initToy();
+    defer model.deinit();
+    const allocator = std.testing.allocator;
+    var profile = try resolved.Profile.collectExhaustive(allocator, &model.automaton);
+    defer profile.deinit(allocator);
+    model.resolved_table = try resolved.Table.build(
+        allocator,
+        &model.automaton,
+        &profile,
+        .exceptions,
+        1024 * 1024,
+    );
+    model.wp_kernel = .resolved;
+    var unicode: std.ArrayList(u8) = .empty;
+    defer unicode.deinit(allocator);
+    for (0..101) |_| try unicode.appendSlice(allocator, "\u{1F916}");
+    try expectWordMatchesReference(&model, unicode.items[0..396]);
+    try expectWordMatchesReference(&model, unicode.items[0..400]);
+    try expectWordMatchesReference(&model, unicode.items[0..404]);
 }
 
 test "LinMaxMatch failure-pop instrumentation covers vocabulary and English corpus" {
