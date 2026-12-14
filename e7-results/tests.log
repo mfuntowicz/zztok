@@ -1,0 +1,34 @@
+1/20 .e7_root.test_0...OK
+2/20 src.unigram.dominance.test.E7 rounding counterexample keeps the direct long piece...OK
+3/20 src.unigram.audit.test.E7 simple witnesses stay active and recursive witnesses are re-proved...OK
+4/20 src.unigram.audit.test.E7 runtime guard preserves the binary64 rounding counterexample...OK
+5/20 src.unigram.viterbi.test.direct root transitions preserve DP results on entries and substrings...OK
+6/20 src.unigram.viterbi.test.DP instrumentation counts transitions, relaxation ties, and scratch...OK
+7/20 src.unigram.viterbi.test.adaptive finalized children exhaustively match linked trie lookups...OK
+8/20 src.unigram.viterbi.test.Viterbi chooses the maximum-score segmentation with f64 arithmetic...OK
+9/20 src.unigram.viterbi.test.strict score improvement preserves the first equal-score path...OK
+10/20 src.unigram.viterbi.test.AC full and ring lattices match the current edge multiset and winners...OK
+11/20 src.unigram.viterbi.test.E6 toy table preserves strict oracle winners...OK
+12/20 src.unigram.viterbi.test.E6 long piece and one-unit unknown are distinct lattice edges...OK
+13/20 src.unigram.viterbi.test.E6 one-ulp near ties use exact f64 bits without an epsilon...OK
+14/20 src.unigram.viterbi.test.E6 reachable negative infinity is not confused with absence...OK
+15/20 src.unigram.viterbi.test.E6 adjacent combining marks and metaspace retain scalar boundaries...OK
+16/20 src.unigram.viterbi.test.E6 repeated prefixes are candidate-bound and ring tags stay exact...OK
+17/20 src.unigram.viterbi.test.E6 ring tags invalidate across successive pretokens...OK
+18/20 src.unigram.viterbi.test.E6 exhaustive suffix-rich inputs preserve every public ID...OK
+19/20 src.unigram.viterbi.test.E6 malformed vocabulary and AC links fail closed...OK
+20/20 src.unigram.viterbi.test.adjacent unknown scalars fuse but separated spans stay distinct...OK
+All 20 tests passed.
+1/12 .e7_model_root.test_0...OK
+2/12 src.unigram.root.test_0...OK
+3/12 src.unigram.unigram.test_0...OK
+4/12 src.unigram.unigram.test.E7 T5 certificates preserve current and AC lattices in context...OK
+5/12 src.unigram.unigram.test.E7 exact domain boundary restores direct edges on every AC layout...OK
+6/12 src.unigram.unigram.test.E7 domain fallback and every original decode ID remain unchanged...OK
+7/12 src.unigram.unigram.test.E7 certified full fixture IDs match current on every kernel layout...OK
+8/12 src.unigram.unigram.test.E7 HF golden IDs and decode bytes match certified variants...OK
+9/12 src.sentencepiece.root.test_0...OK
+10/12 src.unigram.dominance.test.E7 rounding counterexample keeps the direct long piece...OK
+11/12 src.unigram.audit.test.E7 simple witnesses stay active and recursive witnesses are re-proved...OK
+12/12 src.unigram.audit.test.E7 runtime guard preserves the binary64 rounding counterexample...OK
+All 12 tests passed.

@@ -1,0 +1,19 @@
+AC states=82672 failure_links=82671 output_links=81273 flat_output_entries=198832 max_output_list=8 shared_bytes=3306880
+RESULT variant=current trial=1 elapsed_ns=192398608 input_bytes=5247644 ids_emitted=1253263 mbps=27.274854 mismatches=0
+RESULT variant=ac_full trial=1 elapsed_ns=155290906 input_bytes=5247644 ids_emitted=1253263 mbps=33.792346 mismatches=0
+RESULT variant=ac_ring trial=1 elapsed_ns=149529406 input_bytes=5247644 ids_emitted=1253263 mbps=35.094395 mismatches=0
+RESULT variant=ac_full trial=2 elapsed_ns=161238107 input_bytes=5247644 ids_emitted=1253263 mbps=32.545929 mismatches=0
+RESULT variant=ac_ring trial=2 elapsed_ns=160356406 input_bytes=5247644 ids_emitted=1253263 mbps=32.724879 mismatches=0
+RESULT variant=current trial=2 elapsed_ns=171976607 input_bytes=5247644 ids_emitted=1253263 mbps=30.513708 mismatches=0
+RESULT variant=ac_ring trial=3 elapsed_ns=162502207 input_bytes=5247644 ids_emitted=1253263 mbps=32.292755 mismatches=0
+RESULT variant=current trial=3 elapsed_ns=176696007 input_bytes=5247644 ids_emitted=1253263 mbps=29.698713 mismatches=0
+RESULT variant=ac_full trial=3 elapsed_ns=165692806 input_bytes=5247644 ids_emitted=1253263 mbps=31.670922 mismatches=0
+RESULT variant=current trial=4 elapsed_ns=181052808 input_bytes=5247644 ids_emitted=1253263 mbps=28.984052 mismatches=0
+RESULT variant=ac_full trial=4 elapsed_ns=199529608 input_bytes=5247644 ids_emitted=1253263 mbps=26.300077 mismatches=0
+RESULT variant=ac_ring trial=4 elapsed_ns=147790606 input_bytes=5247644 ids_emitted=1253263 mbps=35.507291 mismatches=0
+RESULT variant=ac_full trial=5 elapsed_ns=147325806 input_bytes=5247644 ids_emitted=1253263 mbps=35.619313 mismatches=0
+RESULT variant=ac_ring trial=5 elapsed_ns=142189805 input_bytes=5247644 ids_emitted=1253263 mbps=36.905909 mismatches=0
+RESULT variant=current trial=5 elapsed_ns=174854907 input_bytes=5247644 ids_emitted=1253263 mbps=30.011420 mismatches=0
+SUMMARY variant=current iters=5 median_mbps=29.698713 min_mbps=27.274854 max_mbps=30.513708
+SUMMARY variant=ac_full iters=5 median_mbps=32.545929 min_mbps=26.300077 max_mbps=35.619313
+SUMMARY variant=ac_ring iters=5 median_mbps=35.094395 min_mbps=32.292755 max_mbps=36.905909

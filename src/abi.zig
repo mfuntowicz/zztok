@@ -41,6 +41,14 @@ pub const WorkerOptionsC = extern struct {
     backend: u32,
 };
 
+pub const UnigramBackendReportC = extern struct {
+    kernel: u32,
+    dominance: u32,
+    input_bytes: u64,
+    ac_input_bytes: u64,
+    certified_input_bytes: u64,
+};
+
 const empty_bytes = [_]u8{};
 const empty_ids = [_]u32{};
 const empty_batch_texts = [_]worker_module.BatchText{};
@@ -114,6 +122,28 @@ pub export fn zztok_vocab_len(model: ?*const ModelHandle) usize {
 pub export fn zztok_added_len(model: ?*const ModelHandle) usize {
     const handle = model orelse return 0;
     return engine_module.addedLen(&handle.engine);
+}
+
+pub export fn zztok_unigram_backend_report(
+    model: ?*const ModelHandle,
+    out_report: ?*UnigramBackendReportC,
+) c_int {
+    const handle = model orelse return ZZ_ERR_INVALID_ARG;
+    const output = out_report orelse return ZZ_ERR_INVALID_ARG;
+    switch (handle.engine) {
+        .unigram_sentencepiece => |unigram_model| {
+            const report = unigram_model.backendReport();
+            output.* = .{
+                .kernel = @backingInt(report.kernel),
+                .dominance = @backingInt(report.dominance),
+                .input_bytes = report.input_bytes,
+                .ac_input_bytes = report.ac_input_bytes,
+                .certified_input_bytes = report.certified_input_bytes,
+            };
+            return ZZ_OK;
+        },
+        else => return ZZ_ERR_UNSUPPORTED_MODEL,
+    }
 }
 
 /// Fail closed on a tier the host does not provide; otherwise best-effort pin

@@ -3,6 +3,8 @@ const builtin = @import("builtin");
 const sentencepiece = @import("../sentencepiece/root.zig");
 const added_filter = @import("../encode/added_filter.zig");
 const viterbi = @import("viterbi.zig");
+const dominance = @import("dominance.zig");
+const dominance_audit = @import("audit.zig");
 const piece_cache = @import("piece_cache.zig");
 const ascii_frontend = @import("ascii_frontend.zig");
 
@@ -234,6 +236,156 @@ fn pretokenLengthBucket(byte_len: usize) usize {
     return bounds.len;
 }
 
+pub const ResolvedBackend = struct {
+    kernel: viterbi.Kernel = .current,
+    dominance: dominance.Mode = .off,
+};
+
+pub const BackendReport = struct {
+    kernel: viterbi.Kernel,
+    dominance: dominance.Mode,
+    input_bytes: u64,
+    ac_input_bytes: u64,
+    certified_input_bytes: u64,
+    ac_fraction: ?f64,
+    certified_fraction: ?f64,
+};
+
+fn processEnvironment(name: [*:0]const u8) ?[]const u8 {
+    const value = std.c.getenv(name) orelse return null;
+    return std.mem.span(value);
+}
+
+fn fraction(part: u64, total: u64) ?f64 {
+    if (total == 0) return null;
+    return @as(f64, @floatFromInt(part)) / @as(f64, @floatFromInt(total));
+}
+
+/// Resolves the research switch once, before encode. The public default stays
+/// on the production kernel; benchmarks pass their environment values here.
+pub fn selectKernel(model: *Model, kernel_name: []const u8, layout_name: []const u8) !void {
+    if (std.mem.eql(u8, kernel_name, "current")) {
+        if (!std.mem.eql(u8, layout_name, "full")) return error.InvalidKernelConfiguration;
+        try model.vocabulary.setKernel(.current);
+        model.resolved_backend.kernel = .current;
+        return;
+    }
+    if (!std.mem.eql(u8, kernel_name, "ac_outputs")) return error.InvalidKernel;
+    if (std.mem.eql(u8, layout_name, "full")) {
+        try model.vocabulary.setKernel(.ac_outputs);
+    } else if (std.mem.eql(u8, layout_name, "ring")) {
+        try model.vocabulary.setKernel(.ac_outputs_ring);
+    } else {
+        return error.InvalidKernelConfiguration;
+    }
+    model.resolved_backend.kernel = model.vocabulary.kernel;
+}
+
+pub fn ensureDominanceAudit(model: *Model) !void {
+    if (model.vocabulary.dominance_audit != null) return;
+    const word_count = (model.vocabulary.scores.len + 63) / 64;
+    const ordinary_words = try model.allocator.alloc(u64, word_count);
+    defer model.allocator.free(ordinary_words);
+    @memset(ordinary_words, std.math.maxInt(u64));
+    for (0..expected_added_len) |added_index| {
+        const id = addedIdAt(added_index);
+        const word = @as(usize, id) / 64;
+        const bit: u6 = @intCast(id % 64);
+        ordinary_words[word] &= ~(@as(u64, 1) << bit);
+    }
+    const audit = try dominance_audit.build(&model.vocabulary, .{
+        .ordinary_words = ordinary_words,
+    });
+    errdefer {
+        audit.deinit();
+        model.allocator.destroy(audit);
+    }
+    try model.vocabulary.installDominanceAudit(audit);
+}
+
+/// Resolves E7 independently of the current/AC choice. Audit mode performs no
+/// suppression unless the separately selected runtime guard is enabled.
+pub fn selectDominance(
+    model: *Model,
+    mode_name: []const u8,
+    layout_name: []const u8,
+    guard: bool,
+) !void {
+    const mode: dominance.Mode = if (std.mem.eql(u8, mode_name, "off"))
+        .off
+    else if (std.mem.eql(u8, mode_name, "audit"))
+        .audit
+    else if (std.mem.eql(u8, mode_name, "certified"))
+        .certified
+    else
+        return error.InvalidDominance;
+    const layout: dominance.MatcherLayout = if (std.mem.eql(u8, layout_name, "masked"))
+        .masked
+    else if (std.mem.eql(u8, layout_name, "compact"))
+        .compact
+    else
+        return error.InvalidDominanceConfiguration;
+    if (mode != .off) try ensureDominanceAudit(model);
+    try model.vocabulary.setDominance(mode, layout, guard, .deterministic);
+    model.resolved_backend.dominance = mode;
+}
+
+fn configureValues(
+    model: *Model,
+    kernel_name: []const u8,
+    layout_name: []const u8,
+    mode_name: []const u8,
+) !void {
+    const valid_kernel = std.mem.eql(u8, kernel_name, "current") or
+        std.mem.eql(u8, kernel_name, "ac_outputs");
+    if (!valid_kernel) return error.InvalidKernel;
+    const valid_layout = std.mem.eql(u8, layout_name, "full") or
+        std.mem.eql(u8, layout_name, "ring");
+    if (!valid_layout) return error.InvalidKernelConfiguration;
+    if (std.mem.eql(u8, kernel_name, "current") and
+        !std.mem.eql(u8, layout_name, "full"))
+    {
+        return error.InvalidKernelConfiguration;
+    }
+    const valid_mode = std.mem.eql(u8, mode_name, "off") or
+        std.mem.eql(u8, mode_name, "audit") or
+        std.mem.eql(u8, mode_name, "certified");
+    if (!valid_mode) return error.InvalidDominance;
+    if (std.mem.eql(u8, mode_name, "certified") and
+        !std.mem.eql(u8, kernel_name, "ac_outputs"))
+    {
+        return error.InvalidDominanceConfiguration;
+    }
+    try selectKernel(model, kernel_name, layout_name);
+    try selectDominance(model, mode_name, "masked", false);
+    model.metrics_enabled = model.vocabulary.kernel != .current or
+        model.vocabulary.dominance_mode != .off;
+    model.resetBackendMetrics();
+    if (model.metrics_enabled) {
+        std.log.info("unigram resolved kernel={s} layout={s} dominance={s}", .{
+            kernel_name,
+            layout_name,
+            mode_name,
+        });
+    }
+}
+
+pub fn configureFromMap(model: *Model, environ: *const std.process.Environ.Map) !void {
+    return configureValues(
+        model,
+        environ.get("ZZTOK_UNIGRAM_KERNEL") orelse "current",
+        environ.get("ZZTOK_UNIGRAM_LAYOUT") orelse "full",
+        environ.get("ZZTOK_DOMINANCE") orelse "off",
+    );
+}
+
+fn configureProcessEnvironment(model: *Model) !void {
+    const kernel_name = processEnvironment("ZZTOK_UNIGRAM_KERNEL") orelse "current";
+    const layout_name = processEnvironment("ZZTOK_UNIGRAM_LAYOUT") orelse "full";
+    const mode_name = processEnvironment("ZZTOK_DOMINANCE") orelse "off";
+    return configureValues(model, kernel_name, layout_name, mode_name);
+}
+
 pub const Model = struct {
     vocabulary: viterbi.Vocabulary,
     chars_map: sentencepiece.CharsMap,
@@ -242,6 +394,43 @@ pub const Model = struct {
     added_matcher: added_filter.Matcher(added_filter.Token),
     use_added_first_byte_skip: bool,
     allocator: std.mem.Allocator,
+    resolved_backend: ResolvedBackend = .{},
+    metrics_enabled: bool = false,
+    backend_bytes_total: std.atomic.Value(u64) = .init(0),
+    backend_bytes_ac: std.atomic.Value(u64) = .init(0),
+    backend_bytes_certified: std.atomic.Value(u64) = .init(0),
+
+    pub fn resetBackendMetrics(self: *Model) void {
+        self.backend_bytes_total.store(0, .monotonic);
+        self.backend_bytes_ac.store(0, .monotonic);
+        self.backend_bytes_certified.store(0, .monotonic);
+    }
+
+    pub fn backendReport(self: *const Model) BackendReport {
+        const total = self.backend_bytes_total.load(.monotonic);
+        const ac = self.backend_bytes_ac.load(.monotonic);
+        const certified = self.backend_bytes_certified.load(.monotonic);
+        return .{
+            .kernel = self.resolved_backend.kernel,
+            .dominance = self.resolved_backend.dominance,
+            .input_bytes = total,
+            .ac_input_bytes = ac,
+            .certified_input_bytes = certified,
+            .ac_fraction = fraction(ac, total),
+            .certified_fraction = fraction(certified, total),
+        };
+    }
+
+    fn recordBackendInput(self: *const Model, byte_len: usize) void {
+        if (!self.metrics_enabled) return;
+        _ = @constCast(&self.backend_bytes_total).fetchAdd(@intCast(byte_len), .monotonic);
+        if (self.vocabulary.kernel != .current) {
+            _ = @constCast(&self.backend_bytes_ac).fetchAdd(@intCast(byte_len), .monotonic);
+        }
+        if (self.vocabulary.dominance_mode == .certified) {
+            _ = @constCast(&self.backend_bytes_certified).fetchAdd(@intCast(byte_len), .monotonic);
+        }
+    }
 
     pub fn deinit(self: *Model) void {
         self.added_matcher.deinit(self.allocator);
@@ -533,6 +722,14 @@ fn validateAdded(root: std.json.ObjectMap, vocabulary: *const viterbi.Vocabulary
 /// no `type` or `byte_fallback`; exact-key validation deliberately accepts that
 /// representation while rejecting BPE/WordPiece and altered pipeline options.
 pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
+    return compileFromJsonWithEnvironment(allocator, json, null);
+}
+
+pub fn compileFromJsonWithEnvironment(
+    allocator: std.mem.Allocator,
+    json: []const u8,
+    environ: ?*const std.process.Environ.Map,
+) !Model {
     var parsed = std.json.parseFromSlice(
         std.json.Value,
         allocator,
@@ -581,8 +778,9 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
     };
     if (vocab_values.len != expected_vocab_len) return error.InvalidVocab;
 
+    var model_owned = false;
     var chars_map = try sentencepiece.CharsMap.parse(allocator, encoded_map);
-    errdefer chars_map.deinit();
+    errdefer if (!model_owned) chars_map.deinit();
     const frontend = try ascii_frontend.Table.init(allocator, &chars_map);
     const entries = try allocator.alloc(viterbi.Entry, vocab_values.len);
     defer allocator.free(entries);
@@ -596,14 +794,14 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
         };
     }
     var vocabulary = try viterbi.Vocabulary.init(allocator, entries, unk_id);
-    errdefer vocabulary.deinit();
+    errdefer if (!model_owned) vocabulary.deinit();
     try validateAdded(root, &vocabulary);
 
     const added_tokens = try allocator.alloc(
         added_filter.Token,
         expected_added_len,
     );
-    errdefer allocator.free(added_tokens);
+    errdefer if (!model_owned) allocator.free(added_tokens);
     for (added_tokens, 0..) |*token, added_index| {
         const id = addedIdAt(added_index);
         token.* = .{
@@ -616,9 +814,9 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
         allocator,
         added_tokens,
     );
-    errdefer added_matcher.deinit(allocator);
+    errdefer if (!model_owned) added_matcher.deinit(allocator);
 
-    return .{
+    var model: Model = .{
         .vocabulary = vocabulary,
         .chars_map = chars_map,
         .frontend = frontend,
@@ -627,6 +825,14 @@ pub fn compileFromJson(allocator: std.mem.Allocator, json: []const u8) !Model {
         .use_added_first_byte_skip = true,
         .allocator = allocator,
     };
+    model_owned = true;
+    errdefer model.deinit();
+    if (environ) |map| {
+        try configureFromMap(&model, map);
+    } else {
+        try configureProcessEnvironment(&model);
+    }
+    return model;
 }
 
 fn addedMatcherLessThan(
@@ -854,6 +1060,7 @@ fn encodeInternal(
 /// TemplateProcessing inserts no automatic EOS. Ordinary gaps are independent
 /// normalization boundaries around each raw added-token match.
 pub fn encode(model: *const Model, text: []const u8, out: *std.ArrayList(u32)) !void {
+    model.recordBackendInput(text.len);
     return encodeInternal(model, text, out, noStats());
 }
 
@@ -1104,6 +1311,737 @@ fn expectEncodeMatchesReference(model: *const Model, text: []const u8) !void {
     try encodeReferenceForTest(model, text, &expected);
     try encode(model, text, &actual);
     try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+}
+
+fn expectAcLatticeForPretoken(model: *Model, piece: []const u8) !u64 {
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    const no_viterbi_stats: viterbi.StatsParameter = if (builtin.is_test) null else {};
+
+    try model.vocabulary.setKernel(.current);
+    try model.vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        piece,
+        &expected,
+        .{ .use_certified = false, .stats = no_viterbi_stats },
+    );
+    var current_trace: viterbi.Trace = .empty;
+    defer current_trace.deinit(std.testing.allocator);
+    try model.vocabulary.traceCurrentLattice(
+        std.testing.allocator,
+        &scratch,
+        piece,
+        &current_trace,
+    );
+    try model.vocabulary.setKernel(.ac_outputs);
+
+    for ([_]viterbi.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+        actual.clearRetainingCapacity();
+        var actual_trace: viterbi.Trace = .empty;
+        defer actual_trace.deinit(std.testing.allocator);
+        try model.vocabulary.traceAcLattice(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            piece,
+            &actual,
+            kernel,
+            &actual_trace,
+        );
+        try viterbi.expectTracesEqual(
+            std.testing.allocator,
+            &current_trace,
+            &actual_trace,
+        );
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    }
+    return current_trace.edges.items.len;
+}
+
+fn expectAcFrontendLattices(model: *Model, text: []const u8) !u64 {
+    var normalized: std.ArrayList(u8) = .empty;
+    defer normalized.deinit(std.testing.allocator);
+    var packed_bytes: std.ArrayList(u8) = .empty;
+    defer packed_bytes.deinit(std.testing.allocator);
+    var ranges: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty;
+    defer ranges.deinit(std.testing.allocator);
+    try model.chars_map.normalize(std.testing.allocator, text, &normalized);
+    try sentencepiece.pre_tokenizer.split(
+        std.testing.allocator,
+        normalized.items,
+        &packed_bytes,
+        &ranges,
+    );
+    var edge_count: u64 = 0;
+    for (ranges.items) |range| {
+        edge_count += try expectAcLatticeForPretoken(
+            model,
+            packed_bytes.items[range.start..range.end],
+        );
+    }
+    return edge_count;
+}
+
+fn expectAcPublicIds(model: *Model, text: []const u8) !void {
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try selectKernel(model, "current", "full");
+    try encode(model, text, &expected);
+    for ([_][]const u8{ "full", "ring" }) |layout| {
+        actual.clearRetainingCapacity();
+        try selectKernel(model, "ac_outputs", layout);
+        try encode(model, text, &actual);
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    }
+    try selectKernel(model, "current", "full");
+}
+
+test "E6 T5 normalized lattices have identical edge multisets" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try selectKernel(&model, "ac_outputs", "full");
+    const probes = [_][]const u8{
+        "ordinary words with tokenization and internationalization",
+        "a\u{0301}\u{0301} ▁a 🤖😀b क्क ＡＢＣ",
+        "hello▁world punctuation-and-digits-0123456789",
+        "a🤖b😀c ▁already x▁y",
+    };
+    var edge_count: u64 = 0;
+    for (probes) |probe| edge_count += try expectAcFrontendLattices(&model, probe);
+
+    const text = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "fixtures/english.txt",
+        std.testing.allocator,
+        .limited(64 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(text);
+    var prefix_end = @min(text.len, 16 * 1024);
+    while (prefix_end < text.len and (text[prefix_end] & 0xc0) == 0x80) prefix_end += 1;
+    edge_count += try expectAcFrontendLattices(&model, text[0..prefix_end]);
+    try std.testing.expect(edge_count > 1000);
+    try selectKernel(&model, "current", "full");
+}
+
+test "E6 T5 full public ID arrays match current on fixtures" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try selectKernel(&model, "ac_outputs", "full");
+    const probes = [_][]const u8{
+        "",
+        "hello world tokenization internationalization",
+        "cafe\u{0301} re\u{0301}sume\u{0301} a\u{0301}\u{0301}",
+        "🤖😀🚀 a🤖b😀c क्क ＡＢＣ",
+        "a🤖<pad>b☃</s>c<extra_id_0>d",
+    };
+    for (probes) |probe| try expectAcPublicIds(&model, probe);
+    const paths = [_][]const u8{
+        "fixtures/english.txt",
+        "fixtures/chinese.txt",
+        "fixtures/math-latex.txt",
+    };
+    for (paths) |path| {
+        const text = try std.Io.Dir.cwd().readFileAlloc(
+            std.testing.io,
+            path,
+            std.testing.allocator,
+            .limited(64 * 1024 * 1024),
+        );
+        defer std.testing.allocator.free(text);
+        try expectAcPublicIds(&model, text);
+    }
+}
+
+test "E6 T5 direct DP runs without cache or certified bypass" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try model.vocabulary.setKernel(.ac_outputs);
+    const text = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "fixtures/english.txt",
+        std.testing.allocator,
+        .limited(64 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(text);
+    var normalized: std.ArrayList(u8) = .empty;
+    defer normalized.deinit(std.testing.allocator);
+    var packed_bytes: std.ArrayList(u8) = .empty;
+    defer packed_bytes.deinit(std.testing.allocator);
+    var ranges: std.ArrayList(sentencepiece.pre_tokenizer.Range) = .empty;
+    defer ranges.deinit(std.testing.allocator);
+    try model.chars_map.normalize(std.testing.allocator, text[0 .. 16 * 1024], &normalized);
+    try sentencepiece.pre_tokenizer.split(
+        std.testing.allocator,
+        normalized.items,
+        &packed_bytes,
+        &ranges,
+    );
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var checked: u32 = 0;
+    const no_viterbi_stats: viterbi.StatsParameter = if (builtin.is_test) null else {};
+    for (ranges.items) |range| {
+        const piece = packed_bytes.items[range.start..range.end];
+        expected.clearRetainingCapacity();
+        try model.vocabulary.encodeCurrentIsolated(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            piece,
+            &expected,
+            .{ .use_certified = false, .stats = no_viterbi_stats },
+        );
+        for ([_]viterbi.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+            actual.clearRetainingCapacity();
+            var stats: viterbi.EncodeStats = .{};
+            try model.vocabulary.encodeAcDiagnostic(
+                std.testing.allocator,
+                std.testing.allocator,
+                &scratch,
+                piece,
+                &actual,
+                kernel,
+                false,
+                &stats,
+            );
+            try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+            try std.testing.expect(stats.ac_candidate_edges > 0);
+            try std.testing.expectEqual(@as(u64, 0), stats.ac_certified_bypasses);
+        }
+        checked += 1;
+    }
+    try std.testing.expect(checked > 100);
+}
+
+test "E6 current selection never constructs optional matcher state" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try std.testing.expectEqual(viterbi.Kernel.current, model.vocabulary.kernel);
+    try std.testing.expect(model.vocabulary.ac_matcher == null);
+    try std.testing.expect(model.vocabulary.ac_compact_matcher == null);
+    try std.testing.expect(model.vocabulary.dominance_audit == null);
+    try selectKernel(&model, "current", "full");
+    try selectDominance(&model, "off", "masked", false);
+    try std.testing.expect(model.vocabulary.ac_matcher == null);
+    try std.testing.expect(model.vocabulary.ac_compact_matcher == null);
+    try std.testing.expect(model.vocabulary.dominance_audit == null);
+    try std.testing.expect(model.vocabulary.acCompilationStats() == null);
+    try std.testing.expect(model.vocabulary.acCompactCompilationStats() == null);
+}
+
+test "E6 HF oracle golden IDs match both AC variants" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try std.testing.expectEqual(viterbi.Kernel.current, model.vocabulary.kernel);
+    try std.testing.expectError(
+        error.InvalidKernel,
+        selectKernel(&model, "unknown", "full"),
+    );
+    try std.testing.expectError(
+        error.InvalidKernelConfiguration,
+        selectKernel(&model, "current", "ring"),
+    );
+
+    const categories = [_]struct { path: []const u8, count: usize }{
+        .{ .path = "tests/fixtures/golden-t5-base/core_grammar.jsonl", .count = 1346 },
+        .{ .path = "tests/fixtures/golden-t5-base/pathological.jsonl", .count = 20 },
+        .{ .path = "tests/fixtures/golden-t5-base/corpus_sample.jsonl", .count = 40 },
+    };
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var expected_decoded: std.ArrayList(u8) = .empty;
+    defer expected_decoded.deinit(std.testing.allocator);
+    var actual_decoded: std.ArrayList(u8) = .empty;
+    defer actual_decoded.deinit(std.testing.allocator);
+    for (categories) |category| {
+        const contents = try std.Io.Dir.cwd().readFileAlloc(
+            std.testing.io,
+            category.path,
+            std.testing.allocator,
+            .limited(64 * 1024 * 1024),
+        );
+        defer std.testing.allocator.free(contents);
+        var record_count: usize = 0;
+        var lines = std.mem.splitScalar(u8, contents, '\n');
+        while (lines.next()) |line| {
+            if (line.len == 0) continue;
+            var parsed = try std.json.parseFromSlice(
+                GoldenRecord,
+                std.testing.allocator,
+                line,
+                .{},
+            );
+            defer parsed.deinit();
+            input.clearRetainingCapacity();
+            expected_decoded.clearRetainingCapacity();
+            try appendHexDecoded(std.testing.allocator, parsed.value.input_hex, &input);
+            try appendHexDecoded(
+                std.testing.allocator,
+                parsed.value.decoded_hex,
+                &expected_decoded,
+            );
+            for ([_][]const u8{ "full", "ring" }) |layout| {
+                actual.clearRetainingCapacity();
+                actual_decoded.clearRetainingCapacity();
+                try selectKernel(&model, "ac_outputs", layout);
+                try encode(&model, input.items, &actual);
+                try std.testing.expectEqualSlices(u32, parsed.value.ids, actual.items);
+                try decode(&model, actual.items, &actual_decoded);
+                try std.testing.expectEqualSlices(
+                    u8,
+                    expected_decoded.items,
+                    actual_decoded.items,
+                );
+            }
+            record_count += 1;
+        }
+        try std.testing.expectEqual(category.count, record_count);
+    }
+    try selectKernel(&model, "current", "full");
+}
+
+fn expectDominanceVocabularyIds(model: *Model, piece: []const u8) !void {
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    const no_viterbi_stats: viterbi.StatsParameter = if (builtin.is_test) null else {};
+    try selectDominance(model, "off", "masked", false);
+    try model.vocabulary.setKernel(.current);
+    try model.vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        piece,
+        &expected,
+        .{ .use_certified = false, .stats = no_viterbi_stats },
+    );
+    const cases = [_]struct {
+        kernel: viterbi.Kernel,
+        layout: viterbi.DominanceLayout,
+    }{
+        .{ .kernel = .current, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .compact },
+        .{ .kernel = .ac_outputs_ring, .layout = .masked },
+        .{ .kernel = .ac_outputs_ring, .layout = .compact },
+    };
+    for (cases) |case| {
+        try model.vocabulary.setKernel(case.kernel);
+        try model.vocabulary.setDominance(.certified, case.layout, false, .deterministic);
+        actual.clearRetainingCapacity();
+        try model.vocabulary.encodeWithScratch(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            piece,
+            &actual,
+            .{ .use_certified = false, .stats = no_viterbi_stats },
+        );
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    }
+}
+
+fn expectDominancePublicIds(model: *Model, text: []const u8) !void {
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try selectDominance(model, "off", "masked", false);
+    try selectKernel(model, "current", "full");
+    try encode(model, text, &expected);
+    const cases = [_]struct {
+        kernel: viterbi.Kernel,
+        layout: viterbi.DominanceLayout,
+    }{
+        .{ .kernel = .current, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .compact },
+        .{ .kernel = .ac_outputs_ring, .layout = .compact },
+    };
+    for (cases) |case| {
+        try model.vocabulary.setKernel(case.kernel);
+        try model.vocabulary.setDominance(.certified, case.layout, false, .deterministic);
+        actual.clearRetainingCapacity();
+        try encode(model, text, &actual);
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    }
+    try selectDominance(model, "off", "masked", false);
+    try selectKernel(model, "current", "full");
+}
+
+test "E7 T5 certificates preserve current and AC lattices in context" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try ensureDominanceAudit(&model);
+    const audit = model.vocabulary.dominance_audit.?;
+    try std.testing.expectEqual(@as(u32, 31855), audit.ordinary_count);
+    try std.testing.expectEqual(@as(u32, 2), audit.raw_count);
+    try std.testing.expectEqual(@as(u32, 2), audit.proven_count);
+    try std.testing.expect(audit.isStaticallySuppressed(6385));
+    try std.testing.expect(audit.isStaticallySuppressed(8853));
+    const original_minimum = model.vocabulary.min_score;
+    const probes = [_][]const u8{
+        "▁Its",
+        "▁mes",
+        "x▁Its",
+        "▁Itsx",
+        "x▁Its▁mesy",
+        "▁Its▁Its▁mes▁mes",
+        "🤖▁Its😀▁mes🚀",
+        "a\u{0301}▁Its\u{0301}▁mes",
+    };
+    for ([_]viterbi.DominanceLayout{ .masked, .compact }) |layout| {
+        try model.vocabulary.setDominance(.certified, layout, false, .deterministic);
+        for (probes) |probe| {
+            try expectDominanceVocabularyIds(&model, probe);
+            try model.vocabulary.setDominance(.certified, layout, false, .deterministic);
+            _ = try expectAcLatticeForPretoken(&model, probe);
+        }
+    }
+    try std.testing.expectEqual(original_minimum, model.vocabulary.min_score);
+    try selectDominance(&model, "off", "masked", false);
+}
+
+fn traceHasEdge(trace: *const viterbi.Trace, id: u32, begin: usize, end: usize) bool {
+    for (trace.edges.items) |edge| {
+        if (edge.id == id and edge.kind == .known and edge.begin == begin and edge.end == end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn expectDominanceDomainBoundary(model: *Model, id: u32, byte_len: usize) !void {
+    const surface = model.vocabulary.string(id);
+    const input = try std.testing.allocator.alloc(u8, byte_len);
+    defer std.testing.allocator.free(input);
+    @memset(input, 'a');
+    @memcpy(input[byte_len - surface.len ..], surface);
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var off_trace: viterbi.Trace = .empty;
+    defer off_trace.deinit(std.testing.allocator);
+    try selectDominance(model, "off", "masked", false);
+    try model.vocabulary.traceCurrentLattice(
+        std.testing.allocator,
+        &scratch,
+        input,
+        &off_trace,
+    );
+    const direct_begin = byte_len - surface.len;
+    try std.testing.expect(traceHasEdge(&off_trace, id, direct_begin, byte_len));
+    var expected_ids: std.ArrayList(u32) = .empty;
+    defer expected_ids.deinit(std.testing.allocator);
+    const no_viterbi_stats: viterbi.StatsParameter = if (builtin.is_test) null else {};
+    try model.vocabulary.encodeCurrentIsolated(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        input,
+        &expected_ids,
+        .{ .use_certified = false, .stats = no_viterbi_stats },
+    );
+
+    for ([_]viterbi.DominanceLayout{ .masked, .compact }) |layout| {
+        try model.vocabulary.setDominance(.certified, layout, false, .deterministic);
+        var current_trace: viterbi.Trace = .empty;
+        defer current_trace.deinit(std.testing.allocator);
+        try model.vocabulary.traceCurrentLattice(
+            std.testing.allocator,
+            &scratch,
+            input,
+            &current_trace,
+        );
+        try std.testing.expectEqual(
+            byte_len == 4097,
+            traceHasEdge(&current_trace, id, direct_begin, byte_len),
+        );
+        for ([_]viterbi.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+            try model.vocabulary.setKernel(kernel);
+            var ac_trace: viterbi.Trace = .empty;
+            defer ac_trace.deinit(std.testing.allocator);
+            var actual_ids: std.ArrayList(u32) = .empty;
+            defer actual_ids.deinit(std.testing.allocator);
+            try model.vocabulary.traceAcLattice(
+                std.testing.allocator,
+                std.testing.allocator,
+                &scratch,
+                input,
+                &actual_ids,
+                kernel,
+                &ac_trace,
+            );
+            try std.testing.expectEqual(
+                byte_len == 4097,
+                traceHasEdge(&ac_trace, id, direct_begin, byte_len),
+            );
+            try viterbi.expectTracesEqual(
+                std.testing.allocator,
+                &current_trace,
+                &ac_trace,
+            );
+            try std.testing.expectEqualSlices(u32, expected_ids.items, actual_ids.items);
+            if (byte_len == 4097) {
+                try viterbi.expectTracesEqual(
+                    std.testing.allocator,
+                    &off_trace,
+                    &current_trace,
+                );
+                try viterbi.expectTracesEqual(
+                    std.testing.allocator,
+                    &off_trace,
+                    &ac_trace,
+                );
+            }
+        }
+    }
+}
+
+test "E7 exact domain boundary restores direct edges on every AC layout" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try ensureDominanceAudit(&model);
+    for ([_]u32{ 6385, 8853 }) |id| {
+        try expectDominanceDomainBoundary(&model, id, 4096);
+        try expectDominanceDomainBoundary(&model, id, 4097);
+    }
+}
+
+test "E7 domain fallback and every original decode ID remain unchanged" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try ensureDominanceAudit(&model);
+    const input: [5000]u8 = @splat('a');
+    try expectDominanceVocabularyIds(&model, &input);
+    try model.vocabulary.setKernel(.current);
+    try model.vocabulary.setDominance(.certified, .masked, false, .deterministic);
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var ids: std.ArrayList(u32) = .empty;
+    defer ids.deinit(std.testing.allocator);
+    var stats: viterbi.EncodeStats = .{};
+    try model.vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        &input,
+        &ids,
+        .{ .use_certified = false, .stats = &stats },
+    );
+    try std.testing.expectEqual(@as(u64, 1), stats.e7_domain_fallbacks);
+
+    var expected: std.ArrayList(u8) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u8) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try selectDominance(&model, "off", "masked", false);
+    for (0..model.vocabulary.len()) |id_index| {
+        const id: u32 = @intCast(id_index);
+        try decode(&model, &.{id}, &expected);
+    }
+    try model.vocabulary.setDominance(.certified, .compact, false, .deterministic);
+    for (0..model.vocabulary.len()) |id_index| {
+        const id: u32 = @intCast(id_index);
+        try decode(&model, &.{id}, &actual);
+    }
+    try std.testing.expectEqualSlices(u8, expected.items, actual.items);
+}
+
+test "E7 certified full fixture IDs match current on every kernel layout" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try ensureDominanceAudit(&model);
+    const paths = [_][]const u8{
+        "fixtures/english.txt",
+        "fixtures/chinese.txt",
+        "fixtures/math-latex.txt",
+    };
+    for (paths) |path| {
+        const text = try std.Io.Dir.cwd().readFileAlloc(
+            std.testing.io,
+            path,
+            std.testing.allocator,
+            .limited(64 * 1024 * 1024),
+        );
+        defer std.testing.allocator.free(text);
+        try expectDominancePublicIds(&model, text);
+    }
+}
+
+test "E7 HF golden IDs and decode bytes match certified variants" {
+    var model = try loadFixtureModel(std.testing.allocator);
+    defer model.deinit();
+    try ensureDominanceAudit(&model);
+    const categories = [_][]const u8{
+        "tests/fixtures/golden-t5-base/core_grammar.jsonl",
+        "tests/fixtures/golden-t5-base/pathological.jsonl",
+        "tests/fixtures/golden-t5-base/corpus_sample.jsonl",
+    };
+    const cases = [_]struct {
+        kernel: viterbi.Kernel,
+        layout: viterbi.DominanceLayout,
+    }{
+        .{ .kernel = .current, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .masked },
+        .{ .kernel = .ac_outputs, .layout = .compact },
+    };
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    var expected_decoded: std.ArrayList(u8) = .empty;
+    defer expected_decoded.deinit(std.testing.allocator);
+    var actual_decoded: std.ArrayList(u8) = .empty;
+    defer actual_decoded.deinit(std.testing.allocator);
+    for (categories) |path| {
+        const contents = try std.Io.Dir.cwd().readFileAlloc(
+            std.testing.io,
+            path,
+            std.testing.allocator,
+            .limited(64 * 1024 * 1024),
+        );
+        defer std.testing.allocator.free(contents);
+        var lines = std.mem.splitScalar(u8, contents, '\n');
+        while (lines.next()) |line| {
+            if (line.len == 0) continue;
+            var parsed = try std.json.parseFromSlice(
+                GoldenRecord,
+                std.testing.allocator,
+                line,
+                .{},
+            );
+            defer parsed.deinit();
+            input.clearRetainingCapacity();
+            expected_decoded.clearRetainingCapacity();
+            try appendHexDecoded(std.testing.allocator, parsed.value.input_hex, &input);
+            try appendHexDecoded(
+                std.testing.allocator,
+                parsed.value.decoded_hex,
+                &expected_decoded,
+            );
+            for (cases) |case| {
+                try model.vocabulary.setKernel(case.kernel);
+                try model.vocabulary.setDominance(.certified, case.layout, false, .deterministic);
+                actual.clearRetainingCapacity();
+                actual_decoded.clearRetainingCapacity();
+                try encode(&model, input.items, &actual);
+                try std.testing.expectEqualSlices(u32, parsed.value.ids, actual.items);
+                try decode(&model, actual.items, &actual_decoded);
+                try std.testing.expectEqualSlices(u8, expected_decoded.items, actual_decoded.items);
+            }
+        }
+    }
+    try selectDominance(&model, "off", "masked", false);
+}
+
+test "production environment selects AC and certified backends with identical IDs" {
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "vendor/tokbench/data/models/t5-base/tokenizer.json",
+        std.testing.allocator,
+        .limited(32 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(source);
+    var empty = std.process.Environ.Map.init(std.testing.allocator);
+    defer empty.deinit();
+    var control = try compileFromJsonWithEnvironment(std.testing.allocator, source, &empty);
+    defer control.deinit();
+    try std.testing.expectEqual(viterbi.Kernel.current, control.vocabulary.kernel);
+    try std.testing.expectEqual(dominance.Mode.off, control.vocabulary.dominance_mode);
+    try std.testing.expect(control.vocabulary.ac_matcher == null);
+    try std.testing.expect(control.vocabulary.dominance_audit == null);
+
+    var ac_environment = std.process.Environ.Map.init(std.testing.allocator);
+    defer ac_environment.deinit();
+    try ac_environment.put("ZZTOK_UNIGRAM_KERNEL", "ac_outputs");
+    var ac_model = try compileFromJsonWithEnvironment(
+        std.testing.allocator,
+        source,
+        &ac_environment,
+    );
+    defer ac_model.deinit();
+    try std.testing.expectEqual(viterbi.Kernel.ac_outputs, ac_model.vocabulary.kernel);
+    try std.testing.expect(ac_model.vocabulary.ac_matcher != null);
+
+    const input = "hello ▁Its ▁mes 🤖";
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try encode(&control, input, &expected);
+    try encode(&ac_model, input, &actual);
+    try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    var report = ac_model.backendReport();
+    try std.testing.expectEqual(@as(?f64, 1.0), report.ac_fraction);
+
+    var certified_environment = std.process.Environ.Map.init(std.testing.allocator);
+    defer certified_environment.deinit();
+    try certified_environment.put("ZZTOK_UNIGRAM_KERNEL", "ac_outputs");
+    try certified_environment.put("ZZTOK_DOMINANCE", "certified");
+    var certified = try compileFromJsonWithEnvironment(
+        std.testing.allocator,
+        source,
+        &certified_environment,
+    );
+    defer certified.deinit();
+    actual.clearRetainingCapacity();
+    try encode(&certified, input, &actual);
+    try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+    report = certified.backendReport();
+    try std.testing.expectEqual(@as(?f64, 1.0), report.ac_fraction);
+    try std.testing.expectEqual(@as(?f64, 1.0), report.certified_fraction);
+    const audit = certified.vocabulary.dominance_audit.?;
+    try std.testing.expect(audit.isStaticallySuppressed(6385));
+    try std.testing.expect(audit.isStaticallySuppressed(8853));
+
+    var scratch: viterbi.Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var trace: viterbi.Trace = .empty;
+    defer trace.deinit(std.testing.allocator);
+    var trace_ids: std.ArrayList(u32) = .empty;
+    defer trace_ids.deinit(std.testing.allocator);
+    try certified.vocabulary.traceAcLattice(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        "▁Its",
+        &trace_ids,
+        .ac_outputs,
+        &trace,
+    );
+    try std.testing.expect(!traceHasEdge(&trace, 6385, 0, "▁Its".len));
+
+    var invalid_certified = std.process.Environ.Map.init(std.testing.allocator);
+    defer invalid_certified.deinit();
+    try invalid_certified.put("ZZTOK_DOMINANCE", "certified");
+    try std.testing.expectError(
+        error.InvalidDominanceConfiguration,
+        compileFromJsonWithEnvironment(std.testing.allocator, source, &invalid_certified),
+    );
+    var invalid_ring = std.process.Environ.Map.init(std.testing.allocator);
+    defer invalid_ring.deinit();
+    try invalid_ring.put("ZZTOK_UNIGRAM_LAYOUT", "ring");
+    try std.testing.expectError(
+        error.InvalidKernelConfiguration,
+        compileFromJsonWithEnvironment(std.testing.allocator, source, &invalid_ring),
+    );
 }
 
 test "compileFromJson accepts the legacy fixture and rejects another pipeline" {

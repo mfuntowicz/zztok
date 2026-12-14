@@ -1,0 +1,12 @@
+{
+  "default": {"kernel":"current","dominance":"off","ac_matcher_allocated":false,"audit_allocated":false,"ids_equal":true,"input_bytes":0},
+  "ac_full": {"kernel":"ac_outputs","dominance":"off","ids_equal":true,"input_bytes":24,"ac_input_bytes":24,"ac_fraction":1.0},
+  "ac_ring": {"kernel":"ac_outputs_ring","dominance":"off","ids_equal":true,"input_bytes":24,"ac_input_bytes":24,"ac_fraction":1.0},
+  "certified": {"kernel":"ac_outputs","dominance":"certified","ids_equal":true,"input_bytes":24,"ac_input_bytes":24,"certified_input_bytes":24,"ac_fraction":1.0,"certified_fraction":1.0,"suppressed_ids":[6385,8853],"direct_suppressed_terminal_absent":true},
+  "invalid_combinations": [
+    {"configuration":"current+certified","result":"InvalidDominanceConfiguration","safe_rollback":true},
+    {"configuration":"current+ring","result":"InvalidKernelConfiguration","safe_rollback":true}
+  ],
+  "c_abi": {"symbol":"zztok_unigram_backend_report","library_built":true,"symbol_exported":true},
+  "permanent_test": "production environment selects AC and certified backends with identical IDs: passed"
+}

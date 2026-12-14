@@ -1,0 +1,49 @@
+AC states=82672 failure_links=82671 output_links=81273 flat_output_entries=198832 max_output_list=8 shared_bytes=3306880
+RESULT variant=current trial=1 elapsed_ns=162492705 input_bytes=5243336 ids_emitted=1592037 mbps=32.268132 mismatches=0
+RESULT variant=ac_full trial=1 elapsed_ns=141684492 input_bytes=5243336 ids_emitted=1592037 mbps=37.007127 mismatches=0
+RESULT variant=ac_ring trial=1 elapsed_ns=151928199 input_bytes=5243336 ids_emitted=1592037 mbps=34.511934 mismatches=0
+RESULT variant=ac_full trial=2 elapsed_ns=144526594 input_bytes=5243336 ids_emitted=1592037 mbps=36.279385 mismatches=0
+RESULT variant=ac_ring trial=2 elapsed_ns=157281402 input_bytes=5243336 ids_emitted=1592037 mbps=33.337292 mismatches=0
+RESULT variant=current trial=2 elapsed_ns=184065119 input_bytes=5243336 ids_emitted=1592037 mbps=28.486310 mismatches=0
+RESULT variant=ac_ring trial=3 elapsed_ns=147040095 input_bytes=5243336 ids_emitted=1592037 mbps=35.659226 mismatches=0
+RESULT variant=current trial=3 elapsed_ns=166406608 input_bytes=5243336 ids_emitted=1592037 mbps=31.509181 mismatches=0
+RESULT variant=ac_full trial=3 elapsed_ns=144618194 input_bytes=5243336 ids_emitted=1592037 mbps=36.256406 mismatches=0
+RESULT variant=current trial=4 elapsed_ns=161387705 input_bytes=5243336 ids_emitted=1592037 mbps=32.489067 mismatches=0
+RESULT variant=ac_full trial=4 elapsed_ns=133863187 input_bytes=5243336 ids_emitted=1592037 mbps=39.169365 mismatches=0
+RESULT variant=ac_ring trial=4 elapsed_ns=131658985 input_bytes=5243336 ids_emitted=1592037 mbps=39.825129 mismatches=0
+RESULT variant=ac_full trial=5 elapsed_ns=141719092 input_bytes=5243336 ids_emitted=1592037 mbps=36.998092 mismatches=0
+RESULT variant=ac_ring trial=5 elapsed_ns=164006707 input_bytes=5243336 ids_emitted=1592037 mbps=31.970254 mismatches=0
+RESULT variant=current trial=5 elapsed_ns=180368917 input_bytes=5243336 ids_emitted=1592037 mbps=29.070064 mismatches=0
+RESULT variant=ac_ring trial=6 elapsed_ns=160738404 input_bytes=5243336 ids_emitted=1592037 mbps=32.620306 mismatches=0
+RESULT variant=current trial=6 elapsed_ns=184553520 input_bytes=5243336 ids_emitted=1592037 mbps=28.410924 mismatches=0
+RESULT variant=ac_full trial=6 elapsed_ns=131757586 input_bytes=5243336 ids_emitted=1592037 mbps=39.795325 mismatches=0
+RESULT variant=current trial=7 elapsed_ns=174721714 input_bytes=5243336 ids_emitted=1592037 mbps=30.009642 mismatches=0
+RESULT variant=ac_full trial=7 elapsed_ns=138879390 input_bytes=5243336 ids_emitted=1592037 mbps=37.754601 mismatches=0
+RESULT variant=ac_ring trial=7 elapsed_ns=147684095 input_bytes=5243336 ids_emitted=1592037 mbps=35.503728 mismatches=0
+RESULT variant=ac_full trial=8 elapsed_ns=139553190 input_bytes=5243336 ids_emitted=1592037 mbps=37.572312 mismatches=0
+RESULT variant=ac_ring trial=8 elapsed_ns=152459599 input_bytes=5243336 ids_emitted=1592037 mbps=34.391642 mismatches=0
+RESULT variant=current trial=8 elapsed_ns=165442707 input_bytes=5243336 ids_emitted=1592037 mbps=31.692760 mismatches=0
+RESULT variant=ac_ring trial=9 elapsed_ns=141547492 input_bytes=5243336 ids_emitted=1592037 mbps=37.042945 mismatches=0
+RESULT variant=current trial=9 elapsed_ns=165922708 input_bytes=5243336 ids_emitted=1592037 mbps=31.601075 mismatches=0
+RESULT variant=ac_full trial=9 elapsed_ns=141846192 input_bytes=5243336 ids_emitted=1592037 mbps=36.964940 mismatches=0
+RESULT variant=current trial=10 elapsed_ns=176824515 input_bytes=5243336 ids_emitted=1592037 mbps=29.652766 mismatches=0
+RESULT variant=ac_full trial=10 elapsed_ns=134856487 input_bytes=5243336 ids_emitted=1592037 mbps=38.880859 mismatches=0
+RESULT variant=ac_ring trial=10 elapsed_ns=148589797 input_bytes=5243336 ids_emitted=1592037 mbps=35.287322 mismatches=0
+RESULT variant=ac_full trial=11 elapsed_ns=138317390 input_bytes=5243336 ids_emitted=1592037 mbps=37.908003 mismatches=0
+RESULT variant=ac_ring trial=11 elapsed_ns=165251808 input_bytes=5243336 ids_emitted=1592037 mbps=31.729371 mismatches=0
+RESULT variant=current trial=11 elapsed_ns=189299223 input_bytes=5243336 ids_emitted=1592037 mbps=27.698666 mismatches=0
+RESULT variant=ac_ring trial=12 elapsed_ns=157058502 input_bytes=5243336 ids_emitted=1592037 mbps=33.384605 mismatches=0
+RESULT variant=current trial=12 elapsed_ns=169931910 input_bytes=5243336 ids_emitted=1592037 mbps=30.855511 mismatches=0
+RESULT variant=ac_full trial=12 elapsed_ns=162250406 input_bytes=5243336 ids_emitted=1592037 mbps=32.316320 mismatches=0
+RESULT variant=current trial=13 elapsed_ns=162689406 input_bytes=5243336 ids_emitted=1592037 mbps=32.229118 mismatches=0
+RESULT variant=ac_full trial=13 elapsed_ns=149051297 input_bytes=5243336 ids_emitted=1592037 mbps=35.178064 mismatches=0
+RESULT variant=ac_ring trial=13 elapsed_ns=154328500 input_bytes=5243336 ids_emitted=1592037 mbps=33.975163 mismatches=0
+RESULT variant=ac_full trial=14 elapsed_ns=148071096 input_bytes=5243336 ids_emitted=1592037 mbps=35.410935 mismatches=0
+RESULT variant=ac_ring trial=14 elapsed_ns=157385402 input_bytes=5243336 ids_emitted=1592037 mbps=33.315263 mismatches=0
+RESULT variant=current trial=14 elapsed_ns=183227618 input_bytes=5243336 ids_emitted=1592037 mbps=28.616516 mismatches=0
+RESULT variant=ac_ring trial=15 elapsed_ns=156967902 input_bytes=5243336 ids_emitted=1592037 mbps=33.403874 mismatches=0
+RESULT variant=current trial=15 elapsed_ns=172993711 input_bytes=5243336 ids_emitted=1592037 mbps=30.309402 mismatches=0
+RESULT variant=ac_full trial=15 elapsed_ns=153023006 input_bytes=5243336 ids_emitted=1592037 mbps=34.265018 mismatches=0
+SUMMARY variant=current iters=15 median_mbps=30.309402 min_mbps=27.698666 max_mbps=32.489067
+SUMMARY variant=ac_full iters=15 median_mbps=36.998092 min_mbps=32.316320 max_mbps=39.795325
+SUMMARY variant=ac_ring iters=15 median_mbps=33.975163 min_mbps=31.729371 max_mbps=39.825129

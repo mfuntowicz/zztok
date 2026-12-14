@@ -1,0 +1,5 @@
+CORPUS path=fixtures/english.txt pretokens=876605 visited_edges=10528532
+CORPUS path=fixtures/chinese.txt pretokens=69881 visited_edges=536109
+CORPUS path=fixtures/math-latex.txt pretokens=813793 visited_edges=9790560
+SIMPLE ordinary=31855 raw=2 eligible=2 proven=2 unsupported=0
+RECURSIVE ordinary=31855 raw=2 eligible=2 proven=2 unsupported=0

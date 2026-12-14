@@ -1,0 +1,18 @@
+{
+  "experiment": "E6",
+  "control": "dispatch",
+  "model": "t5-base",
+  "input": "16 KiB English prefix, 1024 repetitions per trial",
+  "ac_matcher_allocated": false,
+  "ac_compact_matcher_allocated": false,
+  "dominance_audit_allocated": false,
+  "trials_per_block": 15,
+  "blocks": [
+    {"dispatch_median_MBps":36.194696,"dispatch_spread":[34.578208,38.314868],"isolated_median_MBps":36.905532,"isolated_spread":[34.653801,38.852514]},
+    {"dispatch_median_MBps":35.237589,"dispatch_spread":[25.460061,38.420053],"isolated_median_MBps":35.904118,"isolated_spread":[27.451905,40.590727]}
+  ],
+  "combined_trials": 30,
+  "isolated_over_dispatch_paired_speedup": 1.0206102093,
+  "paired_95ci": [0.9769144870,1.0662603668],
+  "interpretation": "No optional matcher/audit allocation occurs. Dispatch cost is not statistically resolved; zero overhead is not claimed."
+}
