@@ -22,6 +22,16 @@ pub const nfc = @import("unicode/nfc.zig");
 pub const conformance = @import("unicode/conformance.zig");
 pub const nfc_tables = @import("unicode/nfc_tables.zig");
 pub const cat_tables = @import("unicode/cat_tables.zig");
+pub const nfc_scan = @import("unicode/nfc_scan.zig");
+pub const nfc_pages = @import("unicode/nfc_pages.zig");
+pub const nfc_gen = @import("unicode/nfc_gen.zig");
+pub const nfc_attention_tables = @import("unicode/nfc_attention_tables.zig");
+pub const nfc_regression = @import("unicode/nfc_regression.zig");
+/// N3 remains experimental and disabled. The independent UCD parser is retained
+/// solely for differential tests; production candidates use nfc_scan/nfc_pages.
+pub const nfc_segment = @import("unicode/nfc_segment.zig");
+pub const nfc_repair = @import("unicode/nfc_repair.zig");
+pub const nfc_test_truth = @import("unicode/nfc_test_truth.zig");
 
 pub const scanner = @import("encode/scanner.zig");
 pub const added = @import("encode/added.zig");
@@ -32,6 +42,9 @@ pub const encode = @import("encode/encode.zig");
 pub const parallel = @import("encode/parallel.zig");
 pub const pool = @import("threading/pool.zig");
 pub const experimental_blocks = @import("experimental/blocks.zig");
+/// Standalone research runners reuse these types when supplying tier stubs.
+pub const simd_kernel = @import("simd/kernel.zig");
+pub const simd_tier_scalar = @import("simd/tier_scalar.zig");
 
 pub const decode = @import("decode/decode.zig");
 pub const abi = @import("abi.zig");
@@ -76,6 +89,14 @@ test {
     _ = &tier_differential;
     _ = &simd_dispatch_test;
     _ = &experimental_blocks;
+    _ = &nfc_gen;
+    _ = &nfc_scan;
+    _ = &nfc_pages;
+    _ = &nfc_attention_tables;
+    _ = &nfc_regression;
+    _ = &nfc_segment;
+    _ = &nfc_repair;
+    _ = &nfc_test_truth;
 }
 
 pub const Engine = engine.Engine;

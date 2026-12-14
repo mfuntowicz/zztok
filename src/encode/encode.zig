@@ -610,6 +610,58 @@ fn encodeRanges(
     }
 }
 
+/// Consume certified normalized bytes and pre-token spans from the experimental
+/// N3 driver. This keeps the established reserve, cache, BPE, and ID-emission
+/// path identical to staged encoding; it performs no normalization or scanning.
+pub fn encodeFusedRanges(
+    worker: anytype,
+    normalized_bytes: []const u8,
+    ranges: []const scanner.Split,
+) !void {
+    if (worker.model.ignore_merges) {
+        if (worker.cache == null) {
+            return encodeRanges(
+                worker,
+                normalized_bytes,
+                ranges,
+                true,
+                false,
+                .none,
+                undefined,
+            );
+        }
+        return encodeRanges(
+            worker,
+            normalized_bytes,
+            ranges,
+            true,
+            true,
+            .none,
+            undefined,
+        );
+    }
+    if (worker.cache == null) {
+        return encodeRanges(
+            worker,
+            normalized_bytes,
+            ranges,
+            false,
+            false,
+            .none,
+            undefined,
+        );
+    }
+    return encodeRanges(
+        worker,
+        normalized_bytes,
+        ranges,
+        false,
+        true,
+        .none,
+        undefined,
+    );
+}
+
 fn encodePreToken(
     worker: anytype,
     bytes: []const u8,
