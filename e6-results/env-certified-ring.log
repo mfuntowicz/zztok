@@ -1,0 +1,2 @@
+info: unigram resolved kernel=ac_outputs layout=ring dominance=certified
+SMOKE kernel=ac_outputs_ring dominance=certified ids_equal=true input_bytes=24 ac_input_bytes=24 certified_input_bytes=24

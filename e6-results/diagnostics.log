@@ -1,0 +1,11 @@
+resolved unigram_kernel=current unigram_layout=full kernel=current
+AC states=82672 failure_links=82671 output_links=81273 flat_output_entries=198832 max_output_list=8 shared_bytes=3306880
+DIAG corpus_bytes=5247644 normalized_bytes=5247684 pretokens=876605
+SCRATCH variant=current piece_bytes=183 scratch_bytes=6744
+SCRATCH variant=ac_full piece_bytes=183 scratch_bytes=9740
+SCRATCH variant=ac_ring piece_bytes=183 scratch_bytes=7624
+STATS corpus=english dp_calls=232483 dp_bytes=2232449 candidate_edges=3293872 known_edges=3292360 unknown_edges=1512 z_per_byte=1.475452 max_output_list=8 output_entries=3292360 bypasses=644122 fallbacks=0
+STATS corpus=candidate-full dp_calls=1 dp_bytes=256 candidate_edges=14368 known_edges=14368 unknown_edges=0 z_per_byte=56.125000 max_output_list=64 output_entries=14368 bypasses=0 fallbacks=0
+SCRATCH variant=ac_outputs piece_bytes=256 scratch_bytes=13337
+STATS corpus=candidate-ring dp_calls=1 dp_bytes=256 candidate_edges=14368 known_edges=14368 unknown_edges=0 z_per_byte=56.125000 max_output_list=64 output_entries=14368 bypasses=0 fallbacks=0
+SCRATCH variant=ac_outputs_ring piece_bytes=256 scratch_bytes=11296

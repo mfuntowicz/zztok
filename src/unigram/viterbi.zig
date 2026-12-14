@@ -1,12 +1,27 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const ac = @import("ac.zig");
+const dominance = @import("dominance.zig");
 
 const none = std.math.maxInt(u32);
+
+comptime {
+    std.debug.assert(none == ac.none);
+}
 
 pub const Entry = struct {
     bytes: []const u8,
     score: f64,
 };
+
+pub const Kernel = ac.Kernel;
+pub const CompilationStats = ac.CompilationStats;
+pub const Trace = ac.Trace;
+pub const DominanceAudit = dominance.Audit;
+pub const DominanceMode = dominance.Mode;
+pub const DominanceLayout = dominance.MatcherLayout;
+pub const DominanceSemantics = dominance.SearchSemantics;
+pub const expectTracesEqual = ac.expectTracesEqual;
 
 const ChildLayout = enum(u8) {
     empty,
@@ -51,6 +66,19 @@ const Arc = struct {
 /// of counters and ensuring concurrent encoders never share mutable state.
 pub const EncodeStats = struct {
     calls: u64 = 0,
+    ac_calls: u64 = 0,
+    ac_input_bytes: u64 = 0,
+    ac_candidate_edges: u64 = 0,
+    ac_known_edges: u64 = 0,
+    ac_unknown_edges: u64 = 0,
+    ac_output_entries: u64 = 0,
+    ac_max_output_list_length: u32 = 0,
+    ac_certified_bypasses: u64 = 0,
+    ac_current_fallbacks: u64 = 0,
+    e7_static_suppressed: u64 = 0,
+    e7_guard_checks: u64 = 0,
+    e7_guard_suppressed: u64 = 0,
+    e7_domain_fallbacks: u64 = 0,
     scalar_starts: u64 = 0,
     trie_transitions: u64 = 0,
     root_transition_searches: u64 = 0,
@@ -79,13 +107,32 @@ pub const EncodeOptions = struct {
 pub const Scratch = struct {
     path: std.ArrayList(PathNode) = .empty,
     arcs: std.ArrayList(Arc) = .empty,
+    positions: ac.PositionMap = .empty,
+    ac_full: ac.FullStorage = .empty,
+    ac_ring: ac.RingStorage = .empty,
 
     pub const empty: Scratch = .{};
 
     pub fn deinit(self: *Scratch, allocator: std.mem.Allocator) void {
+        self.ac_ring.deinit(allocator);
+        self.ac_full.deinit(allocator);
+        self.positions.deinit(allocator);
         self.arcs.deinit(allocator);
         self.path.deinit(allocator);
         self.* = undefined;
+    }
+
+    pub fn currentBytes(self: *const Scratch) usize {
+        return self.path.capacity * @sizeOf(PathNode) +
+            self.arcs.capacity * @sizeOf(Arc);
+    }
+
+    pub fn acFullBytes(self: *const Scratch) usize {
+        return self.positions.bytes() + self.ac_full.bytes();
+    }
+
+    pub fn acRingBytes(self: *const Scratch) usize {
+        return self.positions.bytes() + self.ac_ring.bytes();
     }
 };
 
@@ -196,6 +243,11 @@ fn findSortedChild(keys: []const u8, targets: []const u32, byte: u8) ?u32 {
     if (keys[left] != byte) return null;
     return targets[left];
 }
+
+const TrieChild = struct {
+    byte: u8,
+    target: u32,
+};
 
 const FinalizedTrie = struct {
     nodes: []const FinalNode,
@@ -329,7 +381,39 @@ const FinalizedTrie = struct {
         self.* = undefined;
     }
 
-    fn findChild(
+    pub fn childAt(
+        self: *const FinalizedTrie,
+        node: u32,
+        child_position: usize,
+    ) TrieChild {
+        std.debug.assert(@as(usize, node) < self.nodes.len);
+        const final_node = self.nodes[node];
+        std.debug.assert(child_position < final_node.child_count);
+        const child_offset: usize = final_node.child_offset;
+        return switch (final_node.layout) {
+            .empty => unreachable,
+            .small, .sorted => .{
+                .byte = self.child_keys[child_offset + child_position],
+                .target = self.child_targets[child_offset + child_position],
+            },
+            .dense => blk: {
+                var seen: usize = 0;
+                var byte_value: u16 = 0;
+                while (byte_value < alphabet_size) : (byte_value += 1) {
+                    const byte: u8 = @intCast(byte_value);
+                    const target = self.dense_targets[child_offset + byte];
+                    if (target == none) continue;
+                    if (seen == child_position) {
+                        break :blk .{ .byte = byte, .target = target };
+                    }
+                    seen += 1;
+                }
+                unreachable;
+            },
+        };
+    }
+
+    pub fn findChild(
         self: *const FinalizedTrie,
         node: u32,
         byte: u8,
@@ -368,6 +452,16 @@ const FinalizedTrie = struct {
     }
 };
 
+fn addScoreStrict(path_score: f64, weight: f64) f64 {
+    @setFloatMode(.strict);
+    return path_score + weight;
+}
+
+fn unknownScoreStrict(min_score: f64) f64 {
+    @setFloatMode(.strict);
+    return min_score - 10.0;
+}
+
 fn relax(
     node: *PathNode,
     score: f64,
@@ -379,9 +473,10 @@ fn relax(
     if (comptime builtin.is_test) {
         if (stats) |measurements| measurements.candidate_relaxations += 1;
     }
-    // Strict comparison is the tie-breaking rule: the path discovered first
-    // remains installed when another path has exactly the same f64 score.
-    if (score > node.score) {
+    // Presence is independent of the score: finite imported weights can
+    // underflow a long path to negative infinity, which is still a valid path.
+    // Strict improvement then retains the first equal-score insertion.
+    if (node.predecessor == none or score > node.score) {
         node.* = .{
             .score = score,
             .predecessor = @intCast(start),
@@ -392,6 +487,24 @@ fn relax(
             if (stats) |measurements| measurements.successful_relaxations += 1;
         }
     }
+}
+
+fn digestU64(hasher: *std.crypto.hash.sha2.Sha256, value: u64) void {
+    var bytes: [8]u8 = undefined;
+    for (0..8) |index| bytes[index] = @truncate(value >> @intCast(index * 8));
+    hasher.update(&bytes);
+}
+
+fn digestItem(
+    hasher: *std.crypto.hash.sha2.Sha256,
+    id: u32,
+    bytes: []const u8,
+    score: f64,
+) void {
+    digestU64(hasher, id);
+    digestU64(hasher, bytes.len);
+    hasher.update(bytes);
+    digestU64(hasher, @bitCast(score));
 }
 
 pub const Vocabulary = struct {
@@ -408,6 +521,15 @@ pub const Vocabulary = struct {
     unk_id: u32,
     min_score: f64,
     max_piece_bytes: u32,
+    ac_matcher: ?ac.Matcher,
+    ac_compact_matcher: ?ac.Matcher,
+    kernel: ac.Kernel,
+    dominance_audit: ?*dominance.Audit,
+    dominance_mode: dominance.Mode,
+    dominance_layout: dominance.MatcherLayout,
+    dominance_guard: bool,
+    audit_disabled_id: u32,
+    model_digest: [32]u8,
     allocator: std.mem.Allocator,
 
     pub fn init(
@@ -506,8 +628,24 @@ pub const Vocabulary = struct {
             .unk_id = unk_id,
             .min_score = min_score,
             .max_piece_bytes = max_piece_bytes,
+            .ac_matcher = null,
+            .ac_compact_matcher = null,
+            .kernel = .current,
+            .dominance_audit = null,
+            .dominance_mode = .off,
+            .dominance_layout = .masked,
+            .dominance_guard = false,
+            .audit_disabled_id = none,
+            .model_digest = undefined,
             .allocator = allocator,
         };
+        {
+            var hasher = std.crypto.hash.sha2.Sha256.init(.{});
+            digestU64(&hasher, unk_id);
+            digestU64(&hasher, entries.len);
+            for (entries, 0..) |entry, id| digestItem(&hasher, @intCast(id), entry.bytes, entry.score);
+            hasher.final(&vocabulary.model_digest);
+        }
 
         // Certification always runs the reference DP with the bypass disabled.
         // A bit therefore proves exact equality, including strict f64 tie rules,
@@ -538,6 +676,13 @@ pub const Vocabulary = struct {
     }
 
     pub fn deinit(self: *Vocabulary) void {
+        if (self.dominance_audit) |audit| {
+            const audit_allocator = audit.allocator;
+            audit.deinit();
+            audit_allocator.destroy(audit);
+        }
+        if (self.ac_compact_matcher) |*matcher| matcher.deinit();
+        if (self.ac_matcher) |*matcher| matcher.deinit();
         self.trie.deinit(self.allocator);
         self.allocator.free(self.certified_words);
         self.allocator.free(self.scores);
@@ -552,6 +697,165 @@ pub const Vocabulary = struct {
 
     pub fn certifiedCount(self: *const Vocabulary) u32 {
         return self.certified_count;
+    }
+
+    pub fn setKernel(self: *Vocabulary, kernel: ac.Kernel) !void {
+        if (kernel == .current) {
+            self.kernel = .current;
+            return;
+        }
+        if (self.ac_matcher == null) {
+            self.ac_matcher = try ac.Matcher.init(
+                self.allocator,
+                &self.trie,
+                self.offsets,
+                self.scores,
+            );
+        }
+        if (self.ac_matcher) |*matcher| {
+            if (self.dominance_mode == .certified) {
+                if (self.dominance_audit) |audit| matcher.applyMask(audit.static_words);
+            } else {
+                matcher.applyMask(null);
+            }
+        }
+        self.kernel = kernel;
+    }
+
+    pub fn acCompilationStats(self: *const Vocabulary) ?ac.CompilationStats {
+        const matcher = self.ac_matcher orelse return null;
+        return matcher.stats;
+    }
+
+    pub fn acCompactCompilationStats(self: *const Vocabulary) ?ac.CompilationStats {
+        const matcher = self.ac_compact_matcher orelse return null;
+        return matcher.stats;
+    }
+
+    pub fn currentDigest(self: *const Vocabulary) [32]u8 {
+        var hasher = std.crypto.hash.sha2.Sha256.init(.{});
+        digestU64(&hasher, self.unk_id);
+        digestU64(&hasher, self.scores.len);
+        for (0..self.scores.len) |id| {
+            digestItem(&hasher, @intCast(id), self.string(@intCast(id)), self.scores[id]);
+        }
+        var digest: [32]u8 = undefined;
+        hasher.final(&digest);
+        return digest;
+    }
+
+    pub fn installDominanceAudit(self: *Vocabulary, audit: *dominance.Audit) !void {
+        const digest = self.currentDigest();
+        if (!std.mem.eql(u8, &digest, &self.model_digest)) return error.ModelDigestMismatch;
+        if (!std.mem.eql(u8, &digest, &audit.model_digest)) return error.ModelDigestMismatch;
+        if (self.dominance_audit) |old| {
+            const audit_allocator = old.allocator;
+            old.deinit();
+            audit_allocator.destroy(old);
+        }
+        if (self.ac_compact_matcher) |*matcher| matcher.deinit();
+        self.ac_compact_matcher = null;
+        if (self.ac_matcher) |*matcher| matcher.applyMask(null);
+        self.dominance_audit = audit;
+        self.dominance_mode = .off;
+        self.dominance_guard = false;
+    }
+
+    pub fn setDominance(
+        self: *Vocabulary,
+        mode: dominance.Mode,
+        layout: dominance.MatcherLayout,
+        guard: bool,
+        semantics: dominance.SearchSemantics,
+    ) !void {
+        if (semantics != .deterministic) {
+            self.dominance_mode = .off;
+            self.dominance_guard = false;
+            if (self.ac_matcher) |*matcher| matcher.applyMask(null);
+            return error.UnsupportedDominanceSemantics;
+        }
+        if (mode == .off and guard) return error.InvalidDominanceConfiguration;
+        const audit = self.dominance_audit orelse {
+            if (mode == .off) {
+                self.dominance_mode = .off;
+                self.dominance_layout = layout;
+                self.dominance_guard = false;
+                if (self.ac_matcher) |*matcher| matcher.applyMask(null);
+                return;
+            }
+            return error.MissingDominanceAudit;
+        };
+        const digest = self.currentDigest();
+        if (!std.mem.eql(u8, &digest, &self.model_digest) or
+            !std.mem.eql(u8, &digest, &audit.model_digest))
+        {
+            self.dominance_mode = .off;
+            self.dominance_guard = false;
+            if (self.ac_matcher) |*matcher| matcher.applyMask(null);
+            return error.ModelDigestMismatch;
+        }
+        if (mode == .certified and layout == .compact and self.ac_compact_matcher == null) {
+            self.ac_compact_matcher = try ac.Matcher.initCompact(
+                self.allocator,
+                self.strings,
+                self.offsets,
+                self.scores,
+                audit.static_words,
+            );
+        }
+        self.dominance_mode = mode;
+        self.dominance_layout = layout;
+        self.dominance_guard = guard;
+        if (self.ac_matcher) |*matcher| {
+            matcher.applyMask(if (mode == .certified) audit.static_words else null);
+        }
+    }
+
+    fn pruningAllowed(self: *const Vocabulary, byte_len: usize) bool {
+        if (self.dominance_mode != .certified) return false;
+        const audit = self.dominance_audit orelse return false;
+        return byte_len <= audit.domain.input_bytes_max;
+    }
+
+    fn activeMatcher(self: *const Vocabulary, prune: bool) ?*const ac.Matcher {
+        if (prune and self.dominance_layout == .compact) {
+            if (self.ac_compact_matcher) |*matcher| return matcher;
+        }
+        if (self.ac_matcher) |*matcher| return matcher;
+        return null;
+    }
+
+    fn shouldSuppress(
+        self: *const Vocabulary,
+        id: u32,
+        incoming_score: f64,
+        prune: bool,
+        stats: anytype,
+    ) bool {
+        const audit = self.dominance_audit orelse return false;
+        if (prune and audit.isStaticallySuppressed(id)) {
+            if (comptime @TypeOf(stats) != void) {
+                if (stats) |measurements| measurements.e7_static_suppressed += 1;
+            }
+            return true;
+        }
+        if (!self.dominance_guard) return false;
+        const candidate = audit.candidate(id) orelse return false;
+        if (!candidate.suppression_eligible) return false;
+        if (comptime @TypeOf(stats) != void) {
+            if (stats) |measurements| measurements.e7_guard_checks += 1;
+        }
+        @setFloatMode(.strict);
+        const direct = incoming_score + self.scores[id];
+        var witness = incoming_score;
+        for (audit.witness(candidate)) |span| witness = witness + self.scores[span.id];
+        if (witness > direct) {
+            if (comptime @TypeOf(stats) != void) {
+                if (stats) |measurements| measurements.e7_guard_suppressed += 1;
+            }
+            return true;
+        }
+        return false;
     }
 
     fn isCertified(self: *const Vocabulary, id: u32) bool {
@@ -606,6 +910,9 @@ pub const Vocabulary = struct {
         scalar_len: usize,
         path: []PathNode,
         stats: StatsParameter,
+        prune: bool,
+        comptime e7_hooks: bool,
+        trace: anytype,
     ) !Enumeration {
         var node_index: u32 = 0;
         var end = start;
@@ -619,7 +926,21 @@ pub const Vocabulary = struct {
             if (token_id != none) {
                 const token_len = end - start;
                 if (token_len == scalar_len) has_scalar_candidate = true;
+                if (e7_hooks) {
+                    if (token_id == self.audit_disabled_id) continue;
+                    if (self.shouldSuppress(token_id, path[start].score, prune, stats)) continue;
+                }
                 if (end == bytes.len) whole_terminal_id = token_id;
+                if (comptime @TypeOf(trace) != void) {
+                    try trace.appendEdge(
+                        self.allocator,
+                        start,
+                        end,
+                        token_id,
+                        self.scores[token_id],
+                        .known,
+                    );
+                }
                 const score = path[start].score + self.scores[token_id];
                 relax(&path[end], score, start, token_id, false, stats);
             }
@@ -659,6 +980,85 @@ pub const Vocabulary = struct {
         out: *std.ArrayList(u32),
         options: EncodeOptions,
     ) !void {
+        if (self.kernel != .current) {
+            if (bytes.len == 0) return;
+            if (bytes.len > std.math.maxInt(u32)) return error.InputTooLong;
+            if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+            return self.encodeAcWithScratch(
+                scratch_allocator,
+                out_allocator,
+                scratch,
+                bytes,
+                out,
+                self.kernel,
+                options.use_certified,
+                options.stats,
+            );
+        }
+        return self.encodeCurrentIsolated(
+            scratch_allocator,
+            out_allocator,
+            scratch,
+            bytes,
+            out,
+            options,
+        );
+    }
+
+    /// Direct current-kernel entry used to isolate the optional-dispatch branch
+    /// in measurements. Production callers retain encodeWithScratch.
+    pub fn encodeCurrentIsolated(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        options: EncodeOptions,
+    ) !void {
+        return self.encodeCurrentImpl(
+            scratch_allocator,
+            out_allocator,
+            scratch,
+            bytes,
+            out,
+            options,
+            true,
+        );
+    }
+
+    /// Compile-time control with the E7 hooks removed and every E6 algorithmic
+    /// detail otherwise identical. This is benchmark-only, not a second policy.
+    pub fn encodePreE7ForBenchmark(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        options: EncodeOptions,
+    ) !void {
+        return self.encodeCurrentImpl(
+            scratch_allocator,
+            out_allocator,
+            scratch,
+            bytes,
+            out,
+            options,
+            false,
+        );
+    }
+
+    fn encodeCurrentImpl(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        options: EncodeOptions,
+        comptime e7_hooks: bool,
+    ) !void {
         if (bytes.len == 0) return;
         if (bytes.len > std.math.maxInt(u32)) return error.InputTooLong;
         if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
@@ -696,6 +1096,12 @@ pub const Vocabulary = struct {
                 }
             }
         }
+        const prune = if (e7_hooks) self.pruningAllowed(bytes.len) else false;
+        if (comptime builtin.is_test) {
+            if (e7_hooks and self.dominance_mode == .certified and !prune) {
+                if (options.stats) |measurements| measurements.e7_domain_fallbacks += 1;
+            }
+        }
         var start: usize = 0;
         while (start < bytes.len) {
             const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
@@ -705,13 +1111,16 @@ pub const Vocabulary = struct {
             if (comptime builtin.is_test) {
                 if (options.stats) |stats| stats.scalar_starts += 1;
             }
-            if (path[start].score != -std.math.inf(f64)) {
+            if (start == 0 or path[start].predecessor != none) {
                 const enumeration = try self.enumerate(
                     bytes,
                     start,
                     scalar_len,
                     path,
                     options.stats,
+                    prune,
+                    e7_hooks,
+                    {},
                 );
                 var certified = false;
                 if (start == 0) {
@@ -772,6 +1181,470 @@ pub const Vocabulary = struct {
                     stats.certified_tail_cpu_ns += testElapsed(tail_timing.started_ns);
                 }
             }
+        }
+    }
+
+    fn findWholeTerminal(self: *const Vocabulary, bytes: []const u8) u32 {
+        if (bytes.len > self.max_piece_bytes) return none;
+        var state: u32 = 0;
+        for (bytes) |byte| {
+            state = self.trie.findChild(state, byte, self.use_root_index) orelse return none;
+        }
+        return self.trie.nodes[state].terminal_id;
+    }
+
+    fn buildPositionMap(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+    ) !void {
+        try scratch.positions.previous.resize(scratch_allocator, bytes.len + 1);
+        try scratch.positions.units.resize(scratch_allocator, bytes.len + 1);
+        @memset(scratch.positions.previous.items, none);
+        @memset(scratch.positions.units.items, .{});
+        scratch.positions.previous.items[0] = 0;
+
+        var start: usize = 0;
+        while (start < bytes.len) {
+            const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
+                return error.InvalidUtf8;
+            };
+            if (scalar_len > bytes.len - start) return error.InvalidUtf8;
+            const end = start + scalar_len;
+            scratch.positions.previous.items[end] = @intCast(start);
+
+            var state: u32 = 0;
+            var matched = true;
+            for (bytes[start..end]) |byte| {
+                state = self.trie.findChild(state, byte, self.use_root_index) orelse {
+                    matched = false;
+                    break;
+                };
+            }
+            if (matched) {
+                const id = self.trie.nodes[state].terminal_id;
+                if (id != none) {
+                    scratch.positions.units.items[start] = .{
+                        .token_id = id,
+                        .present = true,
+                    };
+                }
+            }
+            start = end;
+        }
+    }
+
+    fn encodeAcWithScratch(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        kernel: ac.Kernel,
+        use_certified: bool,
+        stats: anytype,
+    ) !void {
+        std.debug.assert(kernel != .current);
+        if (bytes.len >= none) return error.InputTooLong;
+        const prune = self.pruningAllowed(bytes.len);
+        if (comptime @TypeOf(stats) != void) {
+            if (self.dominance_mode == .certified and !prune) {
+                if (stats) |measurements| measurements.e7_domain_fallbacks += 1;
+            }
+        }
+        if (use_certified) {
+            const whole_id = self.findWholeTerminal(bytes);
+            const statically_suppressed = if (prune and whole_id != none)
+                (self.dominance_audit orelse return error.MissingDominanceAudit)
+                    .isStaticallySuppressed(whole_id)
+            else
+                false;
+            if (whole_id != none and !statically_suppressed and self.isCertified(whole_id)) {
+                if (comptime @TypeOf(stats) != void) {
+                    if (stats) |measurements| measurements.ac_certified_bypasses += 1;
+                }
+                try out.append(out_allocator, whole_id);
+                return;
+            }
+        }
+
+        if (comptime @TypeOf(stats) != void) {
+            if (stats) |measurements| {
+                measurements.ac_calls += 1;
+                measurements.ac_input_bytes += @intCast(bytes.len);
+            }
+        }
+        try self.buildPositionMap(scratch_allocator, scratch, bytes);
+        switch (kernel) {
+            .current => unreachable,
+            .ac_outputs => {
+                try scratch.ac_full.reset(scratch_allocator, bytes.len);
+                try self.encodeAcStorage(
+                    scratch_allocator,
+                    out_allocator,
+                    scratch,
+                    bytes,
+                    out,
+                    &scratch.ac_full,
+                    stats,
+                    {},
+                );
+            },
+            .ac_outputs_ring => {
+                const edge_span_max = @max(@as(usize, self.max_piece_bytes), 4);
+                try scratch.ac_ring.reset(scratch_allocator, bytes.len, edge_span_max);
+                try self.encodeAcStorage(
+                    scratch_allocator,
+                    out_allocator,
+                    scratch,
+                    bytes,
+                    out,
+                    &scratch.ac_ring,
+                    stats,
+                    {},
+                );
+            },
+        }
+    }
+
+    fn encodeAcStorage(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        storage: anytype,
+        stats: anytype,
+        trace: anytype,
+    ) !void {
+        _ = scratch_allocator;
+        const prune = self.pruningAllowed(bytes.len);
+        const matcher: *const ac.Matcher = if (self.activeMatcher(prune)) |value|
+            value
+        else
+            return error.AcMatcherNotCompiled;
+        const unknown_weight = unknownScoreStrict(self.min_score);
+        if (comptime @TypeOf(trace) != void) {
+            try trace.nodes.append(self.allocator, .{
+                .reachable = true,
+                .score_bits = @bitCast(@as(f64, 0)),
+                .predecessor = none,
+                .token_id = none,
+                .unknown = false,
+            });
+        }
+
+        var state: u32 = 0;
+        var end: usize = 1;
+        while (end <= bytes.len) : (end += 1) {
+            storage.begin(end);
+            state = matcher.step(&self.trie, state, bytes[end - 1]);
+            if (!scratch.positions.isLegal(end)) {
+                if (comptime @TypeOf(trace) != void) {
+                    try trace.nodes.append(self.allocator, .{
+                        .reachable = false,
+                        .score_bits = 0,
+                        .predecessor = none,
+                        .token_id = none,
+                        .unknown = false,
+                    });
+                }
+                continue;
+            }
+
+            const unit_start = scratch.positions.previous.items[end];
+            std.debug.assert(unit_start != none);
+            if (comptime @TypeOf(stats) != void) {
+                if (stats) |measurements| {
+                    measurements.ac_max_output_list_length = @max(
+                        measurements.ac_max_output_list_length,
+                        matcher.output_count[state],
+                    );
+                }
+            }
+
+            var output_state = matcher.firstOutput(state);
+            var remaining_outputs = matcher.output_count[state];
+            while (output_state != none) {
+                std.debug.assert(remaining_outputs > 0);
+                remaining_outputs -= 1;
+                if (comptime @TypeOf(stats) != void) {
+                    if (stats) |measurements| measurements.ac_output_entries += 1;
+                }
+                const terminal = matcher.terminals[output_state];
+                std.debug.assert(terminal.present);
+                std.debug.assert(terminal.byte_len <= end);
+                const start = end - terminal.byte_len;
+                if (scratch.positions.isLegal(start) and terminal.id != self.audit_disabled_id) {
+                    if (storage.score(start)) |path_score| {
+                        const weight: f64 = @bitCast(terminal.score_bits);
+                        if (self.shouldSuppress(terminal.id, path_score, prune, stats)) {
+                            output_state = matcher.nextOutput(output_state);
+                            continue;
+                        }
+                        if (comptime @TypeOf(trace) != void) {
+                            try trace.appendEdge(
+                                self.allocator,
+                                start,
+                                end,
+                                terminal.id,
+                                weight,
+                                .known,
+                            );
+                        }
+                        if (comptime @TypeOf(stats) != void) {
+                            if (stats) |measurements| {
+                                measurements.ac_candidate_edges += 1;
+                                measurements.ac_known_edges += 1;
+                            }
+                        }
+                        const candidate = addScoreStrict(path_score, weight);
+                        storage.relax(end, start, terminal.id, candidate, false);
+                    }
+                }
+                output_state = matcher.nextOutput(output_state);
+            }
+            std.debug.assert(remaining_outputs == 0);
+
+            const unit = scratch.positions.units.items[unit_start];
+            if (!unit.present) {
+                if (storage.score(unit_start)) |path_score| {
+                    if (comptime @TypeOf(trace) != void) {
+                        try trace.appendEdge(
+                            self.allocator,
+                            unit_start,
+                            end,
+                            self.unk_id,
+                            unknown_weight,
+                            .unknown,
+                        );
+                    }
+                    if (comptime @TypeOf(stats) != void) {
+                        if (stats) |measurements| {
+                            measurements.ac_candidate_edges += 1;
+                            measurements.ac_unknown_edges += 1;
+                        }
+                    }
+                    const candidate = addScoreStrict(path_score, unknown_weight);
+                    storage.relax(end, unit_start, self.unk_id, candidate, true);
+                }
+            }
+            if (comptime @TypeOf(trace) != void) {
+                const back_edge = storage.edge(end);
+                const maybe_score = storage.score(end);
+                try trace.nodes.append(self.allocator, .{
+                    .reachable = maybe_score != null,
+                    .score_bits = if (maybe_score) |score| @bitCast(score) else 0,
+                    .predecessor = back_edge.predecessor,
+                    .token_id = back_edge.token_id,
+                    .unknown = back_edge.unknown,
+                });
+            }
+        }
+
+        if (storage.score(bytes.len) == null) return error.NoViterbiPath;
+        try self.emitAcReverse(out_allocator, storage, bytes.len, out);
+    }
+
+    fn emitAcReverse(
+        self: *const Vocabulary,
+        out_allocator: std.mem.Allocator,
+        storage: anytype,
+        byte_len: usize,
+        out: *std.ArrayList(u32),
+    ) !void {
+        const output_start = out.items.len;
+        var end = byte_len;
+        var previous_unknown = false;
+        var remaining = byte_len + 1;
+        while (end > 0) {
+            if (remaining == 0) {
+                out.items.len = output_start;
+                return error.NoViterbiPath;
+            }
+            remaining -= 1;
+            const back_edge = storage.edge(end);
+            if (back_edge.predecessor == none or back_edge.predecessor >= end) {
+                out.items.len = output_start;
+                return error.NoViterbiPath;
+            }
+            if (back_edge.unknown) {
+                if (!previous_unknown) try out.append(out_allocator, self.unk_id);
+            } else {
+                std.debug.assert(back_edge.token_id < self.len());
+                try out.append(out_allocator, back_edge.token_id);
+            }
+            previous_unknown = back_edge.unknown;
+            end = back_edge.predecessor;
+        }
+
+        var left = output_start;
+        var right = out.items.len;
+        while (left < right) {
+            right -= 1;
+            if (left >= right) break;
+            std.mem.swap(u32, &out.items[left], &out.items[right]);
+            left += 1;
+        }
+    }
+
+    /// Runs the same score-sensitive kernel with permanent diagnostics enabled;
+    /// production calls instantiate the identical generic code with void stats.
+    pub fn encodeAcDiagnostic(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        kernel: ac.Kernel,
+        use_certified: bool,
+        stats: *EncodeStats,
+    ) !void {
+        if (kernel == .current) return error.InvalidKernel;
+        return self.encodeAcWithScratch(
+            scratch_allocator,
+            out_allocator,
+            scratch,
+            bytes,
+            out,
+            kernel,
+            use_certified,
+            @as(?*EncodeStats, stats),
+        );
+    }
+
+    pub fn traceWithoutPiece(
+        self: *Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        id: u32,
+        trace: *ac.Trace,
+    ) !void {
+        std.debug.assert(id < self.len());
+        const saved = self.audit_disabled_id;
+        self.audit_disabled_id = id;
+        defer self.audit_disabled_id = saved;
+        return self.traceCurrentLattice(scratch_allocator, scratch, bytes, trace);
+    }
+
+    pub fn traceCurrentLattice(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        trace: *ac.Trace,
+    ) !void {
+        if (bytes.len == 0) return;
+        if (bytes.len >= none) return error.InputTooLong;
+        if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+        try scratch.path.resize(scratch_allocator, bytes.len + 1);
+        const path = scratch.path.items;
+        for (path) |*node| {
+            node.* = .{
+                .score = -std.math.inf(f64),
+                .predecessor = none,
+                .token_id = none,
+                .unknown = false,
+            };
+        }
+        path[0].score = 0;
+        const unknown_weight = unknownScoreStrict(self.min_score);
+        const prune = self.pruningAllowed(bytes.len);
+
+        var start: usize = 0;
+        while (start < bytes.len) {
+            const scalar_len = std.unicode.utf8ByteSequenceLength(bytes[start]) catch {
+                return error.InvalidUtf8;
+            };
+            if (start == 0 or path[start].predecessor != none) {
+                const enumeration = try self.enumerate(
+                    bytes,
+                    start,
+                    scalar_len,
+                    path,
+                    noStats(),
+                    prune,
+                    true,
+                    trace,
+                );
+                if (!enumeration.has_scalar_candidate) {
+                    const end = start + scalar_len;
+                    try trace.appendEdge(
+                        self.allocator,
+                        start,
+                        end,
+                        self.unk_id,
+                        unknown_weight,
+                        .unknown,
+                    );
+                    const candidate = addScoreStrict(path[start].score, unknown_weight);
+                    relax(&path[end], candidate, start, self.unk_id, true, noStats());
+                }
+            }
+            start += scalar_len;
+        }
+        try trace.nodes.resize(self.allocator, bytes.len + 1);
+        for (path, 0..) |node, end| {
+            const reachable = end == 0 or node.predecessor != none;
+            trace.nodes.items[end] = .{
+                .reachable = reachable,
+                .score_bits = if (reachable) @bitCast(node.score) else 0,
+                .predecessor = node.predecessor,
+                .token_id = node.token_id,
+                .unknown = node.unknown,
+            };
+        }
+    }
+
+    pub fn traceAcLattice(
+        self: *const Vocabulary,
+        scratch_allocator: std.mem.Allocator,
+        out_allocator: std.mem.Allocator,
+        scratch: *Scratch,
+        bytes: []const u8,
+        out: *std.ArrayList(u32),
+        kernel: ac.Kernel,
+        trace: *ac.Trace,
+    ) !void {
+        if (bytes.len == 0) return;
+        if (bytes.len >= none) return error.InputTooLong;
+        if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+        if (kernel == .current) return error.InvalidKernel;
+        try self.buildPositionMap(scratch_allocator, scratch, bytes);
+        switch (kernel) {
+            .current => unreachable,
+            .ac_outputs => {
+                try scratch.ac_full.reset(scratch_allocator, bytes.len);
+                try self.encodeAcStorage(
+                    scratch_allocator,
+                    out_allocator,
+                    scratch,
+                    bytes,
+                    out,
+                    &scratch.ac_full,
+                    noStats(),
+                    trace,
+                );
+            },
+            .ac_outputs_ring => {
+                const edge_span_max = @max(@as(usize, self.max_piece_bytes), 4);
+                try scratch.ac_ring.reset(scratch_allocator, bytes.len, edge_span_max);
+                try self.encodeAcStorage(
+                    scratch_allocator,
+                    out_allocator,
+                    scratch,
+                    bytes,
+                    out,
+                    &scratch.ac_ring,
+                    noStats(),
+                    trace,
+                );
+            },
         }
     }
 
@@ -1138,6 +2011,455 @@ test "strict score improvement preserves the first equal-score path" {
     defer ids.deinit(std.testing.allocator);
     try vocabulary.encode(std.testing.allocator, "ab", &ids);
     try std.testing.expectEqualSlices(u32, &.{2}, ids.items);
+}
+
+fn expectAcParity(
+    entries: []const Entry,
+    input: []const u8,
+    expected_ids: []const u32,
+) !void {
+    var vocabulary = try Vocabulary.init(std.testing.allocator, entries, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        input,
+        &expected,
+        .{ .use_certified = false, .stats = noStats() },
+    );
+    try std.testing.expectEqualSlices(u32, expected_ids, expected.items);
+
+    var current_trace: ac.Trace = .empty;
+    defer current_trace.deinit(std.testing.allocator);
+    try vocabulary.traceCurrentLattice(
+        std.testing.allocator,
+        &scratch,
+        input,
+        &current_trace,
+    );
+    for ([_]ac.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+        actual.clearRetainingCapacity();
+        var stats: EncodeStats = .{};
+        try vocabulary.encodeAcDiagnostic(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            input,
+            &actual,
+            kernel,
+            false,
+            &stats,
+        );
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+        try std.testing.expect(stats.ac_candidate_edges > 0);
+        try std.testing.expectEqual(@as(u64, 0), stats.ac_current_fallbacks);
+
+        var actual_trace: ac.Trace = .empty;
+        defer actual_trace.deinit(std.testing.allocator);
+        var trace_ids: std.ArrayList(u32) = .empty;
+        defer trace_ids.deinit(std.testing.allocator);
+        try vocabulary.traceAcLattice(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            input,
+            &trace_ids,
+            kernel,
+            &actual_trace,
+        );
+        try ac.expectTracesEqual(std.testing.allocator, &current_trace, &actual_trace);
+        try std.testing.expectEqualSlices(u32, expected.items, trace_ids.items);
+    }
+}
+
+test "AC full and ring lattices match the current edge multiset and winners" {
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "ab", .score = -2 },
+        .{ .bytes = "b", .score = -1 },
+    };
+    try expectAcParity(&entries, "ab🤖", &.{ 2, 0 });
+}
+
+test "E6 toy table preserves strict oracle winners" {
+    // The five required rows exercise a strict win, an equal-score direct win,
+    // equal permutations, an unknown competing with a long piece, and fusion.
+    const nonwinning_whole = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "ab", .score = -3 },
+    };
+    try expectAcParity(&nonwinning_whole, "ab", &.{ 1, 2 });
+
+    const tied_whole = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "ab", .score = -2 },
+    };
+    try expectAcParity(&tied_whole, "ab", &.{3});
+
+    const repeated = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "aa", .score = -1.5 },
+        .{ .bytes = "aaa", .score = -4 },
+    };
+    // At endpoint three, start one inserts a+aa before start two inserts aa+a.
+    // The ascending-start loop therefore retains a+aa on the exact-score tie.
+    try expectAcParity(&repeated, "aaa", &.{ 1, 2 });
+
+    const long_without_unit = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "ab", .score = -0.5 },
+    };
+    try expectAcParity(&long_without_unit, "ab", &.{1});
+
+    const unknown_then_known = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+    };
+    try expectAcParity(&unknown_then_known, "🤖😀b", &.{ 0, 2 });
+}
+
+test "E6 long piece and one-unit unknown are distinct lattice edges" {
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "ab", .score = -0.5 },
+    };
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var trace: ac.Trace = .empty;
+    defer trace.deinit(std.testing.allocator);
+    try vocabulary.traceCurrentLattice(std.testing.allocator, &scratch, "ab", &trace);
+    try std.testing.expectEqual(@as(usize, 3), trace.edges.items.len);
+    try std.testing.expectEqual(ac.EdgeKind.known, trace.edges.items[0].kind);
+    try std.testing.expectEqual(ac.EdgeKind.unknown, trace.edges.items[1].kind);
+    try std.testing.expectEqual(@as(u32, 0), trace.edges.items[1].begin);
+    try std.testing.expectEqual(@as(u32, 1), trace.edges.items[1].end);
+    try std.testing.expectEqual(ac.EdgeKind.unknown, trace.edges.items[2].kind);
+    try std.testing.expectEqual(@as(u32, 1), trace.edges.items[2].begin);
+    try std.testing.expectEqual(@as(u32, 2), trace.edges.items[2].end);
+}
+
+test "E6 one-ulp near ties use exact f64 bits without an epsilon" {
+    const negative_two_bits: u64 = @bitCast(@as(f64, -2.0));
+    const just_below: f64 = @bitCast(negative_two_bits + 1);
+    const just_above: f64 = @bitCast(negative_two_bits - 1);
+    try std.testing.expect(just_below < -2.0);
+    try std.testing.expect(just_above > -2.0);
+
+    const split_wins = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "ab", .score = just_below },
+    };
+    try expectAcParity(&split_wins, "ab", &.{ 1, 2 });
+    const whole_wins = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "ab", .score = just_above },
+    };
+    try expectAcParity(&whole_wins, "ab", &.{3});
+}
+
+test "E6 reachable negative infinity is not confused with absence" {
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -std.math.floatMax(f64) },
+    };
+    try expectAcParity(&entries, "aa", &.{ 1, 1 });
+}
+
+test "E6 adjacent combining marks and metaspace retain scalar boundaries" {
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "\u{0301}", .score = -0.5 },
+        .{ .bytes = "a\u{0301}", .score = -3 },
+        .{ .bytes = "▁", .score = -0.25 },
+        .{ .bytes = "▁a", .score = -4 },
+    };
+    try expectAcParity(&entries, "a\u{0301}\u{0301}", &.{ 1, 2, 2 });
+    try expectAcParity(&entries, "▁a\u{0301}", &.{ 4, 1, 2 });
+}
+
+test "E6 repeated prefixes are candidate-bound and ring tags stay exact" {
+    var piece_bytes: [64][64]u8 = undefined;
+    var entries: [65]Entry = undefined;
+    entries[0] = .{ .bytes = "<unk>", .score = 0 };
+    for (1..65) |len| {
+        @memset(piece_bytes[len - 1][0..len], 'a');
+        entries[len] = .{
+            .bytes = piece_bytes[len - 1][0..len],
+            .score = -1,
+        };
+    }
+    const input: [256]u8 = @splat('a');
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    const compilation = vocabulary.acCompilationStats().?;
+    try std.testing.expectEqual(@as(u32, 64), compilation.max_output_list_length);
+
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    try vocabulary.encodeWithScratch(
+        std.testing.allocator,
+        std.testing.allocator,
+        &scratch,
+        &input,
+        &expected,
+        .{ .use_certified = false, .stats = noStats() },
+    );
+    try std.testing.expectEqualSlices(u32, &.{ 64, 64, 64, 64 }, expected.items);
+    var current_trace: ac.Trace = .empty;
+    defer current_trace.deinit(std.testing.allocator);
+    try vocabulary.traceCurrentLattice(
+        std.testing.allocator,
+        &scratch,
+        &input,
+        &current_trace,
+    );
+    const expected_edges: u64 = 64 * 65 / 2 + 192 * 64;
+    try std.testing.expectEqual(expected_edges, current_trace.edges.items.len);
+
+    for ([_]ac.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+        var actual: std.ArrayList(u32) = .empty;
+        defer actual.deinit(std.testing.allocator);
+        var stats: EncodeStats = .{};
+        try vocabulary.encodeAcDiagnostic(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            &input,
+            &actual,
+            kernel,
+            false,
+            &stats,
+        );
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+        try std.testing.expectEqual(@as(u64, input.len), stats.ac_input_bytes);
+        try std.testing.expectEqual(expected_edges, stats.ac_candidate_edges);
+        try std.testing.expectEqual(expected_edges, stats.ac_known_edges);
+        try std.testing.expectEqual(@as(u64, 0), stats.ac_unknown_edges);
+        try std.testing.expectEqual(@as(u32, 64), stats.ac_max_output_list_length);
+        try std.testing.expectEqual(expected_edges, stats.ac_output_entries);
+
+        var actual_trace: ac.Trace = .empty;
+        defer actual_trace.deinit(std.testing.allocator);
+        var trace_ids: std.ArrayList(u32) = .empty;
+        defer trace_ids.deinit(std.testing.allocator);
+        try vocabulary.traceAcLattice(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            &input,
+            &trace_ids,
+            kernel,
+            &actual_trace,
+        );
+        try ac.expectTracesEqual(std.testing.allocator, &current_trace, &actual_trace);
+    }
+    try std.testing.expect(scratch.acRingBytes() < scratch.acFullBytes());
+}
+
+test "E6 ring tags invalidate across successive pretokens" {
+    var piece_bytes: [16][16]u8 = undefined;
+    var entries: [17]Entry = undefined;
+    entries[0] = .{ .bytes = "<unk>", .score = 0 };
+    for (1..17) |len| {
+        @memset(piece_bytes[len - 1][0..len], 'a');
+        entries[len] = .{ .bytes = piece_bytes[len - 1][0..len], .score = -1 };
+    }
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    try vocabulary.setKernel(.current);
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    const long: [80]u8 = @splat('a');
+    const exact: [17]u8 = @splat('a');
+    const medium: [48]u8 = @splat('a');
+    const short: [3]u8 = @splat('a');
+    const final: [65]u8 = @splat('a');
+    const probes = [_][]const u8{ &long, &exact, &medium, &short, &final, &long };
+    for (probes) |probe| {
+        expected.clearRetainingCapacity();
+        actual.clearRetainingCapacity();
+        try vocabulary.encodeCurrentIsolated(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            probe,
+            &expected,
+            .{ .use_certified = false, .stats = noStats() },
+        );
+        var stats: EncodeStats = .{};
+        try vocabulary.encodeAcDiagnostic(
+            std.testing.allocator,
+            std.testing.allocator,
+            &scratch,
+            probe,
+            &actual,
+            .ac_outputs_ring,
+            false,
+            &stats,
+        );
+        try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+        try std.testing.expect(scratch.ac_ring.validateTags(probe.len));
+        try std.testing.expect(stats.ac_candidate_edges > 0);
+        try std.testing.expectEqual(@as(u64, 0), stats.ac_certified_bypasses);
+    }
+}
+
+test "E6 exhaustive suffix-rich inputs preserve every public ID" {
+    const entries = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "b", .score = -1 },
+        .{ .bytes = "aa", .score = -2 },
+        .{ .bytes = "ab", .score = -2 },
+        .{ .bytes = "ba", .score = -1.5 },
+        .{ .bytes = "bb", .score = -0.5 },
+        .{ .bytes = "aaa", .score = -4 },
+        .{ .bytes = "aba", .score = -2.5 },
+        .{ .bytes = "bab", .score = -3 },
+    };
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &entries, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    try vocabulary.setKernel(.current);
+    var scratch: Scratch = .empty;
+    defer scratch.deinit(std.testing.allocator);
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(std.testing.allocator);
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(std.testing.allocator);
+    var actual: std.ArrayList(u32) = .empty;
+    defer actual.deinit(std.testing.allocator);
+    const units = [_][]const u8{ "a", "b", "🤖" };
+    var checked: u32 = 0;
+    for (1..6) |unit_count| {
+        var combination_count: usize = 1;
+        for (0..unit_count) |_| combination_count *= units.len;
+        for (0..combination_count) |combination| {
+            input.clearRetainingCapacity();
+            expected.clearRetainingCapacity();
+            var digits = combination;
+            for (0..unit_count) |_| {
+                try input.appendSlice(std.testing.allocator, units[digits % units.len]);
+                digits /= units.len;
+            }
+            try vocabulary.encodeWithScratch(
+                std.testing.allocator,
+                std.testing.allocator,
+                &scratch,
+                input.items,
+                &expected,
+                .{ .use_certified = false, .stats = noStats() },
+            );
+            for ([_]ac.Kernel{ .ac_outputs, .ac_outputs_ring }) |kernel| {
+                actual.clearRetainingCapacity();
+                var stats: EncodeStats = .{};
+                try vocabulary.encodeAcDiagnostic(
+                    std.testing.allocator,
+                    std.testing.allocator,
+                    &scratch,
+                    input.items,
+                    &actual,
+                    kernel,
+                    false,
+                    &stats,
+                );
+                try std.testing.expectEqualSlices(u32, expected.items, actual.items);
+                try std.testing.expectEqual(@as(u64, 0), stats.ac_current_fallbacks);
+            }
+            checked += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(u32, 363), checked);
+}
+
+test "E6 malformed vocabulary and AC links fail closed" {
+    const duplicate = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+        .{ .bytes = "a", .score = -2 },
+    };
+    try std.testing.expectError(
+        error.DuplicateEntry,
+        Vocabulary.init(std.testing.allocator, &duplicate, 0),
+    );
+    const empty = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "", .score = -1 },
+    };
+    try std.testing.expectError(
+        error.InvalidVocab,
+        Vocabulary.init(std.testing.allocator, &empty, 0),
+    );
+    const invalid_utf8 = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "\xff", .score = -1 },
+    };
+    try std.testing.expectError(
+        error.InvalidVocab,
+        Vocabulary.init(std.testing.allocator, &invalid_utf8, 0),
+    );
+    const nonfinite = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = std.math.nan(f64) },
+    };
+    try std.testing.expectError(
+        error.InvalidVocab,
+        Vocabulary.init(std.testing.allocator, &nonfinite, 0),
+    );
+    const valid = [_]Entry{
+        .{ .bytes = "<unk>", .score = 0 },
+        .{ .bytes = "a", .score = -1 },
+    };
+    try std.testing.expectError(
+        error.InvalidVocab,
+        Vocabulary.init(std.testing.allocator, &valid, 2),
+    );
+
+    var vocabulary = try Vocabulary.init(std.testing.allocator, &valid, 0);
+    defer vocabulary.deinit();
+    try vocabulary.setKernel(.ac_outputs);
+    const matcher = &vocabulary.ac_matcher.?;
+    matcher.failure[1] = 1;
+    try std.testing.expectError(error.InvalidFailureLink, matcher.validate());
+    matcher.failure[1] = 0;
+    matcher.output_link[1] = 1;
+    try std.testing.expectError(error.InvalidOutputLink, matcher.validate());
+    matcher.output_link[1] = none;
+    matcher.output_count[1] += 1;
+    try std.testing.expectError(error.InvalidOutputCount, matcher.validate());
+    matcher.output_count[1] -= 1;
+    try matcher.validate();
 }
 
 test "adjacent unknown scalars fuse but separated spans stay distinct" {

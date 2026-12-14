@@ -1,0 +1,41 @@
+unigram model=vendor/tokbench/data/models/t5-base/tokenizer.json runs=5
+english legacy: median=28.898 MB/s min=27.628 max=29.807 runs=27.628,28.891,28.898,28.975,29.807,
+english root: median=33.090 MB/s min=31.890 max=34.513 runs=31.890,32.031,33.090,33.596,34.513,
+english root+reverse: median=33.831 MB/s min=30.548 max=34.259 runs=30.548,33.194,33.831,34.051,34.259,
+english stack+root+reverse: median=32.108 MB/s min=30.721 max=33.686 runs=30.721,31.947,32.108,32.277,33.686,
+english filtered: median=35.101 MB/s min=33.419 max=35.317 runs=33.419,34.076,35.101,35.119,35.317,
+english legacy stages: normalized=5247684 pretokens=876605
+    validation     1.937 ms   0.62%
+    added_scan     1.725 ms   0.55%
+     normalize    67.488 ms  21.69%
+   pretokenize    43.559 ms  14.00%
+       viterbi   196.513 ms  63.17%
+         total   311.091 ms 100.00%
+english root stages: normalized=5247684 pretokens=876605
+    validation     1.681 ms   0.59%
+    added_scan     1.411 ms   0.50%
+     normalize    65.899 ms  23.16%
+   pretokenize    43.617 ms  15.33%
+       viterbi   170.311 ms  59.85%
+         total   284.542 ms 100.00%
+english root+reverse stages: normalized=5247684 pretokens=876605
+    validation     1.626 ms   0.58%
+    added_scan     1.439 ms   0.51%
+     normalize    67.820 ms  24.04%
+   pretokenize    44.201 ms  15.66%
+       viterbi   162.177 ms  57.48%
+         total   282.167 ms 100.00%
+english stack+root+reverse stages: normalized=5247684 pretokens=876605
+    validation     1.705 ms   0.65%
+    added_scan     1.458 ms   0.55%
+     normalize    68.809 ms  26.17%
+   pretokenize    40.193 ms  15.28%
+       viterbi   148.529 ms  56.48%
+         total   262.954 ms 100.00%
+english filtered stages: normalized=5247684 pretokens=876605
+    validation     1.664 ms   0.61%
+    added_scan     0.228 ms   0.08%
+     normalize    72.586 ms  26.80%
+   pretokenize    42.431 ms  15.67%
+       viterbi   147.980 ms  54.64%
+         total   270.841 ms 100.00%
