@@ -1,0 +1,1 @@
+Linux mfuntowicz-rtx 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026 aarch64 GNU/Linux

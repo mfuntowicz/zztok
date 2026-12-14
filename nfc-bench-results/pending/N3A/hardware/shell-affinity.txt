@@ -1,0 +1,1 @@
+pid 54051's current affinity list: 0-19

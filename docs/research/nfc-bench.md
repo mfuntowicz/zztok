@@ -14,7 +14,7 @@ The old F/S throughput figures must not be used under those labels. A new commit
 
 ## Reproducible source and assets
 
-Every publishable row is generated after committing the complete harness/source state. Its `revision` is the exact harness-inclusive commit; binary SHA-256 identifies the executable, including the separate SVE2 build where applicable. Development rows from an uncommitted tree are not publishable evidence. The exact final values are in `nfc-bench-results/build/` and in each raw row.
+Every publishable row is generated after committing the complete harness/source state. Its `revision` is the exact harness-inclusive commit; binary SHA-256 identifies the executable, including the separate SVE2 build where applicable. Development rows from an uncommitted tree are not publishable evidence. The retained row sets use commit `82316e7640f385ed0415ee09b424caab900ccba68b0d7caf1172b29e81fe31e9`. The baseline binary is `6617aaf80de01d3e43569ffa95ca8d9afb85de794f8ab1b9a2b5f47980b2e89d`, the analyzer is `820a5ade33e7989e58d4a1846193f665b33990bbcf6e8af1d10b863c776dbcad`, and the specialized SVE2 binary is `a35b99dd14e46de4ecf46040062163389f9a1c8f111851c905b6330c8378903e`. Exact values are also in `nfc-bench-results/build/` and every raw row.
 
 Pinned assets:
 
@@ -22,8 +22,9 @@ Pinned assets:
 - Normalization UCD: Unicode 17.0.0. Scanner properties are separately Unicode 16.0.0/Oniguruma.
 - UCD manifest SHA-256: `bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6`.
 - Corpora revision: `bafa2fb4795b3bff1ae0c883c9abcb016fdc5964`.
-- English slice manifest: seed 20261214, source-document deduplication/splitting, valid UTF-8 request boundaries, original bytes and per-slice SHA-256.
-- Synthetic manifest: series 1–5, intended and measured densities, F classification, and pre-normalized twins with explicit source/timed byte denominators.
+- English slice manifest: seed 20261214, source-document deduplication/splitting, valid UTF-8 request boundaries, original bytes and per-slice SHA-256; whole-manifest SHA-256 `d3dd2e5fc67c151f6deb6554ebac1557ad18dc60ed7d216bc23413777ae8c9a5`.
+- Late-edit synthetic manifest SHA-256: `ea82205ae60079ae08834b1869cbbf347b9d66b987db2842a129d0567b8bc9f4`.
+- Synthetic manifest: series 1–5, intended and measured densities, full-reference NFC output classification, and pre-normalized twins with explicit source/timed byte denominators.
 
 All timing uses `/home/mfuntowicz/workspace/zztok-rd/bench-lock.sh`, one MIDR-verified core, fresh workers/processes, disjoint warmup, identical manifests within each pair, and output comparison outside the timed interval. Inner repetitions are never independent bootstrap samples.
 
@@ -49,7 +50,7 @@ The host exposes Cortex-A725 (`0x00000000410fd871`) on CPUs 0–19. X925 promoti
 
 `Prefilter.init` resolves one real N1 kernel or N2 layout before model loading and outside the encode loop. Verification compares selected candidate offsets against the independent scalar-lookup iterator. N2 additionally checks every attention result against the independent scalar truth predicate. Only then does timing run the selected prefilter followed by production R.
 
-Observed development dispatch checks, subsequently regenerated into the durable committed-revision set:
+Committed dispatch checks retained in `nfc-bench-results/dispatch/`:
 
 | Selector | Resolved backend | Verification |
 |---|---|---|
@@ -90,6 +91,26 @@ The result set distinguishes:
 - Dispatch-only N1/N2 observations, including every N2 page layout and the separate SVE2 binary.
 - P normalized-byte/ID parity diagnostics, excluded from raw-input ranking.
 - Analyzer rejection tests and harness/workload tests.
+
+## Committed English screening result
+
+Five rotated fresh-process pairs compared R with `localized-R-variant` on four held-out English 64 KiB workloads. Each side has 20 observations and 5,242,880 timed bytes with `cache_policy=off`. This is screening, not a final 15-pair/full-corpus qualification.
+
+| Side | Aggregate MB/s | Aggregate M IDs/s | Paired median ratio, 95% CI | p50 / p95 / p99 (µs) | Parity |
+|---|---:|---:|---:|---:|---|
+| R | 97.271 | 21.972 | reference | 661.1 / 741.3 / 781.7 | 20/20 |
+| `localized-R-variant` | 27.131 | 6.128 | **0.267× [0.254, 0.352]** | 2412.6 / 2841.2 / 3924.7 | 20/20 |
+
+The summary has zero exclusions. These are not true-F or independent-S measurements. F and S remain pending with null `elapsed_ns` and null `parity` in `nfc-bench-results/pending/`.
+
+Machine-readable aggregate rows (the complete per-trial rows are in `nfc-bench-results/localized-R-variant/`):
+
+```jsonl
+{"record_type":"summary","schema":"8.2","revision":"82316e7640f385ed0415ee09b424caab900ccba68b0d7caf1172b29e81fe31e9","variant":"R","resolved_backend":"production-localized-scalar","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"d3dd2e5fc67c151f6deb6554ebac1557ad18dc60ed7d216bc23413777ae8c9a5","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":null,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"english","size_class":"64KiB","raw_bytes":5242880,"output_ids":1184260,"elapsed_ns":53899609,"parity":"pass","fallback_reason":null,"observations":20}
+{"record_type":"summary","schema":"8.2","revision":"82316e7640f385ed0415ee09b424caab900ccba68b0d7caf1172b29e81fe31e9","variant":"localized-R-variant","resolved_backend":"production-R-no-identity-no-islands","ucd_digest":"bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6","fixture_digest":"5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42","manifest_digest":"d3dd2e5fc67c151f6deb6554ebac1557ad18dc60ed7d216bc23413777ae8c9a5","cpu":"0/Cortex-A725/0x00000000410fd871","vector_bytes":null,"cache_policy":"off","hardware_topology":"L1d=64K,L1i=64K,L2=512K private,L3=16MiB shared cpu0-19","trial_pair":"1-5","corpus":"english","size_class":"64KiB","raw_bytes":5242880,"output_ids":1184260,"elapsed_ns":193244237,"parity":"pass","fallback_reason":null,"observations":20,"paired_median_ratio":0.26663902553256313,"paired_95_ci":[0.2537953035275342,0.3516407061531769]}
+```
+
+All N1/N2 dispatch rows in `nfc-bench-results/dispatch/` name the same exact source revision, have `dispatch_verified=true`, and remain diagnostic-only. Every N2 layout is represented. The page-256 late-edit row records one candidate and one true attention point; the English rows record 89 candidates and zero attention points. P retains `source_raw_bytes=8192`, timed normalized `raw_bytes=8190`, `output_ids=1030`, and `normalized_bytes_identical=true`.
 
 ## Gate and variant decisions
 
@@ -133,4 +154,4 @@ tools/nfc_bench.sh pair nfc-bench-results/localized-R-variant \
   --limit 4 --reps 4 --warmup-limit 4 --warmup-reps 2
 ```
 
-See `docs/nfc-bench-protocol.md` for the complete counter definitions, invalid-trial rules, Amdahl limits, §8.2 schema and tokbench integration boundary. Exact final screening aggregates and machine-readable rows are recorded below after the durable evidence inventory.
+See `docs/nfc-bench-protocol.md` for the complete counter definitions, invalid-trial rules, Amdahl limits, §8.2 schema and tokbench integration boundary. The durable inventory also includes `localized-R-variant/exclusions.json`, hardware/condition snapshots, SVE2/binary digests, and `gates.log` with seven analyzer tests, five harness/workload tests, shell syntax and the all-dispatch audit.
