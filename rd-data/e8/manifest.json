@@ -1,0 +1,61 @@
+{
+  "experiment": "E8",
+  "variant": "compose-block-transformations",
+  "control": "2cef2a0 production scanner and equivalent sequential delimiter scanner",
+  "model": "delimiter-cr-word-v1; scanner events, not token IDs",
+  "source_commit": "2cef2a0c1538b2a509f0c29093b4fb642b0f4453e0efe2fd931ac4f2dc0c5f9c",
+  "source_dirty_diff_sha256": "22297c47229ffabcb9b402b0a699230085ce33d1535e80b5b5a00ed7cf98aacd",
+  "source_sha256": {
+    "src/experimental/blocks.zig": "6e55b5c63b65a6bbc4db14943cd9e8a18ed3ae342a57827e67d0378fa2319ac1",
+    "tools/bench_blocks.zig": "3d7297d763e8b08fca7ebf3b01d8533da72436cbe3001d4d725a61a08d138201",
+    "src/root.zig": "02db25d30bf070eadb2e559a2592257f0961b0bb955c43f52ec3bcb05af9fee3"
+  },
+  "zig": "0.17.1",
+  "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+  "optimization": "ReleaseFast",
+  "target": "aarch64-linux",
+  "cpu_target": "baseline",
+  "selected_isa": "baseline; E8 module has no SIMD dispatch",
+  "cpu_part": "Cortex-A725 (MIDR 0x410fd871)",
+  "cpu_indices": [0, 1, 2, 3, 4, 5, 6, 7],
+  "cache_policy": "off; no semantic summary cache across inputs",
+  "cache_sizes": {
+    "l1_per_core": "64 KiB reported by sysfs",
+    "l2_per_core": "512 KiB reported by sysfs",
+    "l3_shared": "16 MiB reported by lscpu"
+  },
+  "os": "Linux 6.18.58.1-microsoft-standard-WSL2 aarch64",
+  "corpus_sha256": {
+    "english": "dc2e95bb6adaaa6a8b1008b0175bdcd40435ff8af871f22412aaa6d68378d196",
+    "chinese": "bb23e89d06cd374d3c2d912a6bcd251ee0ab3aaf25817cc67b8c90691b152318",
+    "math-latex": "8a637eeebe3a1cf49b2c2ab7cf2e4c223f7d153ffd7d423104b3465ddd9e90c0"
+  },
+  "input_slicing": "Prefix of requested size, moved back to a validated UTF-8 scalar boundary; synthetic inputs have exact requested length.",
+  "normalization": "not applicable to the standalone delimiter fixture",
+  "special_tokens": "literal input bytes only; no added-token processing",
+  "random_seed": "0x08e82026 for the unit differential; benchmarks use fixed corpora",
+  "timing": "Pool construction, warmup, and output verification excluded. UTF-8 validation, partitioning, scans, counts, event copies, repairs, and finalization included.",
+  "iters": "5 screening runs per cell; 15 paired runs for close cells; 1 run for full-fixture differential cells",
+  "median": "Per-cell medians are in RD-REPORT.md; canonical per-trial values are in *.jsonl.",
+  "spread": "Per-cell min/max are in RD-REPORT.md tables where space permits and in *.jsonl.",
+  "files": {
+    "production-control.log": "d6156930e7616060012e568fcc3a05e3edc5ed9cc9d6a5059b226820309af0e0",
+    "scaling.jsonl": "b7f97deccf9589358a6937a442120295b1df26fb32b7b82a5f485b4e647d14eb",
+    "block-sizes.jsonl": "380e1683d038823b38b418f69b9ca15c1f07e997f47fadd96ec29e551b042c9f",
+    "crossover-screening.jsonl": "f8714f83483c870225021243603f25f51915851a587c30282ea695008ea5bb70",
+    "paired.jsonl": "7f511846aa1626efeaeedd95d0b6ee855ff71e50f5bb353d5055a5b05f2874ff",
+    "corpora.jsonl": "87eaa8572daf89f77e824cf7b77f1509edee68222a56d48e267115baa7504652",
+    "adversarial.jsonl": "6062dc549d7a08cfe7d9a9e9c0a7162e7eb24b9d680a2437775ae4a6ac609ce4",
+    "full-fixture-differential.jsonl": "fd6318b965b4d45d69ebafe26b0e09fade19d565628effb4140bcb03f74da670",
+    "packing.jsonl": "aeca8caad238315a8187ee889adbd8b2326c786d0b033fed8c276200149b1b00",
+    "convergence.jsonl": "d30e67de24a39019428dff7be50ff0b109d38e692744276d40d22193f65cc9bb",
+    "speculative-reconciliation.jsonl": "a2e2b6c816c75b90f1e400802f7d93b26d543f16e3b3e8c3ea9ceedba70cdf9b"
+  },
+  "implementation_files_gitignored": false,
+  "unmeasured": [
+    "PMU cycles, instructions, branches, and cache misses",
+    "fresh disjoint document throughput and short-request p99",
+    "end-to-end model token IDs and end-to-end encode throughput",
+    "true per-worker RSS high-water mark; worker_peak_bytes is accounted scratch"
+  ]
+}
