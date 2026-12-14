@@ -52,3 +52,18 @@ docs/s3-screening.md
 /e2-trials.jsonl
 /e3-trials.jsonl
 /e3-slice-manifest.json
+
+# experiment-wave harnesses (bench scripts, experiment runners/analyzers);
+# kept locally, untracked. tools/bench (tokbench integration driver) stays tracked.
+/src/nfc3_test_runner.zig
+/src/unicode/bench_nfc.zig
+/src/wordpiece/bench_*.zig
+/tools/bench_*.zig
+/tools/nfc3_*.zig
+/tools/audit_e7.zig
+/tools/nfc_analyze.zig
+/tools/nfc_bench.sh
+/tools/perf_model_report.zig
+/tools/run_perf_reports.sh
+/tools/smoke_unigram_env.zig
+/tools/stage02_profile.zig
