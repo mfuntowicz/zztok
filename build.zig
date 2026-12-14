@@ -98,6 +98,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/abi.zig"),
         .target = baseline_target,
         .optimize = optimize,
+        .link_libc = true,
     });
     const lib = b.addLibrary(.{
         .name = "zztok",
@@ -129,6 +130,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/main.zig"),
         .target = baseline_target,
         .optimize = optimize,
+        .link_libc = true,
     });
     const kernel_modules = [_]*std.Build.Module{ zztok, abi_mod, exe_mod };
     addKernelObjects(b, &kernel_modules, baseline_target, optimize);

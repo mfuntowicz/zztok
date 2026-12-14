@@ -10,6 +10,7 @@ pub const model = @import("model/model.zig");
 pub const index = @import("model/index.zig");
 pub const image = @import("model/image.zig");
 pub const worker = @import("model/worker.zig");
+pub const session = @import("model/session.zig");
 
 pub const compile = @import("compiler/compile.zig");
 pub const compiler_json = @import("compiler/json.zig");
@@ -25,6 +26,8 @@ pub const cat_tables = @import("unicode/cat_tables.zig");
 pub const scanner = @import("encode/scanner.zig");
 pub const added = @import("encode/added.zig");
 pub const bpe = @import("encode/bpe.zig");
+pub const bpe_proposal = @import("encode/bpe_proposal.zig");
+pub const bpe_prefix = @import("encode/bpe_prefix.zig");
 pub const encode = @import("encode/encode.zig");
 pub const parallel = @import("encode/parallel.zig");
 pub const pool = @import("threading/pool.zig");
@@ -50,6 +53,7 @@ test {
     _ = &index;
     _ = &image;
     _ = &worker;
+    _ = &session;
     _ = &compile;
     _ = &compiler_json;
     _ = &wordpiece;
@@ -62,6 +66,8 @@ test {
     _ = &scanner;
     _ = &added;
     _ = &bpe;
+    _ = &bpe_proposal;
+    _ = &bpe_prefix;
     _ = &encode;
     _ = &decode;
     _ = &abi;

@@ -138,6 +138,19 @@ pub fn encode(
     try run(allocator, model, scratch, bytes, out);
 }
 
+/// Pure finalized-piece oracle R: deterministic ranked merges only. This
+/// entry point never reads worker caches or experimental dispatch state.
+pub fn encodeRanked(
+    allocator: std.mem.Allocator,
+    model: anytype,
+    scratch: *Scratch,
+    bytes: []const u8,
+    out: *std.ArrayList(u32),
+) !void {
+    if (bytes.len > std.math.maxInt(u32)) return error.Unsupported;
+    return runScan(allocator, model, scratch, bytes, out, false, undefined);
+}
+
 /// The caller proves one unused output id per input byte. The production
 /// adaptive kernel uses unchecked emission under that invariant; diagnostic
 /// algorithms retain their configurable implementation and checked emission.

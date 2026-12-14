@@ -42,6 +42,7 @@ pub fn main(init: std.process.Init) void {
 }
 
 fn run(init: std.process.Init) !void {
+    worker_module.useProcessEnvironment();
     const gpa = init.gpa;
     const io = init.io;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
