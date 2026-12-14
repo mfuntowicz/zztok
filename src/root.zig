@@ -99,6 +99,9 @@ test {
     _ = &nfc_pages;
     _ = &nfc_attention_tables;
     _ = &nfc_regression;
+    _ = &nfc_segment;
+    _ = &nfc_repair;
+    _ = &nfc_test_truth;
 }
 
 pub const Engine = engine.Engine;
