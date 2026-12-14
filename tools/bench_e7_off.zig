@@ -38,7 +38,7 @@ fn run(init: std.process.Init) !void {
         .limited(64 * 1024 * 1024),
     );
     defer gpa.free(text);
-    const input = text[0..16 * 1024];
+    const input = text[0 .. 16 * 1024];
     var normalized: std.ArrayList(u8) = .empty;
     defer normalized.deinit(gpa);
     var packed_bytes: std.ArrayList(u8) = .empty;

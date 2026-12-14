@@ -386,18 +386,14 @@ fn printTable(
     std.debug.print(
         "{{\"kind\":\"table\",\"experiment\":\"E3\",\"layout\":\"{s}\",\"budget_kib\":{d},\"max_width\":{d},\"policy\":\"{s}\",\"e3_table_bytes\":{d},\"e1_half_table_bytes\":{d},\"joint_bytes\":{d},\"entries\":{d},\"rows\":{d},\"open_slots\":{d},\"e1_standalone_bytes\":{d},\"hits2_l\":{d},\"hits4_l\":{d},\"hits8_l\":{d},\"attempted_probes_l\":{d},\"failed_probes_l\":{d},\"insufficient_tail_l\":{d},\"policy_skips_l\":{d},\"secondary_probes_l\":{d},\"consumed_wide_l\":{d},\"consumed_fallback_l\":{d},\"rejected_wide_l\":{d},\"rejected_unscanned_l\":{d},\"rollback_emissions_l\":{d},\"hits2_e1\":{d},\"hits4_e1\":{d},\"hits8_e1\":{d},\"failed_probes_e1\":{d},\"secondary_probes_e1\":{d},\"visited_positions\":{d},\"word_bytes\":{d},\"mismatches\":0}}\n",
         .{
-            @tagName(layout),          budget_kib,            max_width,                    @tagName(policy),
-            build.table_bytes,         e1_bytes,              build.table_bytes + e1_bytes,             build.entry_count, build.row_count, build.open_slot_count,
-            e1_standalone_bytes,
-            stats_l.hits_2, stats_l.hits_4, stats_l.hits_8,
-            stats_l.attempted_probes, stats_l.failed_probes,
-            stats_l.insufficient_tail, stats_l.policy_skips,
-            stats_l.secondary_probes, stats_l.consumed_wide_bytes,
-            stats_l.consumed_fallback_bytes, stats_l.rejected_wide_bytes,
-            stats_l.rejected_unscanned_bytes,
-            stats_l.rollback_emissions,     stats_e1.hits_2,
-            stats_e1.hits_4,           stats_e1.hits_8,       stats_e1.failed_probes,       stats_e1.secondary_probes,
-            stats_l.visited_positions, stats_l.input_bytes,
+            @tagName(layout),                budget_kib,                  max_width,                        @tagName(policy),
+            build.table_bytes,               e1_bytes,                    build.table_bytes + e1_bytes,     build.entry_count,
+            build.row_count,                 build.open_slot_count,       e1_standalone_bytes,              stats_l.hits_2,
+            stats_l.hits_4,                  stats_l.hits_8,              stats_l.attempted_probes,         stats_l.failed_probes,
+            stats_l.insufficient_tail,       stats_l.policy_skips,        stats_l.secondary_probes,         stats_l.consumed_wide_bytes,
+            stats_l.consumed_fallback_bytes, stats_l.rejected_wide_bytes, stats_l.rejected_unscanned_bytes, stats_l.rollback_emissions,
+            stats_e1.hits_2,                 stats_e1.hits_4,             stats_e1.hits_8,                  stats_e1.failed_probes,
+            stats_e1.secondary_probes,       stats_l.visited_positions,   stats_l.input_bytes,
         },
     );
 }

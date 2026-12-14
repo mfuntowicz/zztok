@@ -1403,9 +1403,10 @@ test "BERT multi-byte layouts and stride bounds match L and E1" {
 test "multi-byte actual dispatch hits rollback and END completion are non-vacuous" {
     const allocator = std.testing.allocator;
     const entries = [_][]const u8{
-        "[UNK]", "a", "abcdx", "##b", "##c", "##cdy", "##dz",
-        "cdef", "ijklmnop", "abcdefgh", "##gh", "##", "#", "###",
-        "é", "##é",
+        "[UNK]", "a",        "abcdx",    "##b",  "##c", "##cdy", "##dz",
+        "cdef",  "ijklmnop", "abcdefgh", "##gh", "##",  "#",     "###",
+        "é",
+        "##é",
     };
     var vocab = try TestVocab.init(allocator, &entries);
     defer vocab.deinit(allocator);
@@ -1414,8 +1415,11 @@ test "multi-byte actual dispatch hits rollback and END completion are non-vacuou
     var profile = Profile.init(allocator);
     defer profile.deinit(allocator);
     const words = [_][]const u8{
-        "ab", "cdef", "ijklmnop", "abcdz", "abcdx", "abcd?", "abcdefgh",
-        "a", "abc", "abcd", "##", "###", "é", "éé", "zzzz", "abcdx?", "ab\x00cdz",
+        "ab",   "cdef",   "ijklmnop",  "abcdz", "abcdx", "abcd?", "abcdefgh",
+        "a",    "abc",    "abcd",      "##",    "###",
+        "é",
+        "éé",
+        "zzzz", "abcdx?", "ab\x00cdz",
     };
     for (0..8) |_| {
         for (words) |word| try profile.traceWord(allocator, &automaton, word);
@@ -1468,8 +1472,8 @@ test "multi-byte actual dispatch hits rollback and END completion are non-vacuou
                 } else {
                     if (stats.hits_2 == 0 or stats.hits_4 == 0 or stats.hits_8 == 0) {
                         std.debug.print("E3 coverage layout={s} policy={s} use_e1={} hits={d}/{d}/{d} entries={d}\n", .{
-                            @tagName(layout), @tagName(policy), use_e1,
-                            stats.hits_2, stats.hits_4, stats.hits_8,
+                            @tagName(layout),        @tagName(policy), use_e1,
+                            stats.hits_2,            stats.hits_4,     stats.hits_8,
                             table.stats.entry_count,
                         });
                         std.debug.print("preferred i={any} direct8={any}\n", .{

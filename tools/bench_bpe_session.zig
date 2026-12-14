@@ -257,7 +257,8 @@ fn verify(gpa: std.mem.Allocator, io: std.Io, model: *const zztok.Model, options
         return error.CounterMismatch;
     }
     if (stats.terminal_candidates != stats.selected_candidates +
-        stats.candidates_skipped + stats.parent_invalid_candidates) {
+        stats.candidates_skipped + stats.parent_invalid_candidates)
+    {
         return error.CounterMismatch;
     }
     if (stats.exact_fallbacks == 0 and stats.selected_candidates != prefix_count) {

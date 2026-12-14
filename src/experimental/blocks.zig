@@ -1474,8 +1474,9 @@ test "seeded mixed-input differential stays exact under repair and convergence" 
     // A fixed xorshift stream makes failures reproducible without depending on
     // standard-library random API details. NUL exercises a late hard error.
     const atoms = [_][]const u8{
-        "a", "Z", "0", "_", " ", "!", "\r", "\n", "\r\n",
-        "é", "e\u{301}", "\u{1f642}", "'", "<", "|", ">",
+        "a",        "Z",         "0", "_", " ", "!", "\r", "\n", "\r\n",
+        "é",
+        "e\u{301}", "\u{1f642}", "'", "<", "|", ">",
     };
     var runner: Runner = .empty;
     try Runner.init(&runner, std.testing.allocator, 4);

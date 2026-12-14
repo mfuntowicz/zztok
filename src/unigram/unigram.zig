@@ -251,9 +251,37 @@ pub const BackendReport = struct {
     certified_fraction: ?f64,
 };
 
-fn processEnvironment(name: [*:0]const u8) ?[]const u8 {
-    const value = std.c.getenv(name) orelse return null;
-    return std.mem.span(value);
+fn environmentValue(environment: []const u8, key: []const u8) ?[]const u8 {
+    var entries = std.mem.splitScalar(u8, environment, 0);
+    while (entries.next()) |entry| {
+        if (entry.len <= key.len or entry[key.len] != '=') continue;
+        if (std.mem.eql(u8, entry[0..key.len], key)) return entry[key.len + 1 ..];
+    }
+    return null;
+}
+
+/// Freestanding environment read: /proc/self/environ without a libc
+/// dependency (mirrors the wordpiece model pattern; std.c.getenv requires
+/// link_libc, which the zztok library and test targets do not link).
+fn readLinuxEnvironment(allocator: std.mem.Allocator) ![]u8 {
+    const linux = std.os.linux;
+    const open_result = linux.open("/proc/self/environ", .{ .CLOEXEC = true }, 0);
+    if (std.posix.errno(open_result) != .SUCCESS) return error.EnvironmentUnavailable;
+    const fd: linux.fd_t = @intCast(open_result);
+    defer {
+        const close_result = linux.close(fd);
+        std.debug.assert(std.posix.errno(close_result) == .SUCCESS);
+    }
+    const buffer = try allocator.alloc(u8, 64 * 1024);
+    errdefer allocator.free(buffer);
+    var offset: usize = 0;
+    while (offset < buffer.len) {
+        const read_result = linux.read(fd, buffer[offset..].ptr, buffer.len - offset);
+        if (std.posix.errno(read_result) != .SUCCESS) return error.EnvironmentUnavailable;
+        if (read_result == 0) return allocator.realloc(buffer, offset);
+        offset += read_result;
+    }
+    return error.EnvironmentUnavailable;
 }
 
 fn fraction(part: u64, total: u64) ?f64 {
@@ -380,9 +408,15 @@ pub fn configureFromMap(model: *Model, environ: *const std.process.Environ.Map) 
 }
 
 fn configureProcessEnvironment(model: *Model) !void {
-    const kernel_name = processEnvironment("ZZTOK_UNIGRAM_KERNEL") orelse "current";
-    const layout_name = processEnvironment("ZZTOK_UNIGRAM_LAYOUT") orelse "full";
-    const mode_name = processEnvironment("ZZTOK_DOMINANCE") orelse "off";
+    // Fail open to the production defaults: the research switches must never
+    // break model loading when /proc is unavailable.
+    const environment = readLinuxEnvironment(model.allocator) catch {
+        return configureValues(model, "current", "full", "off");
+    };
+    defer model.allocator.free(environment);
+    const kernel_name = environmentValue(environment, "ZZTOK_UNIGRAM_KERNEL") orelse "current";
+    const layout_name = environmentValue(environment, "ZZTOK_UNIGRAM_LAYOUT") orelse "full";
+    const mode_name = environmentValue(environment, "ZZTOK_DOMINANCE") orelse "off";
     return configureValues(model, kernel_name, layout_name, mode_name);
 }
 

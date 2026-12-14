@@ -678,7 +678,7 @@ test "reverse AC scalar limits validity rollback and wide IDs are safe" {
                     try actual.append(allocator, 43);
                     _ = try automaton.encodeWithStats(
                         allocator,
-                        word.items[0..scalar_count * 4],
+                        word.items[0 .. scalar_count * 4],
                         none,
                         &actual,
                         mode,
