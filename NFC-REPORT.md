@@ -1,109 +1,133 @@
 # NFC N3 experiment report
 
-## Scope and frozen contract
+## Integrated contract and isolation
 
-- Base revision: `11d521646f53acdb1b70ba53964e8041f80c48c99e745fbb1e5045886ea225ed` plus this working tree.
-- Model: `models/qwen35-4b/tokenizer.json`, SHA-256 `5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42`. The effective pipeline is raw added-token extraction, independent NFC per ordinary gap, Qwen Split, ByteLevel, and ranked BPE.
-- Normalization oracle: Unicode **17.0.0**. Scanner category tables remain Unicode **16.0.0**/Oniguruma and were not treated as normalization data.
-- UCD inputs were fetched by `tools/unicode-data/fetch.sh` and every file passed `MANIFEST.sha256`. The manifest itself hashes to `bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6`.
-- Agent A's production N1/N2 files were not present in this worktree. Measurements therefore use `nfc_test_truth.zig`, an independent runtime parser of the pinned UCD, and its deliberately scalar N1/N2 stub. The stub implements the frozen `anyCandidate`, `candidateMask`, `nextCandidate`, and `contains` calls. Production dispatch remains unchanged and production-kernel qualification is pending the merge.
-- N3 is restricted to the exact NFC/Qwen grammar experiment. Other normalizers and grammars return to their existing paths; no public streaming API or C ABI was added.
+- Integrated revision for the measurements: `067fa37c36a89f6121b5151895b27ff54e77a4abd0e5196f969acac7d81f5966` plus the N3 working tree. This includes main `451b5fb2e45e8820c11f6e985c2d86fa0ff7d98d89cdb5077d251de0b8526c8a` and the reviewed N1/N2 implementations.
+- `src/root.zig` retains the N3 registrations and now also registers `nfc_scan`, `nfc_pages`, `nfc_gen`, `nfc_attention_tables`, and `nfc_regression`.
+- The fused paths use **production `nfc_scan` and `nfc_pages`**, not the earlier scalar stub. `nfc_test_truth.zig` remains as an independent Unicode 17 differential oracle and safe-cut certificate.
+- Model: Qwen3.5-4B, tokenizer SHA-256 `5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42`. Normalization is Unicode 17.0.0; scanner properties remain Unicode 16.0.0/Oniguruma.
+- N3 remains research-only and **disabled**. No production dispatch, public streaming API, or C ABI was added. Shared scanner/encoder changes retain the ordinary path and were separately regressed.
 
-## Implementation delivered
+## Implementation and invariants
 
-- `src/unicode/nfc_segment.zig`: executable scalar `pending_begin`/`pending_has_attention`/`finalize_segment` specification, arbitrary-byte chunk driver, safe-cut alignment spans, exact invalid-input and reset behavior.
-- `src/unicode/nfc_repair.zig`: N3a one-shot exact replay; N3b whole-block N1 advance, bounded backward scalar inspection, disjoint localized exact intervals, dense exact fallback, alignment-aware split-window repair, and join synchronization.
-- `src/encode/scanner.zig` and `scanner_simd.zig`: observed Qwen decoding and one transient 16-byte candidate mask. Scalar decodes are shared with the grammar; no document-sized mask is created.
-- `src/encode/encode.zig`: the existing reserve/cache/BPE/ID path can consume certified fused ranges without a second downstream implementation.
-- `src/unicode/nfc_model_test.zig`: real Qwen IDs, added-token joins, buffer policy, exhaustion, and concurrent-worker tests.
-- `tools/nfc3_bench.zig`, `tools/nfc3_bench_runner.zig`, and `src/nfc3_test_runner.zig`: standalone reproduction entry points.
+`nfc_segment.zig` is the executable scalar safe-cut specification. `nfc_repair.zig` provides N3a one-shot exact replay and N3b localized repair over the production N1/N2 kernels. The Qwen scanner shares non-ASCII scalar decodes with one transient 16-byte N1 mask. Exact NFC temporary storage uses a retained per-workspace arena.
 
-N3a uses only a unit-start joint checkpoint. Its first true attention point discards all uncommitted optimistic work and performs one exact staged replay. N3b retains the optimistic raw split skeleton, normalizes each dirty interval once, and rescans changed windows with a sacrificial following split to prove the join. If that certificate fails, it uses one full scanner fallback rather than publishing partial or duplicate output. Dense attention uses one pre-reserved exact normalization and scan.
+N3a has only a unit-start joint checkpoint. Its first true attention point discards all uncommitted optimistic work and performs one exact staged replay. N3b advances clear whole blocks, tracks split scalars, normalizes disjoint dirty intervals once, and rescans only affected windows plus synchronization context.
 
-## Correctness and resource gates
+A repair window now requires all of the following:
 
-### G3 — pass with the independent Unicode 17 test dependency
+1. A left restart at a mapped original split boundary, with the preceding output ending at the same normalized position.
+2. An unchanged synchronization split and unchanged following lookahead split, with exact raw-to-normalized boundary mappings.
+3. Identical raw and normalized synchronization bytes and a rescan that reproduces the synchronization split at the certified boundary—not merely equal split contents.
+4. If any certificate fails, all speculative splits from earlier windows are discarded before one full scanner fallback.
 
-All of the following passed in ReleaseFast, with ReleaseSafe spot checks:
+An internal chunk driver performs provisional scans on valid prefixes and discards them without publishing bytes or IDs. It exercises speculative grammar lookahead, partial UTF-8, buffer changes, repeated flushes, and reset. Only the real unit end returns a result.
 
-- Independent safe-before certificate over **1,112,064 valid scalars**, excluding all 2,048 surrogate addresses. Every clear scalar has a certified cut and every attention lead is present in N1.
-- All **20,034** official `NormalizationTest.txt` rows, all five columns (**100,170 inputs**): localized bytes equal full NFC; every two-chunk split at every byte, including inside UTF-8, and one-byte-at-a-time input agree exactly.
-- The same 100,170 official inputs through both N3a and N3b: exact normalized UTF-8 and exact Qwen pre-token spans agree with staged NFC.
-- **100,000 seeded inputs** through each variant, plus explicit regression vectors, empty chunks, repeated flushes, 256 random multi-cut partitions, and append-prefix checks.
-- Lane/tail coverage: prefixes 0–63 and suffixes through 129, plus 255/256/257 and 4095/4096/4097, for composition, reordering, Hangul, and N1/N2-clear collisions.
-- Adversarial doubling from 1 KiB through 1 MiB: N3a replayed exactly one unit length once; N3b never replayed the prefix per hit and its exact repair intervals stayed disjoint.
-- Combining runs of 32, 256, 4,096, and 65,536 marks: one exact interval, no U+034F insertion, and no sequence splitting to cap scratch.
-- Real Qwen tests: spaces, contractions, punctuation, digit runs, LaTeX, multilingual code, all exercised added-token stages, complete and partial literals at 0–64 byte alignments, normalized bytes, pre-token spans, IDs, exact and one-short output buffers, cache clears, normalizer changes, exhaustion recovery, and four concurrent workers sharing one immutable model.
-- Stray continuations, overlong encodings, truncation, surrogate encodings, and values above U+10FFFF return `InvalidUtf8` with no replacement or partial split output. Reset and subsequent encoding are deterministic.
+## Correctness and transactional gates
 
-The Qwen public API exposes no source-offset result to compare. Tests verify raw added-token offsets, normalized pre-token offsets, and the internal raw-to-normalized segment map. Changed interiors return no fabricated point mapping; unchanged positions use their actual mapped position, never a constant delta.
+All gates below used the production N1/N2 kernels, with the independent truth retained for differentials.
 
-### Bounds and lifetime invariants
+### Unicode, partitions, and guard pages — pass
 
-- N3a: at most one staged switch per unit; `replayed_bytes <= unit_len` and no subsequent optimistic retry.
-- N3b: finalized exact-NFC intervals are disjoint and sum to at most the unit length. Localized windows are disjoint; a full scanner fallback adds at most one additional normalized-input traversal. Dense fallback calls exact NFC once.
-- Repaired buffers remain alive until the established BPE consumer finishes. A unit reset invalidates all views and clears candidate and classification state.
-- Reserve exhaustion returns `OutOfMemory`, rolls back IDs, and permits deterministic reuse after reset. Zero steady-state allocation, shared table bytes, worker-byte high water, and native guard-page qualification were **not measured**; they remain open resource gates.
+- Exact N2 and safe-before agreement with independent truth for all **1,112,064 valid scalars**; every attention lead is covered by N1. Conservative N1 collisions are confirmed by N2.
+- All **20,034** official rows / **100,170 columns**: full NFC bytes and Qwen pre-token spans match for both variants.
+- **Both fused variants** pass every two-chunk split at every byte of every official input, including splits inside UTF-8. Empty chunks and repeated flushes are included. One-byte-at-a-time and random multi-cut drivers also pass. This coverage is no longer limited to the scalar segmenter.
+- **100,000 seeded inputs per variant**, regression vectors, lane/tail sweeps, adjacent edits, reordered interiors, overlapping sacrificial splits, and failed joins after earlier successful repairs.
+- Guard-page tests end valid inputs exactly at `PROT_NONE`, covering lengths 0–129, split scalars, composition, collisions, and non-BMP cases. Scalar nibble and every supported native backend passed; unsupported backends are skipped explicitly.
+- Invalid UTF-8 after partial chunk progress returns `InvalidUtf8`, publishes no partial splits or IDs, requires reset, and recovers deterministically. Forced-backend invalid-input parity also passes.
+- Long combining runs through 65,536 marks preserve the exact-interval bound without U+034F insertion.
 
-## Measurements
+### Join, output, and resource transactions — pass
 
-### Protocol
+- Join-fault injection after an earlier successful repair increments attempted and failed rescans, produces one full fallback traversal, and preserves exact normalized bytes and contiguous pre-token coverage.
+- Repeating the same failure through the real Qwen BPE consumer produces identical IDs with no duplicated earlier output.
+- Mid-progress allocation exhaustion returns `OutOfMemory`, clears provisional outputs, and permits deterministic reuse. Replay, dense fallback, invalid input, and join fallback were all exercised after partial progress.
+- Counters now include attempted and failed rescans, attempted and failed rescan bytes, left/right certificate attempts and failures, backward scalar inspections, and fallback traversals/bytes.
+- Expansion scratch is tracked independently for the exact arena and all retained N3 arrays. The recorded expansion fixture reached **1,886 arena bytes / 2,930 total N3 scratch bytes**; after warming all three clean/dirty/expansion workloads in both modes, the next identical six encodes performed **zero allocations**. See `nfc3-resource.log`.
+- Default-path checks passed: Qwen scanner fast-path and grammar tests, existing NFC borrowing, and the production golden JSONL ID/count suite.
 
-- Host: WSL2 aarch64, Zig 0.17.1, ReleaseFast. CPU 0 was verified as **Cortex-A725**, MIDR `0x00000000410fd871`; X925 was not available.
-- Binary SHA-256: `53d548f45586d95c6cdbc10fa1a68bfba211aae11549f8fcb6e988f3319cb155`.
-- Five independent, interleaved process trials on CPU 0, serialized by `bench-lock.sh`. Cache disabled; complete IDs materialized and compared before timing. Verification workers were separate. Timed workers warmed only on disjoint input.
-- Backend: scalar test-truth N1/N2 plus the fused Qwen scanner. Standalone non-scalar SIMD names use portable kernels, so these are **not native NEON/SVE results**.
-- Cells: Qwen English 512 KiB, series-3 single edits at beginning/middle/end of 64 KiB, series-4 transitions at 64 KiB, and the 64 KiB adversarial case. The English timing is a controlled slice, not the complete 5 MiB corpus.
-- All five final trials were retained, including the trial-1 English R outlier. Ratios are paired per trial. Intervals are preliminary 10,000-sample paired bootstraps, not the required final 15-trial held-out qualification.
-- Raw records: `nfc3-results.jsonl` (90 rows), SHA-256 `e58dc7c7c9910ec23bfdd0b88b059f2962690c66d4ecb33d8f3cac66bec92330`. Derived rows and ratios: `nfc3-summary.json`, SHA-256 `28d2ccbeefc9421c32adab3d6da9157b2b0ac8c1e724693370100da442e11912`.
+## Matched measurement protocol
 
-### §8.2 result rows
+- Host: WSL2 aarch64, CPU 0 verified **Cortex-A725**, MIDR `0x00000000410fd871`, Zig 0.17.1, ReleaseFast, `-mcpu=baseline`.
+- Binary SHA-256: `31c458c4a77309bdac6239bead19e0120dcd0fd2d9ef41f2bc1d3fcab7bb08fb`.
+- Production N1 resolved to **NEON, 16 bytes**; N2 uses the 256-scalar page layout. Standalone non-scalar scanner tier names use portable kernels.
+- Five independent process trial pairs, rotated control order, CPU 0, all serialized by `bench-lock.sh`. Cache is disabled. Verification workers are separate; timed workers warm only on disjoint input. Complete IDs are materialized and compared. Inner repetitions (4 English, 16 series 3, 8 series 4) increase measured work but are never treated as independent bootstrap samples.
+- Matched controls: unchanged **R**, production-kernel staged **S_N2**, probe-disabled forced replay **N3a_no_probe**, and direct replay-only **N3a_replay**. N3a and N3b use the same downstream reserve/BPE/ID path and input budgets.
+- Screening cells and equal weights were predeclared in `nfc3-bench-plan.json`. The future natural-corpus/short-request/p99 held-out plan is also predeclared there and was **not run**.
+- Raw observations: `nfc3-results.jsonl`, 180 records, SHA-256 `f7dfa836cfe4a8bec9c3917f643fc1e0414c04704973acb9a8e2e83442e8c508`.
+- Reproducible summary: `nfc3-summary.json`, SHA-256 `99c9ca29a47911f3cf993c6f5de726bed10340f183f44be90bef83e84ccc9aa9`, generated by `tools/nfc3_summary.zig` with no Python dependency.
 
-`null` means unmeasured. Ratios are candidate/R, so values above 1 are faster. The table reports medians of paired ratios, not ratios of median throughputs.
+For each trial $t$ and cell $c$,
 
-| Corpus / size | Variant / ISA | Raw MB/s | M IDs/s | Ratio to R, 95% CI | p99 | Replayed bytes / raw bytes | Extra shared / worker bytes | Parity | Gate |
-|---|---|---:|---:|---:|---|---:|---|---|---|
-| English / 512 KiB | N3a / portable A725 | 95.090 | 22.083 | 1.078 [1.027, 2.329] | null | 0.0000 | null / null | pass | preliminary |
-| English / 512 KiB | N3b / portable A725 | 76.704 | 17.813 | 1.065 [0.785, 2.015] | null | 0.0000 | null / null | pass | preliminary |
-| Series 3 begin / 64 KiB | N3a / portable A725 | 37.600 | 9.115 | 0.172 [0.109, 0.238] | null | 1.0000 | null / null | pass | replay bound pass |
-| Series 3 begin / 64 KiB | N3b / portable A725 | 175.136 | 42.459 | 0.753 [0.581, 1.180] | null | 0.0000 | null / null | pass | throughput guard fail |
-| Series 3 middle / 64 KiB | N3a / portable A725 | 36.824 | 8.926 | 0.702 [0.651, 0.720] | null | 1.0000 | null / null | pass | replay bound pass |
-| Series 3 middle / 64 KiB | N3b / portable A725 | 204.417 | 49.548 | 3.837 [3.816, 3.879] | null | 0.0000 | null / null | pass | preliminary |
-| Series 3 end / 64 KiB | N3a / portable A725 | 29.010 | 7.032 | 0.952 [0.867, 1.185] | null | 1.0000 | null / null | pass | replay bound pass |
-| Series 3 end / 64 KiB | N3b / portable A725 | 216.935 | 52.589 | 7.122 [4.125, 7.197] | null | 0.0000 | null / null | pass | preliminary |
-| Series 4 transitions / 64 KiB | N3a / portable A725 | 34.410 | 14.337 | 0.878 [0.864, 0.946] | null | 1.0000 | null / null | pass | throughput guard fail |
-| Series 4 transitions / 64 KiB | N3b / portable A725 | 26.358 | 10.983 | 0.672 [0.662, 0.732] | null | 0.0000 | null / null | pass | throughput guard fail |
-| Series 4 adversarial / 64 KiB | N3a / portable A725 | 9.403 | 2.944 | 0.889 [0.848, 1.239] | null | 1.0000 | null / null | pass | replay bound pass |
-| Series 4 adversarial / 64 KiB | N3b / portable A725 | 12.172 | 3.811 | 1.212 [1.156, 1.514] | null | 0.0000 | null / null | pass | preliminary |
+$$r_{t,c}=\frac{\text{elapsed}_{R,t,c}}{\text{elapsed}_{V,t,c}}.$$
 
-The equal-weight geometric mean across these six screening cells is **0.698×** for N3a (95% CI 0.672–0.751) and **1.635×** for N3b (1.568–1.662). This aggregate is dominated by synthetic late-edit gains and is not a deployment or held-out claim. N3b still fails the 95%-of-R guard on series-3 begin and series-4 transitions. Short-request and p99 latency guards, production-cache cells, `math-latex`, 15 final trial pairs, and native X925 measurements are unmeasured.
+The report distinguishes two different aggregates that were previously conflated:
 
-### Adversarial volume under doubling
+$$\text{median-of-trial-geomeans}=\operatorname{median}_t\exp\left(\sum_c w_c\log r_{t,c}\right),$$
 
-`nfc3-volumes.log` records every size. Selected rows:
+$$\text{geomean-of-median-ratios}=\exp\left(\sum_c w_c\log\operatorname{median}_t r_{t,c}\right).$$
 
-| Raw bytes | N3a replayed | N3b reclassified | N3b exact repair input |
-|---:|---:|---:|---:|
-| 1,023 | 1,023 | 499 | 27 |
-| 4,095 | 4,095 | 2,031 | 33 |
-| 65,535 | 65,535 | 32,743 | 45 |
-| 262,143 | 262,143 | 131,043 | 51 |
-| 1,048,575 | 1,048,575 | 524,255 | 57 |
+Weights are $w_c=1/6$. Each bootstrap sample selects **whole trial pairs with replacement**, retaining every corpus and control in each selected pair. The interval uses 10,000 samples and seed 20261214. Per-trial ratios and absolute R observations are included in every summary cell.
 
-N3b reclassifies the single final long pre-token once; earlier noncomposing marks do not repeatedly walk that prefix. Exact repair input grows only with the number of chunk-boundary marks.
+## §8.2 measurements
 
-### Assembly inspection
+Absolute throughputs below are medians. Candidate ratios are medians of paired trial ratios, not ratios of the displayed medians. `null` means unmeasured.
 
-The final AArch64 image retains a 192-byte frame in `matchQwenObserved`, with result and callee-saved spills across the ordered grammar cascade. `letterRunEndObserved` has a 96-byte frame and substantial register pressure. No per-lane scalarization of the 16-byte candidate mask was observed; the scalar Unicode fallback still performs its expected category searches. Duplicate vector-load elimination and spill reduction remain optimization work, not a claimed win.
+| Cell | R MB/s | S_N2 MB/s | No-probe MB/s | Replay-only MB/s | N3a MB/s | N3b MB/s | N3a ratio [95% CI] | N3b ratio [95% CI] | p99 / extra bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| English / 512 KiB | 72.349 | 82.431 | 18.870 | 20.992 | 88.348 | 94.575 | 1.105 [0.932, 3.241] | 1.106 [0.990, 2.883] | null / null |
+| Series 3 begin / 64 KiB | 241.836 | 40.911 | 36.387 | 37.354 | 41.682 | 209.071 | 0.174 [0.161, 0.285] | 0.872 [0.528, 1.343] | null / null |
+| Series 3 middle / 64 KiB | 50.818 | 35.916 | 35.914 | 34.517 | 35.082 | 191.133 | 0.691 [0.557, 0.762] | 3.830 [3.416, 4.397] | null / null |
+| Series 3 end / 64 KiB | 28.811 | 36.606 | 33.117 | 37.126 | 32.409 | 242.490 | 1.178 [1.022, 1.365] | 8.232 [8.118, 8.817] | null / null |
+| Series 4 transitions / 64 KiB | 33.968 | 33.583 | 23.162 | 34.107 | 31.100 | 24.371 | 0.930 [0.851, 0.988] | 0.740 [0.652, 0.756] | null / null |
+| Series 4 adversarial / 64 KiB | 9.577 | 9.430 | 9.177 | 9.452 | 9.665 | 11.580 | 0.963 [0.932, 1.088] | 1.208 [1.139, 1.326] | null / null |
+
+All rows have exact ID parity. Replay and repair counters are linked to the same raw records. N3a replay is zero on clear English and one full unit on each changed synthetic unit. N3b replay remains zero; its repair and attempted-rescan volumes are recorded separately.
+
+### Per-trial candidate ratios
+
+All five final trials were retained, including the English trial-5 outlier; no observations were excluded after inspection.
+
+| Cell | N3a trials 1–5 | N3b trials 1–5 |
+|---|---|---|
+| English | 0.932 / 0.989 / 1.153 / 1.105 / 3.241 | 1.106 / 0.990 / 1.141 / 0.991 / 2.883 |
+| Series 3 begin | 0.161 / 0.285 / 0.172 / 0.213 / 0.174 | 0.847 / 1.343 / 0.528 / 1.179 / 0.872 |
+| Series 3 middle | 0.691 / 0.557 / 0.686 / 0.762 / 0.731 | 3.416 / 4.081 / 3.653 / 3.830 / 4.397 |
+| Series 3 end | 1.108 / 1.179 / 1.178 / 1.365 / 1.022 | 8.232 / 8.221 / 8.817 / 8.340 / 8.118 |
+| Series 4 transitions | 0.879 / 0.930 / 0.988 / 0.851 / 0.960 | 0.743 / 0.682 / 0.740 / 0.652 / 0.756 |
+| Series 4 adversarial | 0.932 / 0.934 / 1.009 / 0.963 / 1.088 | 1.170 / 1.208 / 1.251 / 1.139 / 1.326 |
+
+| Variant | Median of trial geomeans [95% CI] | Geomean of median ratios |
+|---|---:|---:|
+| R | 1.000 [1.000, 1.000] | 1.000 |
+| S_N2 | 0.751 [0.706, 0.796] | 0.711 |
+| N3a no-probe | 0.535 [0.502, 0.569] | 0.513 |
+| N3a replay-only | 0.588 [0.567, 0.647] | 0.582 |
+| **N3a** | **0.737 [0.704, 0.815]** | **0.721** |
+| **N3b** | **1.740 [1.669, 1.947]** | **1.734** |
+
+The earlier `0.698/1.635` values were medians of per-trial aggregates, whereas `0.6775/1.6166` were geometric means of published median ratios. They are different statistics, not interchangeable arithmetic. The new table reports both explicitly; values changed because production kernels, stronger repair certificates, and retained scratch are now measured.
+
+## Anomaly reconciliation
+
+### Beginning-edit N3a
+
+The beginning-edit result is not a long-prefix rollback effect. N3a processed almost no optimistic prefix, but its design still replays exact NFC and the scanner over the **whole 64 KiB unit**. The matched beginning-edit controls agree: S_N2 is 0.169× R, replay-only 0.165×, probe-disabled forced replay 0.147×, and full N3a 0.174×. Thus the fixed staged/replay work, not speculative prefix length, accounts for the cliff. Clear English has zero replay and N3a is 1.105× R; it is not evidence for a “clear-document overhead” rejection theory.
+
+### N3b reference sensitivity
+
+N3b absolute throughput rises from 209.071 MB/s for a beginning edit to 242.490 MB/s for an end edit: a **16.0%** increase. Over the same cells, R falls from 241.836 to 28.811 MB/s, an **8.39×** sensitivity. The N3b/R ratio consequently rises from 0.872 to 8.232, about **9.44×**. Most of the apparent relative gain is therefore reference-path sensitivity, not a corresponding candidate execution speedup. R's existing identity proof can scan a long unresolved suffix before a late mismatch, while an early mismatch exits that proof earlier. The absolute R, S_N2, and candidate rows are all published so this distinction remains visible.
+
+No causal claim beyond these matched observations is made. The aggregate remains synthetic-heavy and is not a natural-corpus deployment estimate.
 
 ## Decisions
 
-| Variant | Decision on A725 | Evidence and fallback |
+| Variant | Decision on A725 | Evidence |
 |---|---|---|
-| N3a | **reject** | Correct and bounded, but the six-cell aggregate is 0.698× R and every actual edit replays the full unit. Keep the existing staged R path. Re-evaluate only with a materially better joint checkpoint and native production kernels. |
-| N3b | **experimental** | Correctness and replay/repair bounds pass, and localized repair is promising on middle/late edits. However, natural English is inconclusive, series-3 begin and dense transitions miss the throughput guard, production N1/N2 integration is pending, and memory/latency/native gates are incomplete. Do not enable by default. |
+| **N3a** | **reject** | Correct and bounded, but the screening aggregate is 0.737× R. Beginning/middle edits expose full-unit replay cost; clear English alone does not justify the rejection or promotion. Keep R. |
+| **N3b** | **experimental** | Production-kernel correctness, partitions, joins, transactions, and zero-post-reserve-allocation checks pass. Late-edit repair is promising, but beginning edits and dense transitions miss guards, English is inconclusive, and natural-corpus/p99/native-X925 qualification is pending. Do not enable by default. |
 
-N1 and N2 decisions belong to Agent A; this report does not infer them from the scalar test stub. The simplest safe fallback for both N3 variants is the unchanged production localized NFC path. No performance dispatch was enabled. Cycle attribution across normalization, scanner, and BPE was not collected; the remaining dominant stage is therefore **unmeasured**.
+The simplest safe fallback for both is unchanged production R. The full 15-pair natural-corpus held-out protocol, short-request and p99 guards, production-cache cells, and native X925 evaluation remain pending as allowed for retaining this research-only result.
 
 ## Reproduction
 
@@ -111,33 +135,35 @@ N1 and N2 decisions belong to Agent A; this report does not infer them from the 
 cd /home/mfuntowicz/workspace/zztok-rd/nfc3
 bash tools/unicode-data/fetch.sh
 
-# Targeted correctness filters (no repo-wide build/test step).
+# Targeted N1/N2/N3 correctness filters; no repo-wide gate or formatter.
 for filter in \
-  'flat truth' 'N1 collisions' 'scalar segmentation' \
-  'every NormalizationTest row' 'random partitions' \
-  'committed normalized' 'invalid UTF-8 rolls back' \
-  'N3' 'Qwen added-token' 'long combining' \
-  'workspace reuse' 'alignment uses'
+  'production N1 N2 match' 'nfc_ucd_five_columns' \
+  'N3 fused variants match every official' \
+  'N3 variants match every official' 'N3 fused one-byte' \
+  'seeded N3' 'N3 fused guard-page' 'forced production backends' \
+  'adjacent edits' 'failed joins' 'chunked invalid' \
+  'exact expansion scratch' 'Qwen failed joins' \
+  'Qwen added-token joins' 'concurrent N3 workers' \
+  'Qwen fast path' 'golden JSONL fixtures match encode ids' \
+  'NFC borrowing matches'
 do
   ~/.zig/latest/zig test src/nfc3_test_runner.zig \
     -OReleaseFast --test-filter "$filter" || exit
 done
 
-~/.zig/latest/zig build-exe -OReleaseFast \
-  --dep zztok \
-  -Mroot=tools/nfc3_bench_runner.zig \
-  -Mzztok=src/root.zig \
-  -femit-bin=/tmp/nfc3_bench_final
+~/.zig/latest/zig build-exe -OReleaseFast -mcpu=baseline \
+  --dep zztok -Mroot=tools/nfc3_bench_runner.zig \
+  -Mzztok=src/root.zig -lc -femit-bin=/tmp/nfc3_bench_integrated
 
-mkdir -p /tmp/zztok-bench-runs
 for trial in 1 2 3 4 5; do
   /home/mfuntowicz/workspace/zztok-rd/bench-lock.sh \
-    taskset -c 0 /tmp/nfc3_bench_final \
-    --quick --trial "$trial" \
-    2>"/tmp/zztok-bench-runs/nfc3-final-trial${trial}.jsonl" || exit
+    taskset -c 0 /tmp/nfc3_bench_integrated --quick --trial "$trial" \
+    2>"/tmp/zztok-bench-runs/nfc3-integrated-trial${trial}.jsonl" || exit
 done
+cat /tmp/zztok-bench-runs/nfc3-integrated-trial{1,2,3,4,5}.jsonl \
+  > nfc3-results.jsonl
 
-~/.zig/latest/zig test src/nfc3_test_runner.zig \
-  -OReleaseFast --test-filter 'adversarial replay' \
-  2>nfc3-volumes.log
+~/.zig/latest/zig build-exe -OReleaseFast \
+  tools/nfc3_summary.zig -femit-bin=/tmp/nfc3_summary
+/tmp/nfc3_summary nfc3-results.jsonl nfc3-summary.json
 ```

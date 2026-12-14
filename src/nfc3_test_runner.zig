@@ -38,10 +38,15 @@ pub export fn zztok_kernel_classify_sve2(
 }
 
 test {
+    _ = @import("unicode/nfc_scan.zig");
+    _ = @import("unicode/nfc_pages.zig");
+    _ = @import("unicode/nfc_regression.zig");
     _ = @import("unicode/nfc_test_truth.zig");
     _ = @import("unicode/nfc_segment.zig");
     _ = @import("unicode/nfc_repair.zig");
     _ = @import("unicode/nfc_model_test.zig");
     _ = @import("encode/scanner.zig");
     _ = @import("encode/scanner_simd.zig");
+    _ = @import("encode/encode.zig");
+    _ = @import("model/worker.zig");
 }

@@ -9,9 +9,10 @@ const bpe = @import("../encode/bpe.zig");
 const scanner = @import("../encode/scanner.zig");
 const nfc = @import("nfc.zig");
 const nfc_repair = @import("nfc_repair.zig");
-const test_truth = @import("nfc_test_truth.zig");
-
-const TestWorkspace = nfc_repair.Workspace(test_truth.Candidate, test_truth.Truth);
+const TestWorkspace = nfc_repair.Workspace(
+    nfc_repair.FusedCandidate,
+    nfc_repair.FusedAttention,
+);
 
 const TestEncoder = struct {
     model: *const model_module.Model,
@@ -22,12 +23,12 @@ const TestEncoder = struct {
 
     fn init(
         model: *const model_module.Model,
-        candidate: *const test_truth.Candidate,
-        truth: *const test_truth.Truth,
+        candidate: *const nfc_repair.FusedCandidate,
+        attention: *const nfc_repair.FusedAttention,
     ) TestEncoder {
         return .{
             .model = model,
-            .workspace = TestWorkspace.init(candidate, truth),
+            .workspace = TestWorkspace.init(candidate, attention),
         };
     }
 
@@ -44,6 +45,16 @@ const TestEncoder = struct {
         text: []const u8,
         mode: nfc_repair.Mode,
     ) ![]const u32 {
+        return self.encodeOptions(allocator, text, mode, .{});
+    }
+
+    fn encodeOptions(
+        self: *TestEncoder,
+        allocator: std.mem.Allocator,
+        text: []const u8,
+        mode: nfc_repair.Mode,
+        options: nfc_repair.Options,
+    ) ![]const u32 {
         if (self.model.normalizer != .nfc) return error.Unsupported;
         if (self.model.grammar != .gpt2_split_byte_level) return error.Unsupported;
         self.ids.clearRetainingCapacity();
@@ -54,12 +65,12 @@ const TestEncoder = struct {
         var gap_start: usize = 0;
         for (self.events.items) |event| {
             if (event.start > gap_start) {
-                try self.encodeGap(allocator, text[gap_start..event.start], mode);
+                try self.encodeGap(allocator, text[gap_start..event.start], mode, options);
             }
             try self.ids.append(allocator, event.id);
             gap_start = event.end;
         }
-        if (gap_start < text.len) try self.encodeGap(allocator, text[gap_start..], mode);
+        if (gap_start < text.len) try self.encodeGap(allocator, text[gap_start..], mode, options);
         return self.ids.items;
     }
 
@@ -68,10 +79,11 @@ const TestEncoder = struct {
         allocator: std.mem.Allocator,
         gap: []const u8,
         mode: nfc_repair.Mode,
+        options: nfc_repair.Options,
     ) !void {
-        const result = try self.workspace.split(allocator, gap, mode, .{
-            .input_validated = true,
-        });
+        var gap_options = options;
+        gap_options.input_validated = true;
+        const result = try self.workspace.split(allocator, gap, mode, gap_options);
 
         // Every model test also checks normalized bytes and exact pre-token spans,
         // rather than allowing a coincidental ID match to hide an NFC error.
@@ -145,12 +157,12 @@ test "Qwen added-token joins, wrappers, IDs, and output buffer policy match" {
     const allocator = std.testing.allocator;
     const model = try compileModel(allocator);
     defer model.deinit();
-    var truth = try test_truth.Truth.init(allocator);
-    defer truth.deinit(allocator);
-    const candidate = test_truth.Candidate.init(&truth);
+    const candidate = nfc_repair.FusedCandidate.auto();
+    const attention: nfc_repair.FusedAttention = .{};
+    try attention.validate();
     var worker = try worker_module.Worker.init(model, .{ .cache_capacity = 4 });
     defer worker.deinit();
-    var encoder = TestEncoder.init(model, &candidate, &truth);
+    var encoder = TestEncoder.init(model, &candidate, &attention);
     defer encoder.deinit(allocator);
 
     const inputs = [_][]const u8{
@@ -193,14 +205,40 @@ test "Qwen added-token joins, wrappers, IDs, and output buffer policy match" {
     try expectModelParity(allocator, &worker, &encoder, "e\u{0301}<|im_end|>");
 }
 
+test "Qwen failed joins never duplicate IDs after earlier repairs" {
+    const allocator = std.testing.allocator;
+    const model = try compileModel(allocator);
+    defer model.deinit();
+    const candidate = nfc_repair.FusedCandidate.auto();
+    const attention: nfc_repair.FusedAttention = .{};
+    try attention.validate();
+    var worker = try worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    defer worker.deinit();
+    var encoder = TestEncoder.init(model, &candidate, &attention);
+    defer encoder.deinit(allocator);
+    const input = "e\u{0301} + 12345 + abc + x\u{0315}\u{0300} + 67890 + def + " ++
+        "\u{0344} + 24680 + ghi + \u{212B} + 13579 + jkl + A\u{030A} done";
+    var expected: std.ArrayList(u32) = .empty;
+    defer expected.deinit(allocator);
+    try worker.encodeAppend(input, &expected);
+    for (0..4) |_| {
+        const actual = try encoder.encodeOptions(allocator, input, .n3b, .{
+            .join_failure_after = 1,
+        });
+        try std.testing.expectEqualSlices(u32, expected.items, actual);
+        try std.testing.expectEqual(@as(usize, 1), encoder.workspace.stats.scanner_fallbacks);
+        worker.reset();
+    }
+}
+
 test "reserve exhaustion rolls back and subsequent N3 encode is deterministic" {
     const allocator = std.testing.allocator;
     const model = try compileModel(allocator);
     defer model.deinit();
-    var truth = try test_truth.Truth.init(allocator);
-    defer truth.deinit(allocator);
-    const candidate = test_truth.Candidate.init(&truth);
-    var encoder = TestEncoder.init(model, &candidate, &truth);
+    const candidate = nfc_repair.FusedCandidate.auto();
+    const attention: nfc_repair.FusedAttention = .{};
+    try attention.validate();
+    var encoder = TestEncoder.init(model, &candidate, &attention);
     defer encoder.deinit(allocator);
     const input = "prefix e\u{0301} middle \u{0344} suffix";
     const expected = try encoder.encode(allocator, input, .n3b);
@@ -219,8 +257,8 @@ test "reserve exhaustion rolls back and subsequent N3 encode is deterministic" {
 
 const ThreadJob = struct {
     model: *const model_module.Model,
-    candidate: *const test_truth.Candidate,
-    truth: *const test_truth.Truth,
+    candidate: *const nfc_repair.FusedCandidate,
+    attention: *const nfc_repair.FusedAttention,
     input: []const u8,
     mode: nfc_repair.Mode,
     ids: []u32 = &.{},
@@ -229,7 +267,7 @@ const ThreadJob = struct {
 
 fn runThreadJob(job: *ThreadJob) void {
     const allocator = std.heap.page_allocator;
-    var encoder = TestEncoder.init(job.model, job.candidate, job.truth);
+    var encoder = TestEncoder.init(job.model, job.candidate, job.attention);
     defer encoder.deinit(allocator);
     const ids = encoder.encode(allocator, job.input, job.mode) catch |err| {
         job.failure = err;
@@ -245,10 +283,10 @@ test "concurrent N3 workers sharing one immutable model are deterministic" {
     const allocator = std.testing.allocator;
     const model = try compileModel(allocator);
     defer model.deinit();
-    var truth = try test_truth.Truth.init(allocator);
-    defer truth.deinit(allocator);
-    const candidate = test_truth.Candidate.init(&truth);
-    var reference = TestEncoder.init(model, &candidate, &truth);
+    const candidate = nfc_repair.FusedCandidate.auto();
+    const attention: nfc_repair.FusedAttention = .{};
+    try attention.validate();
+    var reference = TestEncoder.init(model, &candidate, &attention);
     defer reference.deinit(allocator);
     const first_input = "e\u{0301}<|im_start|>x\u{0315}\u{0300}";
     const second_input = "clean \u{2713}\u{1F600}<tool_call>A\u{030A}";
@@ -260,10 +298,10 @@ test "concurrent N3 workers sharing one immutable model are deterministic" {
     defer allocator.free(expected_second_copy);
 
     var jobs = [_]ThreadJob{
-        .{ .model = model, .candidate = &candidate, .truth = &truth, .input = first_input, .mode = .n3a },
-        .{ .model = model, .candidate = &candidate, .truth = &truth, .input = first_input, .mode = .n3b },
-        .{ .model = model, .candidate = &candidate, .truth = &truth, .input = second_input, .mode = .n3a },
-        .{ .model = model, .candidate = &candidate, .truth = &truth, .input = second_input, .mode = .n3b },
+        .{ .model = model, .candidate = &candidate, .attention = &attention, .input = first_input, .mode = .n3a },
+        .{ .model = model, .candidate = &candidate, .attention = &attention, .input = first_input, .mode = .n3b },
+        .{ .model = model, .candidate = &candidate, .attention = &attention, .input = second_input, .mode = .n3a },
+        .{ .model = model, .candidate = &candidate, .attention = &attention, .input = second_input, .mode = .n3b },
     };
     var threads: [jobs.len]std.Thread = undefined;
     for (&threads, &jobs) |*thread, *job| {

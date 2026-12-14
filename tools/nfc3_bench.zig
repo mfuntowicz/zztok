@@ -1,20 +1,20 @@
-// Test-only N3 end-to-end benchmark using the independent UCD stub.
+// Research-only N3 end-to-end benchmark using production N1/N2 kernels.
 // Run through tools/nfc3_bench_runner.zig so standalone SIMD tier symbols are linked.
 
 const std = @import("std");
 const zztok = @import("zztok");
 
-const Truth = zztok.nfc_test_truth.Truth;
-const Candidate = zztok.nfc_test_truth.Candidate;
-const Workspace = zztok.nfc_repair.Workspace(Candidate, Truth);
+const Candidate = zztok.nfc_repair.FusedCandidate;
+const Attention = zztok.nfc_repair.FusedAttention;
+const Workspace = zztok.nfc_repair.Workspace(Candidate, Attention);
 const Mode = zztok.nfc_repair.Mode;
-const Variant = enum { R, N3a, N3b };
+const Variant = enum { R, S_N2, N3a_no_probe, N3a_replay, N3a, N3b };
 
 const fixture_digest = "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42";
 const ucd_digest = "bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6";
 
 const Options = struct {
-    revision: []const u8 = "11d521646f53acdb1b70ba53964e8041f80c48c99e745fbb1e5045886ea225ed-dirty",
+    revision: []const u8 = "067fa37c36a89f6121b5151895b27ff54e77a4abd0e5196f969acac7d81f5966-dirty",
     corpus_path: []const u8 = "fixtures/english.txt",
     trial_pair: u32 = 0,
     quick: bool = false,
@@ -28,11 +28,11 @@ const N3Encoder = struct {
     fn init(
         worker: *zztok.worker.Worker,
         candidate: *const Candidate,
-        truth: *const Truth,
+        attention: *const Attention,
     ) N3Encoder {
         return .{
             .worker = worker,
-            .workspace = Workspace.init(candidate, truth),
+            .workspace = Workspace.init(candidate, attention),
         };
     }
 
@@ -46,6 +46,16 @@ const N3Encoder = struct {
         text: []const u8,
         mode: Mode,
     ) !usize {
+        return self.encodeOptions(allocator, text, mode, .{});
+    }
+
+    fn encodeOptions(
+        self: *N3Encoder,
+        allocator: std.mem.Allocator,
+        text: []const u8,
+        mode: Mode,
+        options: zztok.nfc_repair.Options,
+    ) !usize {
         self.stats = .{};
         self.worker.ids_scratch.clearRetainingCapacity();
         _ = try zztok.scanner.validateUtf8WithAsciiProof(text, true);
@@ -58,12 +68,12 @@ const N3Encoder = struct {
         var gap_start: usize = 0;
         for (self.worker.added_events.items) |event| {
             if (event.start > gap_start) {
-                try self.encodeGap(allocator, text[gap_start..event.start], mode);
+                try self.encodeGap(allocator, text[gap_start..event.start], mode, options);
             }
             try self.worker.ids_scratch.append(allocator, event.id);
             gap_start = event.end;
         }
-        if (gap_start < text.len) try self.encodeGap(allocator, text[gap_start..], mode);
+        if (gap_start < text.len) try self.encodeGap(allocator, text[gap_start..], mode, options);
         return self.worker.ids_scratch.items.len;
     }
 
@@ -72,10 +82,11 @@ const N3Encoder = struct {
         allocator: std.mem.Allocator,
         gap: []const u8,
         mode: Mode,
+        options: zztok.nfc_repair.Options,
     ) !void {
-        const result = try self.workspace.split(allocator, gap, mode, .{
-            .input_validated = true,
-        });
+        var gap_options = options;
+        gap_options.input_validated = true;
+        const result = try self.workspace.split(allocator, gap, mode, gap_options);
         self.stats.add(result.stats);
         // The result's repaired storage remains alive until the established BPE
         // consumer has materialized every ID.
@@ -83,6 +94,76 @@ const N3Encoder = struct {
             self.worker,
             result.bytes,
             result.splits,
+        );
+    }
+};
+
+const StagedEncoder = struct {
+    worker: *zztok.worker.Worker,
+    candidate: *const Candidate,
+    attention: *const Attention,
+    normalized: std.ArrayList(u8) = .empty,
+    splits: std.ArrayList(zztok.scanner.Split) = .empty,
+
+    fn init(
+        worker: *zztok.worker.Worker,
+        candidate: *const Candidate,
+        attention: *const Attention,
+    ) StagedEncoder {
+        return .{ .worker = worker, .candidate = candidate, .attention = attention };
+    }
+
+    fn deinit(self: *StagedEncoder, allocator: std.mem.Allocator) void {
+        self.splits.deinit(allocator);
+        self.normalized.deinit(allocator);
+    }
+
+    fn encode(self: *StagedEncoder, allocator: std.mem.Allocator, text: []const u8) !usize {
+        self.worker.ids_scratch.clearRetainingCapacity();
+        _ = try zztok.scanner.validateUtf8WithAsciiProof(text, true);
+        self.worker.added_events.clearRetainingCapacity();
+        try self.worker.added_matcher.scan(allocator, text, &self.worker.added_events);
+        var gap_start: usize = 0;
+        for (self.worker.added_events.items) |event| {
+            if (event.start > gap_start) {
+                try self.encodeGap(allocator, text[gap_start..event.start]);
+            }
+            try self.worker.ids_scratch.append(allocator, event.id);
+            gap_start = event.end;
+        }
+        if (gap_start < text.len) try self.encodeGap(allocator, text[gap_start..]);
+        return self.worker.ids_scratch.items.len;
+    }
+
+    fn encodeGap(self: *StagedEncoder, allocator: std.mem.Allocator, gap: []const u8) !void {
+        self.normalized.clearRetainingCapacity();
+        self.splits.clearRetainingCapacity();
+        var attention_found = false;
+        var cursor: usize = 0;
+        while (self.candidate.nextCandidate(gap, cursor)) |offset| {
+            const scalar = try zztok.nfc_pages.decodeAt(gap, offset);
+            if (self.attention.contains(scalar)) {
+                attention_found = true;
+                break;
+            }
+            cursor = offset + 1;
+        }
+        if (attention_found) {
+            try zztok.nfc.nfc(allocator, gap, &self.normalized);
+        } else {
+            try self.normalized.appendSlice(allocator, gap);
+        }
+        try zztok.scanner.splitWithGrammarOptions(
+            allocator,
+            self.normalized.items,
+            .qwen,
+            &self.splits,
+            .{ .use_simd = true },
+        );
+        try zztok.encode.encodeFusedRanges(
+            self.worker,
+            self.normalized.items,
+            self.splits.items,
         );
     }
 };
@@ -120,9 +201,9 @@ fn run(init: std.process.Init) !void {
     defer allocator.free(source);
     const model = try zztok.compile.compileFromJson(allocator, source);
     defer model.deinit();
-    var truth = try Truth.initWithIo(allocator, io);
-    defer truth.deinit(allocator);
-    const candidate = Candidate.init(&truth);
+    const candidate = Candidate.auto();
+    const attention: Attention = .{};
+    try attention.validate();
 
     var reference_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
     defer reference_worker.deinit();
@@ -130,10 +211,22 @@ fn run(init: std.process.Init) !void {
     defer n3a_worker.deinit();
     var n3b_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
     defer n3b_worker.deinit();
-    var n3a = N3Encoder.init(&n3a_worker, &candidate, &truth);
+    var n3a = N3Encoder.init(&n3a_worker, &candidate, &attention);
     defer n3a.deinit(allocator);
-    var n3b = N3Encoder.init(&n3b_worker, &candidate, &truth);
+    var n3b = N3Encoder.init(&n3b_worker, &candidate, &attention);
     defer n3b.deinit(allocator);
+    var staged_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer staged_worker.deinit();
+    var staged = StagedEncoder.init(&staged_worker, &candidate, &attention);
+    defer staged.deinit(allocator);
+    var no_probe_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer no_probe_worker.deinit();
+    var no_probe = N3Encoder.init(&no_probe_worker, &candidate, &attention);
+    defer no_probe.deinit(allocator);
+    var replay_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer replay_worker.deinit();
+    var replay = N3Encoder.init(&replay_worker, &candidate, &attention);
+    defer replay.deinit(allocator);
 
     var verification_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
     defer verification_worker.deinit();
@@ -141,10 +234,22 @@ fn run(init: std.process.Init) !void {
     defer verification_n3a_worker.deinit();
     var verification_n3b_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
     defer verification_n3b_worker.deinit();
-    var verification_n3a = N3Encoder.init(&verification_n3a_worker, &candidate, &truth);
+    var verification_n3a = N3Encoder.init(&verification_n3a_worker, &candidate, &attention);
     defer verification_n3a.deinit(allocator);
-    var verification_n3b = N3Encoder.init(&verification_n3b_worker, &candidate, &truth);
+    var verification_n3b = N3Encoder.init(&verification_n3b_worker, &candidate, &attention);
     defer verification_n3b.deinit(allocator);
+    var verification_staged_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer verification_staged_worker.deinit();
+    var verification_staged = StagedEncoder.init(&verification_staged_worker, &candidate, &attention);
+    defer verification_staged.deinit(allocator);
+    var verification_no_probe_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer verification_no_probe_worker.deinit();
+    var verification_no_probe = N3Encoder.init(&verification_no_probe_worker, &candidate, &attention);
+    defer verification_no_probe.deinit(allocator);
+    var verification_replay_worker = try zztok.worker.Worker.init(model, .{ .cache_capacity = 0 });
+    defer verification_replay_worker.deinit();
+    var verification_replay = N3Encoder.init(&verification_replay_worker, &candidate, &attention);
+    defer verification_replay.deinit(allocator);
 
     const english = try std.Io.Dir.cwd().readFileAlloc(
         io,
@@ -168,13 +273,15 @@ fn run(init: std.process.Init) !void {
     defer allocator.free(adversarial);
 
     const english_len = if (options.quick) @min(english.len, 512 * 1024) else english.len;
-    const series3_repetitions: usize = if (options.quick) 1 else 8;
+    const english_repetitions: usize = if (options.quick) 4 else 1;
+    const series3_repetitions: usize = if (options.quick) 16 else 8;
+    const adversarial_repetitions: usize = if (options.quick) 8 else 1;
     const workloads = [_]Workload{
         .{
             .name = "qwen35-english",
             .size_class = if (options.quick) "512KiB" else "complete-document",
             .bytes = validPrefix(english[0..english_len]),
-            .repetitions = 1,
+            .repetitions = english_repetitions,
         },
         .{ .name = "series3-begin", .size_class = "64KiB", .bytes = late_begin, .repetitions = series3_repetitions },
         .{ .name = "series3-middle", .size_class = "64KiB", .bytes = late_middle, .repetitions = series3_repetitions },
@@ -183,17 +290,22 @@ fn run(init: std.process.Init) !void {
             .name = "series4-transitions",
             .size_class = "64KiB",
             .bytes = transitions,
-            .repetitions = if (options.quick) 1 else 4,
+            .repetitions = if (options.quick) 8 else 4,
         },
         .{
             .name = "series4-adversarial",
             .size_class = if (options.quick) "64KiB" else "1MiB",
             .bytes = adversarial,
-            .repetitions = 1,
+            .repetitions = adversarial_repetitions,
         },
     };
 
-    const variants = [_]Variant{ .R, .N3a, .N3b };
+    const variants = [_]Variant{ .R, .S_N2, .N3a_no_probe, .N3a_replay, .N3a, .N3b };
+    const no_probe_options: zztok.nfc_repair.Options = .{
+        .probe_enabled = false,
+        .force_replay = true,
+    };
+    const replay_options: zztok.nfc_repair.Options = .{ .replay_only = true };
     for (workloads) |workload| {
         // Verification uses fresh scratch and is outside every timed region.
         const expected_ids = try encodeReference(&verification_worker, workload.bytes);
@@ -214,12 +326,43 @@ fn run(init: std.process.Init) !void {
             expected_copy,
             verification_n3b_worker.ids_scratch.items[0..n3b_ids],
         );
+        const staged_ids = try verification_staged.encode(allocator, workload.bytes);
+        try std.testing.expectEqualSlices(
+            u32,
+            expected_copy,
+            verification_staged_worker.ids_scratch.items[0..staged_ids],
+        );
+        const no_probe_ids = try verification_no_probe.encodeOptions(
+            allocator,
+            workload.bytes,
+            .n3a,
+            no_probe_options,
+        );
+        try std.testing.expectEqualSlices(
+            u32,
+            expected_copy,
+            verification_no_probe_worker.ids_scratch.items[0..no_probe_ids],
+        );
+        const replay_ids = try verification_replay.encodeOptions(
+            allocator,
+            workload.bytes,
+            .n3a,
+            replay_options,
+        );
+        try std.testing.expectEqualSlices(
+            u32,
+            expected_copy,
+            verification_replay_worker.ids_scratch.items[0..replay_ids],
+        );
 
         // Warm each timed worker only on disjoint data.
         const warmup = "disjoint warmup e\u{0301} \u{2713} <|im_start|>";
         _ = try encodeReference(&reference_worker, warmup);
         _ = try n3a.encode(allocator, warmup, .n3a);
         _ = try n3b.encode(allocator, warmup, .n3b);
+        _ = try staged.encode(allocator, warmup);
+        _ = try no_probe.encodeOptions(allocator, warmup, .n3a, no_probe_options);
+        _ = try replay.encodeOptions(allocator, warmup, .n3a, replay_options);
 
         const rotation = options.trial_pair % variants.len;
         for (0..variants.len) |offset| {
@@ -230,6 +373,27 @@ fn run(init: std.process.Init) !void {
             for (0..workload.repetitions) |_| {
                 const id_count = switch (variant) {
                     .R => try encodeReference(&reference_worker, workload.bytes),
+                    .S_N2 => try staged.encode(allocator, workload.bytes),
+                    .N3a_no_probe => blk: {
+                        const count = try no_probe.encodeOptions(
+                            allocator,
+                            workload.bytes,
+                            .n3a,
+                            no_probe_options,
+                        );
+                        stats.add(no_probe.stats);
+                        break :blk count;
+                    },
+                    .N3a_replay => blk: {
+                        const count = try replay.encodeOptions(
+                            allocator,
+                            workload.bytes,
+                            .n3a,
+                            replay_options,
+                        );
+                        stats.add(replay.stats);
+                        break :blk count;
+                    },
                     .N3a => blk: {
                         const count = try n3a.encode(allocator, workload.bytes, .n3a);
                         stats.add(n3a.stats);
@@ -244,6 +408,9 @@ fn run(init: std.process.Init) !void {
                 output_ids += id_count;
                 const output_pointer = switch (variant) {
                     .R => reference_worker.ids_scratch.items.ptr,
+                    .S_N2 => staged_worker.ids_scratch.items.ptr,
+                    .N3a_no_probe => no_probe_worker.ids_scratch.items.ptr,
+                    .N3a_replay => replay_worker.ids_scratch.items.ptr,
                     .N3a => n3a_worker.ids_scratch.items.ptr,
                     .N3b => n3b_worker.ids_scratch.items.ptr,
                 };
@@ -256,7 +423,7 @@ fn run(init: std.process.Init) !void {
                 .output_ids = output_ids,
                 .stats = stats,
             };
-            try printRecord(options, workload, variant, result);
+            try printRecord(options, workload, variant, result, candidate);
         }
     }
 }
@@ -284,6 +451,7 @@ fn printRecord(
     workload: Workload,
     variant: Variant,
     result: RunResult,
+    candidate: Candidate,
 ) !void {
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(workload.bytes, &digest, .{});
@@ -294,10 +462,15 @@ fn printRecord(
         @as(f64, @floatFromInt(result.elapsed_ns)) / 1_000_000.0;
     const backend = switch (variant) {
         .R => "production-localized-nfc",
-        .N3a, .N3b => "test-truth-scalar-nibble+fused-qwen-scanner",
+        .S_N2 => "production-nfc_scan+nfc_pages+staged-exact-nfc",
+        .N3a_no_probe => "observed-scanner-no-probe+forced-exact-replay",
+        .N3a_replay => "replay-only-exact-nfc+ordinary-scanner",
+        .N3a, .N3b => "production-nfc_scan+nfc_pages+fused-qwen-scanner",
     };
     const fallback = switch (variant) {
-        .R => "none",
+        .R, .S_N2 => "none",
+        .N3a_no_probe => "probe-disabled-forced-replay",
+        .N3a_replay => "replay-only",
         .N3a => if (result.stats.staged_switches != 0) "unit-start-exact-replay" else "none",
         .N3b => if (result.stats.dense_fallbacks != 0)
             "dense-attention-exact"
@@ -309,13 +482,18 @@ fn printRecord(
     std.debug.print(
         "{{\"revision\":\"{s}\",\"variant\":\"{s}\",\"resolved_backend\":\"{s}\"," ++
             "\"ucd_digest\":\"{s}\",\"fixture_digest\":\"{s}\",\"manifest_digest\":\"{s}\"," ++
-            "\"cpu\":\"Cortex-A725\",\"vector_bytes\":16,\"cache_policy\":\"disabled\"," ++
+            "\"cpu\":\"Cortex-A725\",\"vector_bytes\":{d},\"nfc_scan_backend\":\"{s}\"," ++
+            "\"cache_policy\":\"disabled\"," ++
             "\"trial_pair\":{d},\"corpus\":\"{s}\",\"size_class\":\"{s}\"," ++
             "\"raw_bytes\":{d},\"output_ids\":{d},\"elapsed_ns\":{d},\"raw_mb_s\":{d:.6}," ++
             "\"parity\":true,\"fallback_reason\":\"{s}\",\"masks_reused\":{d}," ++
             "\"blocks_replayed\":{d},\"replayed_bytes\":{d},\"bytes_reclassified\":{d}," ++
             "\"normalized_output_bytes_written\":{d},\"scalar_decodes_avoided\":{d}," ++
-            "\"repair_interval_bytes\":{d},\"repair_window_count\":{d}}}\n",
+            "\"repair_interval_bytes\":{d},\"repair_window_count\":{d}," ++
+            "\"rescan_attempts\":{d},\"rescan_failures\":{d}," ++
+            "\"backward_scalar_inspections\":{d},\"fallback_traversals\":{d}," ++
+            "\"fallback_traversal_bytes\":{d},\"arena_bytes_high_water\":{d}," ++
+            "\"scratch_bytes_high_water\":{d}}}\n",
         .{
             options.revision,
             @tagName(variant),
@@ -323,6 +501,8 @@ fn printRecord(
             ucd_digest,
             fixture_digest,
             &manifest_hex,
+            candidate.kernel.vector_bytes,
+            @tagName(candidate.kernel.backend),
             options.trial_pair,
             workload.name,
             workload.size_class,
@@ -339,6 +519,13 @@ fn printRecord(
             result.stats.scalar_decodes_avoided,
             result.stats.repair_interval_bytes,
             result.stats.repair_window_count,
+            result.stats.rescan_attempts,
+            result.stats.rescan_failures,
+            result.stats.backward_scalar_inspections,
+            result.stats.fallback_traversals,
+            result.stats.fallback_traversal_bytes,
+            result.stats.arena_bytes_high_water,
+            result.stats.scratch_bytes_high_water,
         },
     );
 }
