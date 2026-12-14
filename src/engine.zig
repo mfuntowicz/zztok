@@ -68,7 +68,9 @@ pub fn fromBpeModel(
 ) !Engine {
     const worker = try allocator.create(worker_module.Worker);
     errdefer allocator.destroy(worker);
-    worker.* = try worker_module.Worker.init(model, .{});
+    // Compilation creates an implementation-owned control worker. Experimental
+    // dispatch is applied only when the caller configures its actual worker.
+    worker.* = try worker_module.Worker.init(model, .{ .bpe_kernel = .ranked });
     return .{ .bpe_byte_level = .{
         .model = model,
         .worker = worker,
@@ -82,16 +84,23 @@ pub fn configureWorker(
     cache_capacity: usize,
     backend: worker_module.Backend,
 ) !void {
-    if (backend == .neon) return error.Unsupported;
+    return configureWorkerWithOptions(engine, .{
+        .cache_capacity = cache_capacity,
+        .backend = backend,
+    });
+}
+
+pub fn configureWorkerWithOptions(
+    engine: *Engine,
+    options: worker_module.WorkerOptions,
+) !void {
+    if (options.backend == .neon) return error.Unsupported;
     switch (engine.*) {
         .bpe_byte_level => |bpe| {
             const model_allocator = bpe.model.allocator;
             const worker = try model_allocator.create(worker_module.Worker);
             errdefer model_allocator.destroy(worker);
-            worker.* = try worker_module.Worker.init(bpe.model, .{
-                .cache_capacity = cache_capacity,
-                .backend = backend,
-            });
+            worker.* = try worker_module.Worker.init(bpe.model, options);
             bpe.worker.deinit();
             model_allocator.destroy(bpe.worker);
             engine.* = .{ .bpe_byte_level = .{

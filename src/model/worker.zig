@@ -1,8 +1,10 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const model_module = @import("model.zig");
 const scanner = @import("../encode/scanner.zig");
 const added = @import("../encode/added.zig");
 const bpe = @import("../encode/bpe.zig");
+const bpe_proposal = @import("../encode/bpe_proposal.zig");
 const encode_pipeline = @import("../encode/encode.zig");
 const decode_pipeline = @import("../decode/decode.zig");
 const compiler = @import("../compiler/compile.zig");
@@ -14,6 +16,9 @@ pub const Backend = enum {
     scalar,
     neon,
 };
+
+pub const BpeKernel = bpe_proposal.Kernel;
+pub const PairCheck = bpe_proposal.PairCheck;
 
 pub const WorkerOptions = struct {
     cache_capacity: usize = 4096,
@@ -28,6 +33,10 @@ pub const WorkerOptions = struct {
     /// than 2x execution time at unfavorable boundaries, so retention is opt-in for
     /// workloads that measure a benefit.
     decode_scratch_bytes_max: usize = 0,
+    /// Null resolves ZZTOK_BPE_KERNEL once per worker, defaulting to ranked.
+    bpe_kernel: ?BpeKernel = null,
+    /// Null resolves ZZTOK_PAIR_CHECK once per worker, defaulting to reencode.
+    pair_check: ?PairCheck = null,
 };
 
 pub const EncodeError = error{
@@ -221,6 +230,39 @@ pub const thread_count_max: usize = 64;
 pub const BatchText = parallel.BatchText;
 pub const InitError = error{Unsupported} || std.mem.Allocator.Error || std.Thread.SpawnError;
 
+const EnvironmentLookup = *const fn (name: [*:0]const u8) callconv(.c) ?[*:0]const u8;
+var environment_lookup: ?EnvironmentLookup = null;
+
+/// C and executable adapters install process-environment lookup explicitly.
+/// Keeping it out of the core Worker preserves standalone Zig users that do
+/// not link libc; explicit WorkerOptions always take precedence either way.
+pub fn useProcessEnvironment() void {
+    if (!builtin.link_libc) return;
+    environment_lookup = std.c.getenv;
+}
+
+fn environmentValue(comptime name: [*:0]const u8) ?[]const u8 {
+    const lookup = environment_lookup orelse return null;
+    const value = lookup(name) orelse return null;
+    return std.mem.span(value);
+}
+
+fn resolveBpeKernel(configured: ?BpeKernel) InitError!BpeKernel {
+    if (configured) |kernel| return kernel;
+    const value = environmentValue("ZZTOK_BPE_KERNEL") orelse return .ranked;
+    if (std.mem.eql(u8, value, "ranked")) return .ranked;
+    if (std.mem.eql(u8, value, "propose")) return .propose;
+    return error.Unsupported;
+}
+
+fn resolvePairCheck(configured: ?PairCheck) InitError!PairCheck {
+    if (configured) |check| return check;
+    const value = environmentValue("ZZTOK_PAIR_CHECK") orelse return .reencode;
+    if (std.mem.eql(u8, value, "reencode")) return .reencode;
+    if (std.mem.eql(u8, value, "cached")) return .cached;
+    return error.Unsupported;
+}
+
 const ParallelLane = struct {
     worker: Worker,
     /// Ordered intra-text ranges. Whole-text batches instead accumulate in
@@ -322,6 +364,10 @@ pub const Worker = struct {
     batch_ids_scratch: std.ArrayList(u32),
     decode_scratch: decode_pipeline.Scratch,
     bpe_scratch: bpe.Scratch,
+    proposal: ?bpe_proposal.Proposal = null,
+    proposal_scratch: bpe_proposal.Scratch = .{},
+    bpe_kernel: BpeKernel = .ranked,
+    pair_check: PairCheck = .reencode,
     cache: ?PieceCache,
     /// Exact one-byte vocabulary ids avoid hashing and BPE setup in the encoder.
     single_byte_ids: [256]u32,
@@ -352,6 +398,8 @@ pub const Worker = struct {
         allocator: std.mem.Allocator,
         options: WorkerOptions,
     ) InitError!Worker {
+        const bpe_kernel = try resolveBpeKernel(options.bpe_kernel);
+        const pair_check = try resolvePairCheck(options.pair_check);
         const backend: Backend = switch (options.backend) {
             .auto, .scalar => .scalar,
             .neon => return error.Unsupported,
@@ -389,6 +437,19 @@ pub const Worker = struct {
             };
         };
         errdefer self.deinit();
+        self.bpe_kernel = bpe_kernel;
+        self.pair_check = pair_check;
+        if (bpe_kernel == .propose) {
+            if (try bpe_proposal.Proposal.build(allocator, model)) |proposal| {
+                self.proposal = proposal;
+                if (pair_check == .cached) {
+                    try self.proposal_scratch.initCache(
+                        allocator,
+                        bpe_proposal.pair_cache_capacity_default,
+                    );
+                }
+            }
+        }
         try self.setThreads(options.thread_count);
         return self;
     }
@@ -401,6 +462,8 @@ pub const Worker = struct {
         }
         if (self.cache) |*cache| cache.deinit();
         self.added_matcher.deinit(self.gpa);
+        if (self.proposal) |*proposal| proposal.deinit();
+        self.proposal_scratch.deinit(self.gpa);
         self.bpe_scratch.deinit(self.gpa);
         self.batch_ids_scratch.deinit(self.gpa);
         self.ids_scratch.deinit(self.gpa);
@@ -434,6 +497,7 @@ pub const Worker = struct {
             state.jobs.clearRetainingCapacity();
         }
         if (self.cache) |*cache| cache.reset();
+        self.proposal_scratch.clearPairCache();
         if (!self.normalization_arena.reset(.retain_capacity)) {
             const released = self.normalization_arena.reset(.free_all);
             std.debug.assert(released);
@@ -656,6 +720,33 @@ const CountingAllocator = struct {
         self.child.rawFree(memory, alignment, return_address);
     }
 };
+
+test "E4 worker proposal switch preserves ranked ids and default control" {
+    const merges = [_]model_module.Merge{
+        .{ .left_id = 'b', .right_id = 'c', .result_id = 256 },
+        .{ .left_id = 'a', .right_id = 'b', .result_id = 257 },
+    };
+    const model = try createTestModel(std.testing.allocator, &merges, &.{});
+    defer model.deinit();
+    var control = try Worker.init(model, .{
+        .cache_capacity = 0,
+        .bpe_kernel = .ranked,
+    });
+    defer control.deinit();
+    try std.testing.expect(control.proposal == null);
+    try expectEncodeIds(&control, "abc", &.{ 'a', 256 });
+
+    var proposed = try Worker.init(model, .{
+        .cache_capacity = 0,
+        .bpe_kernel = .propose,
+        .pair_check = .cached,
+    });
+    defer proposed.deinit();
+    try std.testing.expect(proposed.proposal != null);
+    try expectEncodeIds(&proposed, "abc", &.{ 'a', 256 });
+    proposed.reset();
+    try expectEncodeIds(&proposed, "abc", &.{ 'a', 256 });
+}
 
 fn testVocabString(pool: []const u8, offsets: []const u32, id: u32) []const u8 {
     return pool[offsets[id]..offsets[id + 1]];
@@ -1324,8 +1415,8 @@ test "one-slot collisions preserve outputs across retries and entry sizes" {
 
     var oversized: [129]u8 = @splat('q');
     const inputs = [_][]const u8{
-        "ab", "cd", "ab", "ef", "cd", "ab",
-        "a", "abc", "xy", "z", &oversized,
+        "ab", "cd",  "ab", "ef", "cd",       "ab",
+        "a",  "abc", "xy", "z",  &oversized,
     };
     for (inputs) |input| {
         var expected: [256]u32 = undefined;

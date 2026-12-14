@@ -57,6 +57,7 @@ pub export fn zztok_model_from_json(
     out_model: ?*?*ModelHandle,
 ) c_int {
     dispatch.initialize();
+    worker_module.useProcessEnvironment();
     const output = out_model orelse return ZZ_ERR_INVALID_ARG;
     output.* = null;
     const source = bytesInput(json, json_len) orelse return ZZ_ERR_INVALID_ARG;
@@ -65,7 +66,13 @@ pub export fn zztok_model_from_json(
         return mapCompileError(err);
     };
     // Model handles own no cache; each worker_new call applies its own capacity.
-    engine_module.configureWorker(&engine, 0, .auto) catch |err| {
+    // The model handle's internal worker is a control object. Only workers
+    // explicitly created by the caller engage the experimental environment.
+    engine_module.configureWorkerWithOptions(&engine, .{
+        .cache_capacity = 0,
+        .backend = .auto,
+        .bpe_kernel = .ranked,
+    }) catch |err| {
         engine_module.destroy(&engine);
         return mapWorkerInitError(err);
     };
@@ -134,6 +141,7 @@ pub export fn zztok_worker_new(
 ) c_int {
     const output = out_worker orelse return ZZ_ERR_INVALID_ARG;
     output.* = null;
+    worker_module.useProcessEnvironment();
     const handle_model = model orelse return ZZ_ERR_INVALID_ARG;
     // Explicit tier requests are best-effort pins on the process-wide dispatch
     // selection (see pinTier): effective when requested before the selection is

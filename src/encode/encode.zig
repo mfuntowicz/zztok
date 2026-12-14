@@ -481,9 +481,7 @@ fn encodeGap(
     // Whole-text ASCII validation proves that every gap is unchanged by NFC.
     // The comptime path reuses those bytes without inspection or arena work.
     // Other identity paths borrow the gap too; only changed NFC needs storage.
-    const normalized_bytes = if (comptime bypass_nfc) gap else switch (
-        worker.model.normalizer
-    ) {
+    const normalized_bytes = if (comptime bypass_nfc) gap else switch (worker.model.normalizer) {
         .nfc => try normalizeNfc(worker, gap, mode, context),
         .none, .identity => gap,
     };
@@ -793,7 +791,36 @@ fn encodePreTokenImpl(
 
     const first_new_id = destination.items.len;
     const bpe_start = profileNowFine(mode, context);
-    if (output_reserved) {
+    if (!ignore_merges and worker.bpe_kernel == .propose) {
+        if (worker.proposal) |*proposal| {
+            _ = try proposal.encode(
+                worker.gpa,
+                worker.model,
+                &worker.proposal_scratch,
+                &worker.bpe_scratch,
+                bytes,
+                destination,
+                worker.pair_check,
+                output_reserved,
+            );
+        } else if (output_reserved) {
+            try bpe.encodeReserved(
+                worker.gpa,
+                worker.model,
+                &worker.bpe_scratch,
+                bytes,
+                destination,
+            );
+        } else {
+            try bpe.encode(
+                worker.gpa,
+                worker.model,
+                &worker.bpe_scratch,
+                bytes,
+                destination,
+            );
+        }
+    } else if (output_reserved) {
         try bpe.encodeReserved(
             worker.gpa,
             worker.model,
