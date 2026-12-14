@@ -1,7 +1,0 @@
-resolved unigram_kernel=ac_outputs unigram_layout=ring kernel=ac_outputs_ring
-AC states=82672 failure_links=82671 output_links=81273 flat_output_entries=198832 max_output_list=8 shared_bytes=3306880
-RESULT variant=ac_ring trial=1 elapsed_ns=168866416 input_bytes=5247644 ids_emitted=1253263 mbps=31.075711 mismatches=0
-RESULT variant=ac_ring trial=2 elapsed_ns=149757215 input_bytes=5247644 ids_emitted=1253263 mbps=35.041010 mismatches=0
-RESULT variant=ac_ring trial=3 elapsed_ns=149180315 input_bytes=5247644 ids_emitted=1253263 mbps=35.176518 mismatches=0
-RESULT variant=ac_ring trial=4 elapsed_ns=147283014 input_bytes=5247644 ids_emitted=1253263 mbps=35.629662 mismatches=0
-RESULT variant=ac_ring trial=5 elapsed_ns=156348016 input_bytes=5247644 ids_emitted=1253263 mbps=33.563867 mismatches=0

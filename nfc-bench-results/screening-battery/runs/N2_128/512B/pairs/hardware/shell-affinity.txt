@@ -1,1 +1,0 @@
-pid 92634's current affinity list: 0-19

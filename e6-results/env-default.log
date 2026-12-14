@@ -1,1 +1,0 @@
-SMOKE kernel=current dominance=off ids_equal=true input_bytes=0 ac_input_bytes=0 certified_input_bytes=0

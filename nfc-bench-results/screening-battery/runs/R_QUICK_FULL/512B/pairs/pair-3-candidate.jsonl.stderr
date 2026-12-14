@@ -1,1 +1,0 @@
-bench_nfc variant=localized-R-variant resolved_backend=production-R-no-identity-no-islands trial_pair=3 diagnostic=false

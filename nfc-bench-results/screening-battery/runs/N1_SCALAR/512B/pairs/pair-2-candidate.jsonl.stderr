@@ -1,1 +1,0 @@
-bench_nfc variant=N1(scalar) resolved_backend=nfc_scan.scalar_nibble+production-R-unfused-prefilter trial_pair=2 diagnostic=false

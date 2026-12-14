@@ -1,2 +1,0 @@
-bench_nfc variant=N2(direct-bitmap) resolved_backend=nfc_scan.scalar_nibble+nfc_pages.direct+production-R-unfused-prefilter trial_pair=1 diagnostic=false
-bench_nfc: DispatchMismatch

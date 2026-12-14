@@ -1,4 +1,0 @@
-1/2 nfc3_test_runner.test_0...OK
-2/2 unicode.nfc_repair.test.exact expansion scratch is high-water retained with zero steady-state allocations...nfc3-resource arena_bytes_high_water=1886 scratch_bytes_high_water=2930 steady_state_allocations=0
-OK
-All 2 tests passed.

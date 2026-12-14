@@ -1,5 +1,0 @@
-pair=1	order=R,N2_DIRECT	cell=16-128B	reps=64
-pair=2	order=N2_DIRECT,R	cell=16-128B	reps=64
-pair=3	order=R,N2_DIRECT	cell=16-128B	reps=64
-pair=4	order=N2_DIRECT,R	cell=16-128B	reps=64
-pair=5	order=R,N2_DIRECT	cell=16-128B	reps=64

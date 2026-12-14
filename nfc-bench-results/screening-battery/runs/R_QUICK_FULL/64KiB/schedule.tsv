@@ -1,5 +1,0 @@
-pair=1	order=R,R_QUICK_FULL	cell=64KiB	reps=4
-pair=2	order=R_QUICK_FULL,R	cell=64KiB	reps=4
-pair=3	order=R,R_QUICK_FULL	cell=64KiB	reps=4
-pair=4	order=R_QUICK_FULL,R	cell=64KiB	reps=4
-pair=5	order=R,R_QUICK_FULL	cell=64KiB	reps=4

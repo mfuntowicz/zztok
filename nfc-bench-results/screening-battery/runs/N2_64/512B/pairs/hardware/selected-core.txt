@@ -1,4 +1,0 @@
-selected_cpu=0
-label=Cortex-A725
-midr=0x00000000410fd871
-logical_cpu=pid 91016's current affinity list: 0-19

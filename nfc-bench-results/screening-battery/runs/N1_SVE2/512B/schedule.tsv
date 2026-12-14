@@ -1,5 +1,0 @@
-pair=1	order=R,N1_SVE2	cell=512B	reps=32
-pair=2	order=N1_SVE2,R	cell=512B	reps=32
-pair=3	order=R,N1_SVE2	cell=512B	reps=32
-pair=4	order=N1_SVE2,R	cell=512B	reps=32
-pair=5	order=R,N1_SVE2	cell=512B	reps=32

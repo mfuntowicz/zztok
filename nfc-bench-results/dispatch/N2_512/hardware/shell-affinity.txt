@@ -1,1 +1,0 @@
-pid 53644's current affinity list: 0-19

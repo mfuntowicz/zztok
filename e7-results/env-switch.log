@@ -1,7 +1,0 @@
-E7 ordinary=31855 raw=2 eligible=2 proven=2 unsupported=0 audit_bytes=132864 masked_states=82672 masked_bytes=3306880 compact_states=82671 compact_bytes=4713266
-resolved unigram_kernel=ac_outputs unigram_layout=full dominance=certified dominance_layout=compact dominance_guard=off
-RESULT variant=selected trial=1 elapsed_ns=187778099 input_bytes=5247644 ids_emitted=1253263 mbps=27.945985 mismatches=0
-RESULT variant=selected trial=2 elapsed_ns=182561599 input_bytes=5247644 ids_emitted=1253263 mbps=28.744512 mismatches=0
-RESULT variant=selected trial=3 elapsed_ns=181211099 input_bytes=5247644 ids_emitted=1253263 mbps=28.958734 mismatches=0
-RESULT variant=selected trial=4 elapsed_ns=186561898 input_bytes=5247644 ids_emitted=1253263 mbps=28.128166 mismatches=0
-RESULT variant=selected trial=5 elapsed_ns=166843599 input_bytes=5247644 ids_emitted=1253263 mbps=31.452474 mismatches=0

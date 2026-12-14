@@ -1,1 +1,0 @@
-pid 90511's current affinity list: 0-19

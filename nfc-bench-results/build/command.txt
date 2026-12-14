@@ -1,1 +1,0 @@
-tools/nfc_bench.sh build

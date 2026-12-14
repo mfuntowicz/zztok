@@ -1,1 +1,0 @@
-pid 95052's current affinity list: 0-19
