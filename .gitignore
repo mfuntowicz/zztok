@@ -34,3 +34,9 @@ hf-deploy/deploy.log
 /models/
 /DEV_BOOK.md
 tools/unicode-data/*.txt
+
+# experiment reports / measurement data (kept locally, not part of the library repo)
+docs/research/
+docs/nfc-experiments.md
+docs/stage02/
+docs/bert-comptime-results.md
