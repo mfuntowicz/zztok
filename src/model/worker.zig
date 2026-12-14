@@ -11,6 +11,13 @@ const compiler = @import("../compiler/compile.zig");
 const pool_module = @import("../threading/pool.zig");
 const parallel = @import("../encode/parallel.zig");
 const pair_rank_module = @import("index.zig");
+const root = @import("root");
+
+/// Standalone diagnostic roots can publish `zztok_enable_cache_stats = true`.
+/// Tests also collect counters; ordinary library and executable roots compile
+/// both the counter traffic and its storage out of the cache hot path.
+pub const enable_cache_stats = builtin.is_test or
+    (@hasDecl(root, "zztok_enable_cache_stats") and root.zztok_enable_cache_stats);
 
 pub const Backend = enum {
     auto,
@@ -50,6 +57,9 @@ pub const WorkerOptions = struct {
     bpe_kernel: ?BpeKernel = null,
     /// Null resolves ZZTOK_PAIR_CHECK once per worker, defaulting to reencode.
     pair_check: ?PairCheck = null,
+    /// Zero performs exact pair reencoding without a table. Positive capacities
+    /// must be powers of two and apply only when pair checking is cached.
+    pair_cache_capacity: usize = bpe_proposal.pair_cache_capacity_default,
     /// P5 variants remain opt-in until their qualification is recorded.
     p5_pair_lookup: P5PairLookup = .auto,
 };
@@ -86,6 +96,7 @@ pub const CacheStats = struct {
     lookups: u64 = 0,
     lookup_bytes: u64 = 0,
     hits: u64 = 0,
+    misses: u64 = 0,
     hit_bytes: u64 = 0,
     hit_ids: u64 = 0,
     insertions: u64 = 0,
@@ -94,6 +105,8 @@ pub const CacheStats = struct {
     // Bounds are 1-2, 3-4, 5-8, 9-16, and 17+ pretoken bytes.
     length_histogram: [5]u64 = @splat(0),
     hash_reuses: u64 = 0,
+    /// Pair probes reuse the proposal kernel's existing diagnostic counters.
+    pair: bpe_proposal.Stats = .{},
 };
 
 /// A direct-mapped cache owns one fixed-size table. Keys longer than 16 bytes
@@ -103,7 +116,8 @@ pub const CacheStats = struct {
 pub const PieceCache = struct {
     allocator: std.mem.Allocator,
     entries: []align(cache_entry_alignment) CacheEntry,
-    stats: ?*CacheStats = null,
+    stats: if (enable_cache_stats) ?*CacheStats else void =
+        if (enable_cache_stats) null else {},
     pending_hash: u64 = 0,
     pending_key_address: ?[*]const u8 = null,
     pending_key_len: usize = 0,
@@ -134,23 +148,28 @@ pub const PieceCache = struct {
     }
 
     pub fn get(self: *PieceCache, key: []const u8) ?[]const u32 {
-        if (self.stats) |stats| {
-            stats.lookups += 1;
-            stats.lookup_bytes += key.len;
-            const length_bucket: usize = if (key.len <= 2)
-                0
-            else if (key.len <= 4)
-                1
-            else if (key.len <= 8)
-                2
-            else if (key.len <= 16)
-                3
-            else
-                4;
-            stats.length_histogram[length_bucket] += 1;
+        if (comptime enable_cache_stats) {
+            if (self.stats) |stats| {
+                stats.lookups += 1;
+                stats.lookup_bytes += key.len;
+                const length_bucket: usize = if (key.len <= 2)
+                    0
+                else if (key.len <= 4)
+                    1
+                else if (key.len <= 8)
+                    2
+                else if (key.len <= 16)
+                    3
+                else
+                    4;
+                stats.length_histogram[length_bucket] += 1;
+            }
         }
         if (key.len > cache_key_bytes_max) {
             self.pending_key_address = null;
+            if (comptime enable_cache_stats) {
+                if (self.stats) |stats| stats.misses += 1;
+            }
             return null;
         }
         const hash = hashPreToken(key);
@@ -161,11 +180,15 @@ pub const PieceCache = struct {
             if (entry.key_len != key.len) break :found false;
             break :found std.mem.eql(u8, entry.key[0..entry.key_len], key);
         };
-        if (self.stats) |stats| {
-            if (found) {
-                stats.hits += 1;
-                stats.hit_bytes += key.len;
-                stats.hit_ids += entry.id_len;
+        if (comptime enable_cache_stats) {
+            if (self.stats) |stats| {
+                if (found) {
+                    stats.hits += 1;
+                    stats.hit_bytes += key.len;
+                    stats.hit_ids += entry.id_len;
+                } else {
+                    stats.misses += 1;
+                }
             }
         }
         // The hash selects a slot only; exact bytes prove a cache hit. A miss
@@ -195,7 +218,9 @@ pub const PieceCache = struct {
             if (address == key.ptr) {
                 if (self.pending_key_len == key.len) {
                     hash = self.pending_hash;
-                    if (self.stats) |stats| stats.hash_reuses += 1;
+                    if (comptime enable_cache_stats) {
+                        if (self.stats) |stats| stats.hash_reuses += 1;
+                    }
                 } else {
                     hash = hashPreToken(key);
                 }
@@ -207,10 +232,12 @@ pub const PieceCache = struct {
         }
         self.pending_key_address = null;
         const entry = &self.entries[cacheIndex(hash, self.entries.len)];
-        if (self.stats) |stats| {
-            stats.insertions += 1;
-            stats.inserted_bytes += key.len;
-            if (entry.occupied) stats.replacements += 1;
+        if (comptime enable_cache_stats) {
+            if (self.stats) |stats| {
+                stats.insertions += 1;
+                stats.inserted_bytes += key.len;
+                if (entry.occupied) stats.replacements += 1;
+            }
         }
         // Publish occupancy last; a failed or interrupted fill is never a hit.
         entry.occupied = false;
@@ -479,6 +506,11 @@ pub const Worker = struct {
     ) InitError!Worker {
         const bpe_kernel = try resolveBpeKernel(options.bpe_kernel);
         const pair_check = try resolvePairCheck(options.pair_check);
+        if (options.pair_cache_capacity > 0) {
+            if (!std.math.isPowerOfTwo(options.pair_cache_capacity)) {
+                return error.Unsupported;
+            }
+        }
         const pair_plan = try resolvePairLookupPlan(model, options.p5_pair_lookup);
         const backend: Backend = switch (options.backend) {
             .auto, .scalar => .scalar,
@@ -525,10 +557,12 @@ pub const Worker = struct {
             if (try bpe_proposal.Proposal.build(allocator, model)) |proposal| {
                 self.proposal = proposal;
                 if (pair_check == .cached) {
-                    try self.proposal_scratch.initCache(
-                        allocator,
-                        bpe_proposal.pair_cache_capacity_default,
-                    );
+                    if (options.pair_cache_capacity > 0) {
+                        try self.proposal_scratch.initCache(
+                            allocator,
+                            options.pair_cache_capacity,
+                        );
+                    }
                 }
             }
         }
@@ -558,12 +592,18 @@ pub const Worker = struct {
         self.* = undefined;
     }
 
-    /// Benchmark diagnostics opt in explicitly; normal encoding has no counter
-    /// traffic and reset preserves the diagnostic sink across cache clears.
+    /// Instrumented roots opt in explicitly; reset preserves the diagnostic
+    /// sinks across cache clears. Non-instrumented roots accept only null.
     pub fn setCacheStats(self: *Worker, stats: ?*CacheStats) void {
         self.lockLifecycle();
         defer self.unlockLifecycle();
-        if (self.cache) |*cache| cache.stats = stats;
+        if (comptime enable_cache_stats) {
+            if (self.cache) |*cache| cache.stats = stats;
+            self.proposal_scratch.statistics =
+                if (stats) |measurements| &measurements.pair else null;
+        } else {
+            std.debug.assert(stats == null);
+        }
     }
 
     pub fn reset(self: *Worker) void {

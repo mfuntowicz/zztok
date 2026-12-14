@@ -67,3 +67,5 @@ docs/s3-screening.md
 /tools/run_perf_reports.sh
 /tools/smoke_unigram_env.zig
 /tools/stage02_profile.zig
+# P1 cache_char tool module root (reproducible)
+!/.cache_char_root.zig
