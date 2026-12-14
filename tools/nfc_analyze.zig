@@ -151,7 +151,6 @@ fn run(init: std.process.Init) !void {
                 .ignore_unknown_fields = true,
             });
             defer parsed.deinit();
-            if (std.mem.eql(u8, parsed.value.status, "pending")) continue;
             if (options.size_class) |size_class| {
                 if (!std.mem.eql(u8, size_class, parsed.value.size_class)) continue;
             }
@@ -272,7 +271,7 @@ fn matchWorkloads(
                 .corpus = row.corpus,
                 .reason = "duplicate_variant_workload",
             });
-            continue;
+            return error.DuplicateObservation;
         }
         try map.put(key, row_index);
     }
@@ -330,6 +329,14 @@ fn pairInvalidReason(
     baseline: TrialRow,
     candidate: TrialRow,
 ) !?[]const u8 {
+    if (std.mem.startsWith(u8, baseline.resolved_backend, "pending:")) {
+        return "unresolved_baseline_backend";
+    }
+    if (std.mem.startsWith(u8, candidate.resolved_backend, "pending:")) {
+        return "unresolved_candidate_backend";
+    }
+    if (std.mem.eql(u8, baseline.status, "pending")) return "pending_baseline_variant";
+    if (std.mem.eql(u8, candidate.status, "pending")) return "pending_candidate_variant";
     if (!std.mem.eql(u8, baseline.status, "ok")) return baseline.exclusion_reason orelse "invalid_baseline_status";
     if (!std.mem.eql(u8, candidate.status, "ok")) return candidate.exclusion_reason orelse "invalid_candidate_status";
     if (baseline.parity == null or !std.mem.eql(u8, baseline.parity.?, "pass")) return "baseline_parity";
@@ -830,4 +837,96 @@ test "paired bootstrap resamples whole observations deterministically" {
     try std.testing.expectEqual(first, second);
     try std.testing.expect(first.lower >= 0.95);
     try std.testing.expect(first.upper <= 1.2);
+}
+
+fn validTestRow(variant: []const u8) TrialRow {
+    return .{
+        .record_type = "trial",
+        .status = "ok",
+        .revision = "revision",
+        .variant = variant,
+        .resolved_backend = "verified-test-backend",
+        .binary_digest = "binary",
+        .build_role = "variant",
+        .ucd_digest = "ucd",
+        .fixture_digest = "fixture",
+        .manifest_digest = "manifest",
+        .warmup_manifest_digest = "warmup",
+        .trial_pair = 1,
+        .workload_id = "workload",
+        .corpus = "english",
+        .size_class = "512B",
+        .raw_bytes = 512,
+        .output_ids = 100,
+        .elapsed_ns = 1000,
+        .first_elapsed_ns = 1000,
+        .parity = "pass",
+        .fallback_reason = null,
+        .exclusion_reason = null,
+        .ranking = "raw-input",
+        .inner_reps = 1,
+    };
+}
+
+fn expectRejectedPair(rows: []const TrialRow, candidate: []const u8) !void {
+    const allocator = std.testing.allocator;
+    var options: Options = .{ .candidate = candidate };
+    defer options.deinit(allocator);
+    var pairs: ArrayList(WorkloadPair) = .empty;
+    defer pairs.deinit(allocator);
+    var exclusions: ArrayList(Exclusion) = .empty;
+    defer exclusions.deinit(allocator);
+    try matchWorkloads(allocator, options, rows, &pairs, &exclusions);
+    try std.testing.expectEqual(@as(usize, 0), pairs.items.len);
+    try std.testing.expect(exclusions.items.len > 0);
+}
+
+test "reject incomplete and mismatched trial pairs" {
+    const missing = validTestRow("R");
+    try expectRejectedPair(&.{missing}, "F");
+    const baseline = validTestRow("R");
+    var candidate = validTestRow("F");
+    candidate.raw_bytes = baseline.raw_bytes.? + 1;
+    try expectRejectedPair(&.{ baseline, candidate }, "F");
+    candidate = validTestRow("F");
+    candidate.manifest_digest = "different";
+    try expectRejectedPair(&.{ baseline, candidate }, "F");
+}
+
+test "reject duplicate observations" {
+    const baseline = validTestRow("R");
+    const duplicate = validTestRow("R");
+    const candidate = validTestRow("F");
+    const allocator = std.testing.allocator;
+    var options: Options = .{ .candidate = "F" };
+    defer options.deinit(allocator);
+    var pairs: ArrayList(WorkloadPair) = .empty;
+    defer pairs.deinit(allocator);
+    var exclusions: ArrayList(Exclusion) = .empty;
+    defer exclusions.deinit(allocator);
+    try std.testing.expectError(
+        error.DuplicateObservation,
+        matchWorkloads(allocator, options, &.{ baseline, duplicate, candidate }, &pairs, &exclusions),
+    );
+    try std.testing.expectEqual(@as(usize, 1), exclusions.items.len);
+}
+
+test "reject failed parity and unresolved backends" {
+    const baseline = validTestRow("R");
+    var candidate = validTestRow("F");
+    candidate.parity = "fail";
+    try expectRejectedPair(&.{ baseline, candidate }, "F");
+    candidate = validTestRow("F");
+    candidate.resolved_backend = "pending:nfc_scan.neon";
+    try expectRejectedPair(&.{ baseline, candidate }, "F");
+    candidate.status = "pending";
+    candidate.resolved_backend = "nfc_scan.neon";
+    try expectRejectedPair(&.{ baseline, candidate }, "F");
+}
+
+test "reject diagnostic-only P rows from ranked analysis" {
+    const baseline = validTestRow("R");
+    var candidate = validTestRow("P");
+    candidate.ranking = "diagnostic-only";
+    try expectRejectedPair(&.{ baseline, candidate }, "P");
 }

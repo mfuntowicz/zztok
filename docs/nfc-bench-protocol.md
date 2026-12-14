@@ -45,26 +45,27 @@ Both binaries use the same toolchain and flags. `build_role=starting-R` and `bui
 | Environment value | §1.3 label | Initial resolved backend/status |
 |---|---|---|
 | `R` | R | `production-localized-scalar` |
-| `F` | F | `full-nfc-no-identity-no-islands`; independent of N1/N2/N3 |
-| `S` | S | `scalar-existing-localized-exact-repair` |
-| `N1_SCALAR` | N1 scalar | pending `nfc_scan.scalar` |
-| `N1_NEON` | N1 NEON | pending `nfc_scan.neon` |
-| `N1_SVE2` | N1 SVE2 | pending `nfc_scan.sve2` |
-| `N1_AVX2` | N1 AVX2 | pending; native x86 qualification required |
-| `N1_AVX512` | N1 AVX-512 | pending; native x86 qualification required |
-| `N2_64`, `N2_128`, `N2_256`, `N2_512`, `N2_1024` | N2 pages with scalar N1 | pending `nfc_scan.scalar+nfc_pages.k6` through `k10` |
-| `N2_DIRECT` | direct bitmap control | pending `nfc_pages.direct` |
+| `R_QUICK_FULL` | localized-R-variant | Available R with identity/islands disabled; **not true F** |
+| `F` | forced full NFC on every independent input | **Pending** a production stage hook that removes the quick-check shortcut |
+| `S` | independent scalar attention + exact repair | **Pending**; production R is never substituted under this label |
+| `N1_SCALAR` | N1 scalar | `nfc_scan.scalar_nibble`, unfused diagnostic prefilter |
+| `N1_NEON` | N1 NEON | `nfc_scan.neon`, unfused diagnostic prefilter |
+| `N1_SVE2` | N1 SVE2 | `nfc_scan.sve2`, specialized SVE2 build and unfused diagnostic prefilter |
+| `N1_AVX2` | N1 AVX2 | specialized build; native x86 qualification required |
+| `N1_AVX512` | N1 AVX-512 | specialized build; native x86 qualification required |
+| `N2_64`, `N2_128`, `N2_256`, `N2_512`, `N2_1024` | N2 pages with scalar N1 | Real `nfc_scan.scalar_nibble+nfc_pages` dispatch, unfused diagnostic prefilter |
+| `N2_DIRECT` | direct bitmap control | Real direct-table dispatch, unfused diagnostic prefilter |
 | `N3A` | N3a replay, scalar | pending `nfc_scan.scalar+nfc_repair.replay` |
 | `N3A_NEON`, `N3A_SVE2`, `N3A_AVX2`, `N3A_AVX512` | N3a replay, named fused ISA | pending; explicit resolved ISA |
 | `N3B` | N3b localized repair, scalar | pending `nfc_scan.scalar+nfc_repair.localized` |
 | `N3B_NEON`, `N3B_SVE2`, `N3B_AVX2`, `N3B_AVX512` | N3b repair, named fused ISA | pending; explicit resolved ISA |
 | `P` | pre-normalized diagnostic | available, never raw-input ranked |
 
-At the starting revision, S names the existing scalar identity/localized exact-repair control, which is also production R. This alias is explicit in `resolved_backend`; it is not presented as a new implementation. A later independent S implementation must change that resolved-backend string. Pending variants emit rows with null measurements and a `pending` status, never zero-like throughput.
+Pending variants emit rows with null measurements and a `pending` status, never zero-like throughput. `R_QUICK_FULL` preserves the former force-off control for comparison, but its quick-check shortcut means it cannot be reported as F. The previous R-alias S rows are historical process-noise controls only, not S measurements.
 
-F disables the identity proof and islands, leaving the existing full-NFC reference path (including its proven quick-check identity shortcut) on each independent added-token gap. It never calls an N1/N2 filter.
+N1/N2 resolve their real kernels/layout once per process. Before timing, selected candidate offsets are compared with the independent scalar-lookup iterator; N2 attention is also compared with the independent scalar truth predicate. `dispatch_verified=true` requires exact agreement. The timed path then runs the prefilter followed by production R. This proves dispatch, but it does **not** implement the N1/N2 NFC-bypass contract. Accordingly these rows use `integration=unfused-prefilter`, `fallback_reason=unfused-prefilter-not-a-bypass`, and `ranking=diagnostic-only`; the analyzer rejects them from ranked speedups. SVE2 uses a separately digested `baseline+sve+sve2` binary.
 
-P applies full NFC before the timed call, verifies NFC idempotence, verifies R/F/candidate token IDs, and records both `source_raw_bytes` and timed `raw_bytes`. Its denominator is the timed, normalized input length. It is marked `ranking=diagnostic-only`; the analyzer rejects it from raw-input rankings.
+P applies full NFC before the timed call, verifies NFC idempotence, verifies R/localized-R-variant/candidate token IDs, and records both `source_raw_bytes` and timed `raw_bytes`. Its denominator is the timed, normalized input length. It is marked `ranking=diagnostic-only`; the analyzer rejects it from raw-input rankings.
 
 ## 4. Natural slice manifest
 
@@ -132,8 +133,8 @@ tools/nfc_bench.sh pair OUT_DIR F 15 MANIFEST \
 For each row:
 
 ```text
-MB/s       = sum(timed raw bytes) / sum(encode seconds) / 1e6
-M IDs/s    = sum(materialized IDs) / sum(encode seconds) / 1e6
+MB/s       = 1000 * sum(timed raw bytes) / sum(elapsed_ns)
+M IDs/s    = 1000 * sum(materialized IDs) / sum(elapsed_ns)
 ns/byte    = sum(elapsed_ns) / sum(timed raw bytes)
 ```
 
@@ -233,7 +234,7 @@ Timing JSONL uses `record_type=trial` and `schema=8.2`. Required fields have the
 
 | Field | Type/null rule |
 |---|---|
-| `revision` | Source revision string; required. |
+| `revision` | Harness-inclusive source commit or tree digest; required. `/tmp` binaries and the base checkout revision alone are insufficient. |
 | `variant` | Requested §1.3 label. |
 | `resolved_backend` | Actual implementation or explicit pending backend. |
 | `ucd_digest` | SHA-256 of the pinned UCD manifest. |
@@ -241,16 +242,17 @@ Timing JSONL uses `record_type=trial` and `schema=8.2`. Required fields have the
 | `manifest_digest` | SHA-256 of the complete frozen JSONL manifest. |
 | `cpu` | Requested CPU number/core class/MIDR; start/end CPU are additional fields. |
 | `vector_bytes` | Actual forced NFC vector width; null when not applicable/unmeasured. |
-| `cache_policy` | Hardware cache topology; `cache_mode` separately records disabled/reset production cache. |
+| `cache_policy` | Tokenizer cache: `off` or `production-reset-per-request`. |
+| `hardware_topology` | Hardware cache level/type/size/sharing; never substituted for tokenizer-cache policy. |
 | `trial_pair` | Shared whole-pair identifier. |
 | `corpus`, `size_class` | Frozen workload coordinates. |
 | `raw_bytes` | Sum of bytes passed to the timed API, including inner reps. |
 | `output_ids` | Sum of fully materialized IDs for the same observations. |
 | `elapsed_ns` | Sum of encode-only elapsed nanoseconds. |
-| `parity` | `pass` only after R/F/candidate IDs match; P also verifies normalized bytes. |
+| `parity` | `pass` only after R/localized-R-variant/candidate IDs match; P also verifies normalized bytes. True F and independent S are pending and are not implied. |
 | `fallback_reason` | Null when none, otherwise a stable reason. |
 
-Additional fields retain warmup/binary digests, build role, OS/compiler, frequency policy, workload ID, split/series, first-request latency, inner reps, original P denominator, throughput metrics, replay/exact-NFC counters, CPU start/end, ranking and exclusion reason. Pending and unmeasured metrics are null. Diagnostic rows use `record_type=diagnostic`, share the workload identity, and do not supply timing-row throughput.
+Additional fields retain warmup/binary digests, build role, OS/compiler, frequency policy, workload ID, split/series, first-request latency, inner reps, original P denominator, throughput metrics, replay/exact-NFC counters, dispatch verification/counts, integration status, CPU start/end, ranking and exclusion reason. Pending and unmeasured metrics are null. Diagnostic rows use `record_type=diagnostic`, share the workload identity, and do not supply timing-row throughput.
 
 ## 11. tokbench boundary
 
@@ -260,4 +262,4 @@ Candidate tokbench runs remain pending until the adapter/integration owner wires
 
 ## 12. Reproduction and qualification
 
-Use `tools/nfc_bench.sh build`, freeze/copy the manifest into the run directory, run the paired command, and retain `raw-*.jsonl`, `manifest*`, `hardware/`, condition snapshots, commands and `summary-*.json`. Final promotion requires at least 15 pairs, median held-out geometric mean ≥1.05×, lower paired 95% endpoint >1.00×, every primary corpus ≥0.95×, adequately powered p99 ≤1.10× R, and all correctness/resource gates. Missing cells or hardware are `pending`, never inferred passes.
+Use `tools/nfc_bench.sh build`, freeze/copy the manifest into the run directory, run the paired command, and retain `raw-*.jsonl`, exclusions, `manifest*`, `hardware/`, build metadata, condition snapshots, commands, gate logs and `summary-*.json`. Final evidence lives under `nfc-bench-results/` in the worktree, not solely under `/tmp`. Every row set is generated after committing the complete harness/source state, so `revision` names that exact state. Final promotion requires at least 15 pairs, median held-out geometric mean ≥1.05×, lower paired 95% endpoint >1.00×, every primary corpus ≥0.95×, adequately powered p99 ≤1.10× R, and all correctness/resource gates. Missing cells or hardware are `pending`, never inferred passes.
