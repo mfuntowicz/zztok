@@ -13,6 +13,63 @@ pub const RunClass = enum {
     cr_lf,
 };
 
+/// One transient N1 mask shared by all scalar decodes in a scanner block. The
+/// mask is borrowed from Agent A's frozen candidate implementation; N2 is
+/// queried only for flagged leads. No document-sized mask array is allocated.
+pub fn CandidateBlock(comptime Candidate: type) type {
+    return struct {
+        candidate: *const Candidate,
+        block_base: usize = std.math.maxInt(usize),
+        mask: u16 = 0,
+        masks_generated: u64 = 0,
+        masks_reused: u64 = 0,
+        candidate_confirmations: u64 = 0,
+        n2_lookups_avoided: u64 = 0,
+
+        const Self = @This();
+
+        pub fn init(candidate: *const Candidate) Self {
+            return .{ .candidate = candidate };
+        }
+
+        pub fn resetUnit(self: *Self) void {
+            self.block_base = std.math.maxInt(usize);
+            self.mask = 0;
+        }
+
+        /// Reuse the scanner's decoded scalar and absolute byte position. Tail
+        /// padding is zero, which is not an N1 lead and is never classified as input.
+        pub fn attention(
+            self: *Self,
+            text: []const u8,
+            byte_offset: usize,
+            code_point: u21,
+            attention_table: anytype,
+        ) bool {
+            std.debug.assert(byte_offset < text.len);
+            const block_base = byte_offset & ~@as(usize, 15);
+            if (self.block_base == block_base) {
+                self.masks_reused += 1;
+            } else {
+                const block_len = @min(@as(usize, 16), text.len - block_base);
+                var padded: [16]u8 = @splat(0);
+                @memcpy(padded[0..block_len], text[block_base..][0..block_len]);
+                self.mask = self.candidate.candidateMask(&padded);
+                self.block_base = block_base;
+                self.masks_generated += 1;
+            }
+            const lane: u4 = @truncate(byte_offset);
+            const flagged = (self.mask & (@as(u16, 1) << lane)) != 0;
+            if (!flagged) {
+                self.n2_lookups_avoided += 1;
+                return false;
+            }
+            self.candidate_confirmations += 1;
+            return attention_table.contains(code_point);
+        }
+    };
+}
+
 fn classMask(classes: ascii.ChunkClass, class: RunClass) ascii.ClassMask {
     return switch (class) {
         .letter => classes.letter,

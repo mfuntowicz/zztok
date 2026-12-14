@@ -22,6 +22,12 @@ pub const nfc = @import("unicode/nfc.zig");
 pub const conformance = @import("unicode/conformance.zig");
 pub const nfc_tables = @import("unicode/nfc_tables.zig");
 pub const cat_tables = @import("unicode/cat_tables.zig");
+/// Experimental N3 modules are lazy: production users do not compile the UCD-
+/// parsing test oracle. The benchmark explicitly opts into that test-only stub
+/// until Agent A's generated N1/N2 implementations are merged.
+pub const nfc_segment = @import("unicode/nfc_segment.zig");
+pub const nfc_repair = @import("unicode/nfc_repair.zig");
+pub const nfc_test_truth = @import("unicode/nfc_test_truth.zig");
 
 pub const scanner = @import("encode/scanner.zig");
 pub const added = @import("encode/added.zig");
@@ -32,6 +38,9 @@ pub const encode = @import("encode/encode.zig");
 pub const parallel = @import("encode/parallel.zig");
 pub const pool = @import("threading/pool.zig");
 pub const experimental_blocks = @import("experimental/blocks.zig");
+/// Standalone research runners reuse these types when supplying tier stubs.
+pub const simd_kernel = @import("simd/kernel.zig");
+pub const simd_tier_scalar = @import("simd/tier_scalar.zig");
 
 pub const decode = @import("decode/decode.zig");
 pub const abi = @import("abi.zig");
