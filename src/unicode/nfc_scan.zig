@@ -10,6 +10,18 @@ const generated = @import("nfc_attention_tables.zig");
 
 const assert = std.debug.assert;
 
+// Root-imported modules are compiled at the project's baseline CPU. Runtime
+// hardware detection alone cannot make inline assembly legal in that object.
+const compiled_sve2 = builtin.target.cpu.arch == .aarch64 and
+    std.Target.aarch64.featureSetHas(builtin.target.cpu.features, .sve2);
+const compiled_avx2 = builtin.target.cpu.arch == .x86_64 and
+    std.Target.x86.featureSetHas(builtin.target.cpu.features, .avx2);
+const compiled_avx512 = builtin.target.cpu.arch == .x86_64 and
+    std.Target.x86.featureSetHasAll(
+        builtin.target.cpu.features,
+        .{ .avx512f, .avx512bw },
+    );
+
 pub const max_block_bytes: usize = 256;
 pub const neon_block_bytes: usize = 16;
 pub const avx2_block_bytes: usize = 32;
@@ -139,7 +151,7 @@ const scalar_lookup_kernel: Kernel = .{
 };
 
 pub fn vectorLengthSve2() u16 {
-    if (comptime builtin.target.cpu.arch != .aarch64) return 0;
+    if (comptime !compiled_sve2) return 0;
     const width = asm volatile ("cntb %[result]"
         : [result] "=r" (-> u64),
     );
@@ -152,14 +164,17 @@ pub fn autoKernel() Kernel {
     if (comptime builtin.target.cpu.arch == .aarch64) {
         const hwcap = auxval(std.elf.AT.HWCAP);
         const hwcap2 = auxval(std.elf.AT.HWCAP2);
-        if (hwcap & (1 << 22) != 0 and hwcap2 & (1 << 1) != 0) return sve2Kernel();
+        if (comptime compiled_sve2) {
+            if (hwcap & (1 << 22) != 0 and hwcap2 & (1 << 1) != 0) return sve2Kernel();
+        }
         if (hwcap & (1 << 1) != 0) return neonKernel();
         return scalar_nibble_kernel;
     }
-    if (comptime builtin.target.cpu.arch == .x86_64) {
-        const features = detectX86Features();
-        if (features.avx512) return avx512Kernel();
-        if (features.avx2) return avx2Kernel();
+    if (comptime compiled_avx512) {
+        if (detectX86Features().avx512) return avx512Kernel();
+    }
+    if (comptime compiled_avx2) {
+        if (detectX86Features().avx2) return avx2Kernel();
     }
     return scalar_nibble_kernel;
 }
@@ -179,11 +194,11 @@ pub fn backendSupported(backend: Backend) bool {
     return switch (backend) {
         .scalar_nibble, .scalar_lookup => true,
         .neon => builtin.target.cpu.arch == .aarch64 and auxval(std.elf.AT.HWCAP) & (1 << 1) != 0,
-        .sve2 => builtin.target.cpu.arch == .aarch64 and
+        .sve2 => compiled_sve2 and
             auxval(std.elf.AT.HWCAP) & (1 << 22) != 0 and
             auxval(std.elf.AT.HWCAP2) & (1 << 1) != 0,
-        .avx2 => builtin.target.cpu.arch == .x86_64 and detectX86Features().avx2,
-        .avx512 => builtin.target.cpu.arch == .x86_64 and detectX86Features().avx512,
+        .avx2 => compiled_avx2 and detectX86Features().avx2,
+        .avx512 => compiled_avx512 and detectX86Features().avx512,
     };
 }
 
@@ -418,7 +433,7 @@ pub fn anyCandidateNeonBlocks(comptime block_bytes: u8, input: []const u8) bool 
 }
 
 fn sve2BlockMask(block: []const u8) CandidateMask {
-    if (comptime builtin.target.cpu.arch != .aarch64) unreachable;
+    if (comptime !compiled_sve2) unreachable;
     assert(block.len <= vectorLengthSve2());
     var result: CandidateMask = .empty;
     const zero: usize = 0;
@@ -451,7 +466,7 @@ fn sve2BlockMask(block: []const u8) CandidateMask {
 }
 
 fn maskSve2(block: []const u8) CandidateMask {
-    if (comptime builtin.target.cpu.arch != .aarch64) unreachable;
+    if (comptime !compiled_sve2) unreachable;
     assert(block.len <= max_block_bytes);
     const width = vectorLengthSve2();
     assert(block.len <= width);
@@ -459,7 +474,7 @@ fn maskSve2(block: []const u8) CandidateMask {
 }
 
 fn anySve2(block: []const u8) bool {
-    if (comptime builtin.target.cpu.arch != .aarch64) unreachable;
+    if (comptime !compiled_sve2) unreachable;
     const width: usize = vectorLengthSve2();
     var offset: usize = 0;
     while (offset < block.len) {
@@ -515,6 +530,8 @@ fn x86TableLookup(
 }
 
 fn x86Matches(comptime width: usize, block: *const [width]u8) @Vector(width, u8) {
+    if (comptime width == 32 and !compiled_avx2) unreachable;
+    if (comptime width == 64 and !compiled_avx512) unreachable;
     const bytes: @Vector(width, u8) = block.*;
     const low = bytes & @as(@Vector(width, u8), @splat(0x0f));
     // The explicit post-shift mask prevents adjacent-byte word-shift contamination.
@@ -525,7 +542,7 @@ fn x86Matches(comptime width: usize, block: *const [width]u8) @Vector(width, u8)
 }
 
 fn maskAvx2(block: []const u8) CandidateMask {
-    if (comptime builtin.target.cpu.arch != .x86_64) unreachable;
+    if (comptime !compiled_avx2) unreachable;
     assert(block.len <= max_block_bytes);
     var result: CandidateMask = .empty;
     var offset: usize = 0;
@@ -541,7 +558,7 @@ fn maskAvx2(block: []const u8) CandidateMask {
 }
 
 fn anyAvx2(block: []const u8) bool {
-    if (comptime builtin.target.cpu.arch != .x86_64) unreachable;
+    if (comptime !compiled_avx2) unreachable;
     var offset: usize = 0;
     while (offset + 32 <= block.len) : (offset += 32) {
         if (@reduce(.Max, x86Matches(32, block[offset..][0..32])) != 0) return true;
@@ -550,7 +567,7 @@ fn anyAvx2(block: []const u8) bool {
 }
 
 fn maskAvx512(block: []const u8) CandidateMask {
-    if (comptime builtin.target.cpu.arch != .x86_64) unreachable;
+    if (comptime !compiled_avx512) unreachable;
     assert(block.len <= max_block_bytes);
     var result: CandidateMask = .empty;
     var offset: usize = 0;
@@ -566,7 +583,7 @@ fn maskAvx512(block: []const u8) CandidateMask {
 }
 
 fn anyAvx512(block: []const u8) bool {
-    if (comptime builtin.target.cpu.arch != .x86_64) unreachable;
+    if (comptime !compiled_avx512) unreachable;
     var offset: usize = 0;
     while (offset + 64 <= block.len) : (offset += 64) {
         if (@reduce(.Max, x86Matches(64, block[offset..][0..64])) != 0) return true;
