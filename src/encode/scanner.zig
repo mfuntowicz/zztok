@@ -12,6 +12,13 @@ pub const SplitOptions = struct {
     use_simd: bool = true,
 };
 
+pub const FusedOptions = struct {
+    use_simd: bool = true,
+    /// N3a stops at the first true attention point; N3b retains a raw split
+    /// skeleton for localized repair and therefore completes the optimistic scan.
+    stop_on_attention: bool = true,
+};
+
 pub const Split = struct {
     start: u32,
     end: u32,
@@ -21,6 +28,23 @@ const Decoded = struct {
     code_point: u21,
     len: u8,
 };
+
+const NullObserver = struct {
+    fn decoded(_: *const @This(), _: usize, _: u21) void {}
+    fn hasAttention(_: *const @This()) bool {
+        return false;
+    }
+};
+
+const null_observer: NullObserver = .{};
+
+/// Decode once for both the grammar and an experimental NFC observer. ASCII is
+/// already proven NFC-clear and does not pay for a candidate-table lookup.
+fn decodeObserved(text: []const u8, index: usize, observer: anytype) !Decoded {
+    const result = try decodeAt(text, index);
+    if (result.len > 1) observer.decoded(index, result.code_point);
+    return result;
+}
 
 const WhiteSpaceRun = struct {
     end: usize,
@@ -519,6 +543,36 @@ fn splitFullyMatched(
     }
 }
 
+/// Optimistically split raw Qwen text while sharing every non-ASCII scalar
+/// decode with the NFC observer. The output remains uncommitted to downstream
+/// consumers until the caller certifies or repairs the normalization unit.
+/// Returns false only when stop_on_attention requested an early exact replay.
+pub fn splitQwenFused(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    base_offset: usize,
+    out: *std.ArrayList(Split),
+    observer: anytype,
+    options: FusedOptions,
+) !bool {
+    if (text.len > std.math.maxInt(u32)) return error.Unsupported;
+    var index: usize = 0;
+    while (index < text.len) {
+        const start = index;
+        const match_end = (if (options.use_simd)
+            try matchQwenFastObserved(text, index, true, observer)
+        else
+            try matchQwenFastObserved(text, index, false, observer)) orelse
+            return error.Unsupported;
+        std.debug.assert(match_end > start);
+        std.debug.assert(match_end <= text.len);
+        try appendRange(allocator, base_offset, start, match_end, out);
+        index = match_end;
+        if (options.stop_on_attention and observer.hasAttention()) return false;
+    }
+    return true;
+}
+
 fn splitIsolatedOptions(
     allocator: std.mem.Allocator,
     text: []const u8,
@@ -600,11 +654,44 @@ fn matchAt(
 }
 
 fn matchQwen(text: []const u8, index: usize, use_simd: bool) !?usize {
+    return matchQwenObserved(text, index, use_simd, &null_observer);
+}
+
+fn matchQwenObserved(
+    text: []const u8,
+    index: usize,
+    use_simd: bool,
+    observer: anytype,
+) !?usize {
     var end = contractionEnd(text, index, .ascii_and_long_s);
-    if (end == null) end = try letterRunEnd(text, index, .qwen, use_simd);
-    if (end == null) end = try numberRunEnd(text, index, .single, use_simd);
-    if (end == null) end = try punctuationEnd(text, index, .qwen, use_simd);
-    if (end == null) end = try whiteSpaceEnd(text, index, true, use_simd);
+    if (end == null) end = try letterRunEndObserved(
+        text,
+        index,
+        .qwen,
+        use_simd,
+        observer,
+    );
+    if (end == null) end = try numberRunEndObserved(
+        text,
+        index,
+        .single,
+        use_simd,
+        observer,
+    );
+    if (end == null) end = try punctuationEndObserved(
+        text,
+        index,
+        .qwen,
+        use_simd,
+        observer,
+    );
+    if (end == null) end = try whiteSpaceEndObserved(
+        text,
+        index,
+        true,
+        use_simd,
+        observer,
+    );
     return end;
 }
 
@@ -860,6 +947,15 @@ fn matchQwenFast(
     index: usize,
     comptime use_simd: bool,
 ) !?usize {
+    return matchQwenFastObserved(text, index, use_simd, &null_observer);
+}
+
+fn matchQwenFastObserved(
+    text: []const u8,
+    index: usize,
+    comptime use_simd: bool,
+    observer: anytype,
+) !?usize {
     std.debug.assert(index < text.len);
     const end: ?usize = switch (ascii_byte_classes[text[index]]) {
         .letter => qwenLetterRunEndFast(text, index, use_simd),
@@ -876,7 +972,7 @@ fn matchQwenFast(
     if (end) |match_end| return match_end;
     // Every ambiguous edge restarts the complete reference cascade at the
     // original token start; no partially scanned fast-path state is reused.
-    return matchQwen(text, index, use_simd);
+    return matchQwenObserved(text, index, use_simd, observer);
 }
 
 fn asciiContractionEnd(
@@ -1408,7 +1504,17 @@ fn letterRunEnd(
     grammar: LetterGrammar,
     use_simd: bool,
 ) !?usize {
-    const first = try decodeAt(text, index);
+    return letterRunEndObserved(text, index, grammar, use_simd, &null_observer);
+}
+
+fn letterRunEndObserved(
+    text: []const u8,
+    index: usize,
+    grammar: LetterGrammar,
+    use_simd: bool,
+    observer: anytype,
+) !?usize {
+    const first = try decodeObserved(text, index, observer);
     var cursor = index;
     if (isLetterTarget(first.code_point, grammar)) {
         cursor += first.len;
@@ -1416,7 +1522,7 @@ fn letterRunEnd(
         if (!canPrefixLetters(first.code_point, grammar)) return null;
         const prefix_end = index + first.len;
         if (prefix_end == text.len) return null;
-        const next = try decodeAt(text, prefix_end);
+        const next = try decodeObserved(text, prefix_end, observer);
         if (!isLetterTarget(next.code_point, grammar)) return null;
         // Greedy optional prefixes backtrack when a mark can join the target
         // run. Starting the run at prefix_end preserves the same match end.
@@ -1436,7 +1542,7 @@ fn letterRunEnd(
                 if (cursor == text.len) break;
             }
         }
-        const decoded = try decodeAt(text, cursor);
+        const decoded = try decodeObserved(text, cursor, observer);
         if (!isLetterTarget(decoded.code_point, grammar)) break;
         cursor += decoded.len;
     }
@@ -1449,13 +1555,23 @@ fn numberRunEnd(
     grammar: NumberGrammar,
     use_simd: bool,
 ) !?usize {
+    return numberRunEndObserved(text, index, grammar, use_simd, &null_observer);
+}
+
+fn numberRunEndObserved(
+    text: []const u8,
+    index: usize,
+    grammar: NumberGrammar,
+    use_simd: bool,
+    observer: anytype,
+) !?usize {
     var cursor = index;
-    var decoded = try decodeAt(text, cursor);
+    var decoded = try decodeObserved(text, cursor, observer);
     if (grammar == .gpt2) {
         if (decoded.code_point == ' ') {
             cursor += decoded.len;
             if (cursor == text.len) return null;
-            decoded = try decodeAt(text, cursor);
+            decoded = try decodeObserved(text, cursor, observer);
         }
     }
     if (!categories.isNumber(decoded.code_point)) return null;
@@ -1481,7 +1597,7 @@ fn numberRunEnd(
                 if (cursor == text.len) break;
             }
         }
-        decoded = try decodeAt(text, cursor);
+        decoded = try decodeObserved(text, cursor, observer);
         if (!categories.isNumber(decoded.code_point)) break;
         cursor += decoded.len;
         count += 1;
@@ -1509,13 +1625,23 @@ fn punctuationEnd(
     grammar: PunctuationGrammar,
     use_simd: bool,
 ) !?usize {
-    const first = try decodeAt(text, index);
+    return punctuationEndObserved(text, index, grammar, use_simd, &null_observer);
+}
+
+fn punctuationEndObserved(
+    text: []const u8,
+    index: usize,
+    grammar: PunctuationGrammar,
+    use_simd: bool,
+    observer: anytype,
+) !?usize {
+    const first = try decodeObserved(text, index, observer);
     var cursor = index;
     var decoded = first;
     if (first.code_point == ' ') {
         cursor += first.len;
         if (cursor == text.len) return null;
-        decoded = try decodeAt(text, cursor);
+        decoded = try decodeObserved(text, cursor, observer);
         if (!isPunctuationTarget(decoded.code_point, grammar)) return null;
     } else {
         if (!isPunctuationTarget(first.code_point, grammar)) return null;
@@ -1534,7 +1660,7 @@ fn punctuationEnd(
                 }
             }
         }
-        decoded = try decodeAt(text, cursor);
+        decoded = try decodeObserved(text, cursor, observer);
         if (!isPunctuationTarget(decoded.code_point, grammar)) break;
         cursor += decoded.len;
     }
@@ -1550,7 +1676,7 @@ fn punctuationEnd(
                     if (cursor == text.len) break;
                 }
             }
-            decoded = try decodeAt(text, cursor);
+            decoded = try decodeObserved(text, cursor, observer);
             if (decoded.code_point != '\r') {
                 if (decoded.code_point != '\n') break;
             }
@@ -1566,7 +1692,23 @@ fn whiteSpaceEnd(
     has_newline_alternative: bool,
     use_simd: bool,
 ) !?usize {
-    const run = try whiteSpaceRun(text, index, use_simd);
+    return whiteSpaceEndObserved(
+        text,
+        index,
+        has_newline_alternative,
+        use_simd,
+        &null_observer,
+    );
+}
+
+fn whiteSpaceEndObserved(
+    text: []const u8,
+    index: usize,
+    has_newline_alternative: bool,
+    use_simd: bool,
+    observer: anytype,
+) !?usize {
+    const run = try whiteSpaceRunObserved(text, index, use_simd, observer);
     if (run.end == index) return null;
 
     if (has_newline_alternative) {
@@ -1591,6 +1733,15 @@ fn whiteSpaceEnd(
 }
 
 fn whiteSpaceRun(text: []const u8, index: usize, use_simd: bool) !WhiteSpaceRun {
+    return whiteSpaceRunObserved(text, index, use_simd, &null_observer);
+}
+
+fn whiteSpaceRunObserved(
+    text: []const u8,
+    index: usize,
+    use_simd: bool,
+    observer: anytype,
+) !WhiteSpaceRun {
     var cursor = index;
     var last_start = index;
     var last_newline_end: ?usize = null;
@@ -1617,7 +1768,7 @@ fn whiteSpaceRun(text: []const u8, index: usize, use_simd: bool) !WhiteSpaceRun 
                 }
             }
         }
-        const decoded = try decodeAt(text, cursor);
+        const decoded = try decodeObserved(text, cursor, observer);
         if (!categories.isWhiteSpace(decoded.code_point)) break;
         last_start = cursor;
         cursor += decoded.len;
