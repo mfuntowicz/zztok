@@ -33,3 +33,4 @@ hf-deploy/deploy.log
 /metrics/
 /models/
 /DEV_BOOK.md
+tools/unicode-data/*.txt
