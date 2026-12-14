@@ -1,0 +1,1 @@
+pid 52701's current affinity list: 0-19

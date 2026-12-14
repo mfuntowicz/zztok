@@ -1,0 +1,1 @@
+pid 53873's current affinity list: 0-19

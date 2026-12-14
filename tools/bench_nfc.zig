@@ -1,10 +1,14 @@
 // NFC variant runner and deterministic workload generator.
 // Build from the repository root with Zig 0.17.1:
 //   zig build-exe -OReleaseFast -mcpu=baseline --dep zztok \
-//     -Mroot=tools/bench_nfc.zig -Mzztok=src/root.zig -lc \
+//     --dep nfc_kernels -Mroot=tools/bench_nfc.zig \
+//     -Mzztok=src/root.zig -Mnfc_kernels=.nfc_kernels_root.zig -lc \
 //     -femit-bin=/tmp/bench_nfc
 const std = @import("std");
 const zztok = @import("zztok");
+const nfc_kernels = @import("nfc_kernels");
+const nfc_scan = nfc_kernels.scan;
+const nfc_pages = nfc_kernels.pages;
 const workloads = @import("nfc_manifest.zig");
 
 const Allocator = std.mem.Allocator;
@@ -13,6 +17,7 @@ const Sha256 = std.crypto.hash.sha2.Sha256;
 
 const Variant = enum {
     R,
+    R_no_identity,
     F,
     S,
     N1_scalar,
@@ -41,6 +46,7 @@ const Variant = enum {
     fn label(self: Variant) []const u8 {
         return switch (self) {
             .R => "R",
+            .R_no_identity => "localized-R-variant",
             .F => "F",
             .S => "S",
             .N1_scalar => "N1(scalar)",
@@ -71,21 +77,20 @@ const Variant = enum {
     fn resolvedBackend(self: Variant) []const u8 {
         return switch (self) {
             .R => "production-localized-scalar",
-            .F => "full-nfc-no-identity-no-islands",
-            // S is the independent scalar control name. At the starting revision
-            // the verified scalar localized implementation is also production R.
-            .S => "scalar-existing-localized-exact-repair",
-            .N1_scalar => "pending:nfc_scan.scalar",
-            .N1_NEON => "pending:nfc_scan.neon",
-            .N1_SVE2 => "pending:nfc_scan.sve2",
-            .N1_AVX2 => "pending:nfc_scan.avx2",
-            .N1_AVX512 => "pending:nfc_scan.avx512",
-            .N2_64 => "pending:nfc_scan.scalar+nfc_pages.k6",
-            .N2_128 => "pending:nfc_scan.scalar+nfc_pages.k7",
-            .N2_256 => "pending:nfc_scan.scalar+nfc_pages.k8",
-            .N2_512 => "pending:nfc_scan.scalar+nfc_pages.k9",
-            .N2_1024 => "pending:nfc_scan.scalar+nfc_pages.k10",
-            .N2_direct => "pending:nfc_scan.scalar+nfc_pages.direct",
+            .R_no_identity => "production-R-no-identity-no-islands",
+            .F => "pending:forced-full-NFC-on-every-independent-input",
+            .S => "pending:independent-scalar-attention-exact-repair",
+            .N1_scalar => "nfc_scan.scalar_nibble+production-R-unfused-prefilter",
+            .N1_NEON => "nfc_scan.neon+production-R-unfused-prefilter",
+            .N1_SVE2 => "nfc_scan.sve2+production-R-unfused-prefilter",
+            .N1_AVX2 => "nfc_scan.avx2+production-R-unfused-prefilter",
+            .N1_AVX512 => "nfc_scan.avx512+production-R-unfused-prefilter",
+            .N2_64 => "nfc_scan.scalar_nibble+nfc_pages.k6+production-R-unfused-prefilter",
+            .N2_128 => "nfc_scan.scalar_nibble+nfc_pages.k7+production-R-unfused-prefilter",
+            .N2_256 => "nfc_scan.scalar_nibble+nfc_pages.k8+production-R-unfused-prefilter",
+            .N2_512 => "nfc_scan.scalar_nibble+nfc_pages.k9+production-R-unfused-prefilter",
+            .N2_1024 => "nfc_scan.scalar_nibble+nfc_pages.k10+production-R-unfused-prefilter",
+            .N2_direct => "nfc_scan.scalar_nibble+nfc_pages.direct+production-R-unfused-prefilter",
             .N3a => "pending:nfc_scan.scalar+nfc_repair.replay",
             .N3a_NEON => "pending:nfc_scan.neon+nfc_repair.replay",
             .N3a_SVE2 => "pending:nfc_scan.sve2+nfc_repair.replay",
@@ -102,8 +107,13 @@ const Variant = enum {
 
     fn available(self: Variant) bool {
         return switch (self) {
-            .R, .F, .S, .P => true,
-            else => false,
+            .R, .R_no_identity, .P,
+            .N1_scalar, .N1_NEON, .N1_SVE2, .N1_AVX2, .N1_AVX512,
+            .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct,
+            => true,
+            .F, .S, .N3a, .N3a_NEON, .N3a_SVE2, .N3a_AVX2, .N3a_AVX512,
+            .N3b, .N3b_NEON, .N3b_SVE2, .N3b_AVX2, .N3b_AVX512,
+            => false,
         };
     }
 
@@ -118,7 +128,11 @@ const Variant = enum {
         if (x86 and @import("builtin").target.cpu.arch != .x86_64) {
             return "not_qualified_on_non_x86_host";
         }
-        return "variant_not_linked_in_this_checkout";
+        return switch (self) {
+            .F => "true_forced_full_NFC_requires_a_production_stage_hook",
+            .S => "independent_scalar_control_not_linked",
+            else => "variant_not_linked_in_this_checkout",
+        };
     }
 };
 
@@ -196,10 +210,140 @@ const RunContext = struct {
     frequency_policy: []const u8,
 };
 
+const DispatchEvidence = struct {
+    candidates: ?usize = null,
+    attention: ?usize = null,
+};
+
+const N2Prefilter = struct {
+    kernel: nfc_scan.Kernel,
+    layout: nfc_pages.Layout,
+};
+
+const Prefilter = union(enum) {
+    none,
+    n1: nfc_scan.Kernel,
+    n2: N2Prefilter,
+
+    fn init(variant: Variant) !Prefilter {
+        return switch (variant) {
+            .R, .R_no_identity, .P => .none,
+            .N1_scalar, .N1_NEON, .N1_SVE2, .N1_AVX2, .N1_AVX512 => .{
+                .n1 = try nfc_scan.kernelForBackend(try n1Backend(variant)),
+            },
+            .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct => .{
+                .n2 = .{
+                    .kernel = try nfc_scan.kernelForBackend(.scalar_nibble),
+                    .layout = n2Layout(variant),
+                },
+            },
+            else => unreachable,
+        };
+    }
+
+    fn scanOnly(self: @This(), input: []const u8) void {
+        switch (self) {
+            .none => {},
+            .n1 => |kernel| {
+                var iterator = nfc_scan.Iterator.initKernel(input, 0, kernel);
+                var last_candidate = iterateCandidates(&iterator, null);
+                std.mem.doNotOptimizeAway(&last_candidate);
+            },
+            .n2 => |configuration| {
+                var iterator = nfc_scan.Iterator.initKernel(input, 0, configuration.kernel);
+                var last_candidate = iterateCandidates(&iterator, configuration.layout);
+                std.mem.doNotOptimizeAway(&last_candidate);
+            },
+        }
+    }
+
+    fn verify(self: @This(), input: []const u8) !DispatchEvidence {
+        switch (self) {
+            .none => return .{},
+            .n1 => |kernel| {
+                var selected = nfc_scan.Iterator.initKernel(input, 0, kernel);
+                var reference = try nfc_scan.Iterator.initBackend(input, 0, .scalar_lookup);
+                return verifyDispatch(&selected, &reference, null);
+            },
+            .n2 => |configuration| {
+                var selected = nfc_scan.Iterator.initKernel(input, 0, configuration.kernel);
+                var reference = try nfc_scan.Iterator.initBackend(input, 0, .scalar_lookup);
+                return verifyDispatch(&selected, &reference, configuration.layout);
+            },
+        }
+    }
+};
+
+fn n1Backend(variant: Variant) !nfc_scan.Backend {
+    return switch (variant) {
+        .N1_scalar, .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct => .scalar_nibble,
+        .N1_NEON => .neon,
+        .N1_SVE2 => .sve2,
+        .N1_AVX2 => .avx2,
+        .N1_AVX512 => .avx512,
+        else => error.InvalidNfcVariant,
+    };
+}
+
+fn n2Layout(variant: Variant) nfc_pages.Layout {
+    return switch (variant) {
+        .N2_64 => .{ .page64 = nfc_pages.table_64 },
+        .N2_128 => .{ .page128 = nfc_pages.table_128 },
+        .N2_256 => .{ .page256 = nfc_pages.table_256 },
+        .N2_512 => .{ .page512 = nfc_pages.table_512 },
+        .N2_1024 => .{ .page1024 = nfc_pages.table_1024 },
+        .N2_direct => .{ .direct = nfc_pages.direct_table },
+        else => unreachable,
+    };
+}
+
+fn iterateCandidates(iterator: *nfc_scan.Iterator, layout: ?nfc_pages.Layout) ?usize {
+    var last_candidate: ?usize = null;
+    while (iterator.next()) |offset| {
+        last_candidate = offset;
+        if (layout) |selected_layout| {
+            const scalar = nfc_pages.decodeAt(iterator.input, offset) catch unreachable;
+            const attention = selected_layout.contains(scalar);
+            std.mem.doNotOptimizeAway(attention);
+        }
+    }
+    return last_candidate;
+}
+
+fn verifyDispatch(
+    selected: *nfc_scan.Iterator,
+    reference: *nfc_scan.Iterator,
+    layout: ?nfc_pages.Layout,
+) !DispatchEvidence {
+    var candidate_count: usize = 0;
+    var attention_count: usize = 0;
+    while (true) {
+        const selected_offset = selected.next();
+        const reference_offset = reference.next();
+        if (selected_offset == null or reference_offset == null) {
+            if (selected_offset != reference_offset) return error.DispatchMismatch;
+            break;
+        }
+        if (selected_offset.? != reference_offset.?) return error.DispatchMismatch;
+        if (layout) |selected_layout| {
+            const scalar = try nfc_pages.decodeAt(selected.input, selected_offset.?);
+            const attention = selected_layout.contains(scalar);
+            if (attention != workloads.attentionScalar(scalar)) return error.DispatchMismatch;
+            if (attention) attention_count += 1;
+        }
+        candidate_count += 1;
+    }
+    return .{
+        .candidates = candidate_count,
+        .attention = if (layout == null) null else attention_count,
+    };
+}
+
 const Verification = struct {
     expected_ids: []u32,
     timed_input: []u8,
     normalized_bytes_identical: ?bool,
+    dispatch: DispatchEvidence = .{},
 
     fn deinit(self: *Verification, gpa: Allocator) void {
         gpa.free(self.expected_ids);
@@ -267,6 +411,8 @@ fn parseVariant(text: []const u8) !Variant {
     const Pair = struct { name: []const u8, variant: Variant };
     const pairs = [_]Pair{
         .{ .name = "R", .variant = .R },
+        .{ .name = "R_QUICK_FULL", .variant = .R_no_identity },
+        .{ .name = "LOCALIZED_R_VARIANT", .variant = .R_no_identity },
         .{ .name = "F", .variant = .F },
         .{ .name = "S", .variant = .S },
         .{ .name = "N1_SCALAR", .variant = .N1_scalar },
@@ -451,9 +597,16 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
         .{ options.variant.label(), options.variant.resolvedBackend(), options.trial_pair, options.diagnostic },
     );
     if (!options.variant.available()) {
-        try emitPendingRecords(gpa, io, context, manifest_contents);
+        try emitPendingRecords(gpa, io, context, manifest_contents, options.variant.pendingReason());
         return;
     }
+    const prefilter = Prefilter.init(options.variant) catch |err| {
+        if (err == error.UnsupportedIsa) {
+            try emitPendingRecords(gpa, io, context, manifest_contents, "isa_not_compiled_or_supported");
+            return;
+        }
+        return err;
+    };
 
     const model = try zztok.compile.compileFromJson(gpa, model_source);
     defer model.deinit();
@@ -463,7 +616,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
     defer verification_worker.deinit();
     var reference_worker = try initWorker(model, options, .R);
     defer reference_worker.deinit();
-    var full_worker = try initWorker(model, options, .F);
+    var full_worker = try initWorker(model, options, .R_no_identity);
     defer full_worker.deinit();
 
     var warmup_contents: []u8 = undefined;
@@ -476,7 +629,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
         &warmup_contents,
     );
     defer gpa.free(warmup_contents);
-    try warmTimedWorker(gpa, io, options, options.variant, &timed_worker, warmup_contents);
+    try warmTimedWorker(gpa, io, options, options.variant, &prefilter, &timed_worker, warmup_contents);
     if (options.diagnostic) {
         try emitDiagnosticRecords(
             gpa,
@@ -488,6 +641,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
             &verification_worker,
             &reference_worker,
             &full_worker,
+            &prefilter,
         );
         return;
     }
@@ -517,6 +671,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
             &verification_worker,
             &reference_worker,
             &full_worker,
+            &prefilter,
         );
         defer verification.deinit(gpa);
         const output = try gpa.alloc(u32, verification.timed_input.len * 2 + 64);
@@ -529,6 +684,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
         while (rep_index < options.inner_reps) : (rep_index += 1) {
             timed_worker.reset();
             const started = std.Io.Clock.awake.now(io).nanoseconds;
+            prefilter.scanOnly(verification.timed_input);
             const id_count = try encodeOnce(&timed_worker, verification.timed_input, output);
             const ended = std.Io.Clock.awake.now(io).nanoseconds;
             if (ended <= started) return error.ClockUnavailable;
@@ -555,6 +711,7 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
             elapsed_ns,
             first_elapsed_ns,
             verification.normalized_bytes_identical,
+            verification.dispatch,
             cpu_start,
             cpu_end,
             if (cpu_valid) null else "cpu_affinity_mismatch",
@@ -562,6 +719,15 @@ fn runTrials(gpa: Allocator, io: std.Io, options: Options) !void {
         emitted += 1;
     }
     if (emitted == 0) return error.NoMatchingWorkload;
+}
+
+fn hasUnfusedPrefilter(variant: Variant) bool {
+    return switch (variant) {
+        .N1_scalar, .N1_NEON, .N1_SVE2, .N1_AVX2, .N1_AVX512,
+        .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct,
+        => true,
+        else => false,
+    };
 }
 
 fn isShortSizeClass(size_class: []const u8) bool {
@@ -577,6 +743,7 @@ fn warmTimedWorker(
     io: std.Io,
     options: Options,
     variant: Variant,
+    prefilter: *const Prefilter,
     worker: *zztok.Worker,
     warmup_contents: []const u8,
 ) !void {
@@ -608,6 +775,7 @@ fn warmTimedWorker(
         defer gpa.free(output);
         for (0..options.warmup_reps) |_| {
             worker.reset();
+            prefilter.scanOnly(timed_input.items);
             _ = try encodeOnce(worker, timed_input.items, output);
         }
         warmed += 1;
@@ -664,7 +832,9 @@ fn verifyWorkload(
     verification_worker: *zztok.Worker,
     reference_worker: *zztok.Worker,
     full_worker: *zztok.Worker,
+    prefilter: *const Prefilter,
 ) !Verification {
+    const dispatch = try prefilter.verify(raw_input);
     const reference_ids = try encodeVerified(gpa, reference_worker, raw_input);
     errdefer gpa.free(reference_ids);
     const full_ids = try encodeVerified(gpa, full_worker, raw_input);
@@ -689,6 +859,7 @@ fn verifyWorkload(
         .expected_ids = reference_ids,
         .timed_input = try timed_input.toOwnedSlice(gpa),
         .normalized_bytes_identical = normalized_bytes_identical,
+        .dispatch = dispatch,
     };
 }
 
@@ -697,6 +868,7 @@ fn emitPendingRecords(
     io: std.Io,
     context: RunContext,
     manifest_contents: []const u8,
+    reason: []const u8,
 ) !void {
     var emitted: usize = 0;
     var lines = std.mem.splitScalar(u8, manifest_contents, '\n');
@@ -713,7 +885,7 @@ fn emitPendingRecords(
         if (context.options.record_limit) |limit| {
             if (emitted >= limit) break;
         }
-        try emitPendingRecord(gpa, io, context, parsed.value);
+        try emitPendingRecord(gpa, io, context, parsed.value, reason);
         emitted += 1;
     }
     if (emitted == 0) return error.NoMatchingWorkload;
@@ -731,6 +903,7 @@ fn emitTrialRecord(
     elapsed_ns: u64,
     first_elapsed_ns: u64,
     normalized_bytes_identical: ?bool,
+    dispatch: DispatchEvidence,
     cpu_start: ?usize,
     cpu_end: ?usize,
     exclusion_reason: ?[]const u8,
@@ -751,8 +924,11 @@ fn emitTrialRecord(
             "\"cycles_per_byte\":null,\"instructions_per_byte\":null," ++
             "\"branch_misses_per_kib\":null,\"cache_misses_per_kib\":null," ++
             "\"replayed_bytes\":null,\"exact_nfc_bytes\":null,\"parity\":\"pass\"," ++
-            "\"normalized_bytes_identical\":{s},\"cpu_start\":{?d},\"cpu_end\":{?d}," ++
-            "\"short_gate\":\"{s}\",\"ranking\":\"{s}\",\"fallback_reason\":null," ++
+            "\"parity_controls\":\"R+localized-R-variant\"," ++
+            "\"dispatch_verified\":{s},\"dispatch_candidates\":{?d},\"dispatch_attention\":{?d}," ++
+            "\"integration\":\"{s}\",\"normalized_bytes_identical\":{s}," ++
+            "\"cpu_start\":{?d},\"cpu_end\":{?d}," ++
+            "\"short_gate\":\"{s}\",\"ranking\":\"{s}\",\"fallback_reason\":{s}," ++
             "\"exclusion_reason\":",
         .{
             if (exclusion_reason == null) "ok" else "invalid",
@@ -766,11 +942,16 @@ fn emitTrialRecord(
             mbps,
             million_ids,
             ns_per_byte,
+            if (dispatch.candidates == null) "null" else "true",
+            dispatch.candidates,
+            dispatch.attention,
+            if (hasUnfusedPrefilter(context.variant)) "unfused-prefilter" else "production",
             if (normalized_bytes_identical) |identical| if (identical) "true" else "false" else "null",
             cpu_start,
             cpu_end,
             if (isShortSizeClass(record.size_class)) "preliminary" else "not-short",
-            if (context.variant == .P) "diagnostic-only" else "raw-input",
+            if (context.variant == .P or hasUnfusedPrefilter(context.variant)) "diagnostic-only" else "raw-input",
+            if (hasUnfusedPrefilter(context.variant)) "\"unfused-prefilter-not-a-bypass\"" else "null",
         },
     );
     try appendOptionalJsonString(gpa, &line, exclusion_reason);
@@ -783,6 +964,7 @@ fn emitPendingRecord(
     io: std.Io,
     context: RunContext,
     record: workloads.ManifestRecord,
+    reason: []const u8,
 ) !void {
     var line: ArrayList(u8) = .empty;
     defer line.deinit(gpa);
@@ -799,7 +981,7 @@ fn emitPendingRecord(
             "\"normalized_bytes_identical\":null,\"cpu_start\":null,\"cpu_end\":null," ++
             "\"short_gate\":\"pending\",\"ranking\":\"unranked\",\"fallback_reason\":\"{s}\"," ++
             "\"exclusion_reason\":\"pending_variant\"}}\n",
-        .{context.variant.pendingReason()},
+        .{reason},
     );
     try std.Io.File.stdout().writeStreamingAll(io, line.items);
 }
@@ -837,8 +1019,8 @@ fn appendRecordPrefix(
         gpa,
             ",\"binary_digest\":\"{s}\",\"build_role\":\"{s}\",\"cpu\":\"{d}/{s}/{s}\"," ++
             "\"vector_bytes\":{?d}," ++
-            "\"cache_policy\":\"{s}\",\"frequency_policy\":\"{s}\"," ++
-            "\"cache_mode\":\"{s}\",\"os\":\"{s}\",\"compiler\":\"zig-0.17.1-{s}\"," ++
+            "\"cache_policy\":\"{s}\",\"hardware_topology\":\"{s}\",\"frequency_policy\":\"{s}\"," ++
+            "\"os\":\"{s}\",\"compiler\":\"zig-0.17.1-{s}\"," ++
             "\"trial_pair\":{d},\"workload_id\":\"{s}\",\"corpus\":\"{s}\"," ++
             "\"size_class\":\"{s}\",\"split\":\"{s}\",\"series\":{?d}," ++
             "\"raw_bytes_per_request\":{d}",
@@ -849,9 +1031,9 @@ fn appendRecordPrefix(
             context.cpu_label,
             context.cpu_midr,
             context.vector_bytes,
+            if (context.options.cache_capacity == 0) "off" else "production-reset-per-request",
             context.cache_policy,
             context.frequency_policy,
-            if (context.options.cache_capacity == 0) "disabled-fresh" else "production-reset-per-request",
             @tagName(@import("builtin").target.os.tag),
             @tagName(@import("builtin").mode),
             context.options.trial_pair,
@@ -887,6 +1069,7 @@ fn emitDiagnosticRecords(
     verification_worker: *zztok.Worker,
     reference_worker: *zztok.Worker,
     full_worker: *zztok.Worker,
+    prefilter: *const Prefilter,
 ) !void {
     var emitted: usize = 0;
     var lines = std.mem.splitScalar(u8, manifest_contents, '\n');
@@ -913,11 +1096,13 @@ fn emitDiagnosticRecords(
             verification_worker,
             reference_worker,
             full_worker,
+            prefilter,
         );
         defer verification.deinit(gpa);
         const output = try gpa.alloc(u32, verification.timed_input.len * 2 + 64);
         defer gpa.free(output);
         timed_worker.reset();
+        prefilter.scanOnly(verification.timed_input);
         var stats: zztok.encode.ProfileStats = .{};
         const id_count = switch (try zztok.encode.encodeSliceProfiled(
             timed_worker,
@@ -992,12 +1177,12 @@ fn cpuValid(expected: ?usize, start: ?usize, end: ?usize) bool {
 
 fn variantVectorBytes(variant: Variant) ?usize {
     return switch (variant) {
-        .N1_scalar, .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct => 0,
+        .N1_scalar, .N2_64, .N2_128, .N2_256, .N2_512, .N2_1024, .N2_direct => 1,
         .N1_NEON => 16,
         .N1_AVX2 => 32,
         .N1_AVX512 => 64,
         .N1_SVE2 => sveVectorBytes(),
-        .R, .F, .S, .N3a, .N3b, .P => null,
+        .R, .R_no_identity, .F, .S, .N3a, .N3b, .P => null,
         .N3a_NEON, .N3b_NEON => 16,
         .N3a_SVE2, .N3b_SVE2 => sveVectorBytes(),
         .N3a_AVX2, .N3b_AVX2 => 32,
@@ -1041,11 +1226,11 @@ fn selectedRecord(record: workloads.ManifestRecord, options: Options) bool {
 
 fn configureWorker(worker: *zztok.Worker, variant: Variant) void {
     switch (variant) {
-        .F => {
+        .R_no_identity => {
             worker.use_nfc_identity_check = false;
             worker.use_nfc_islands = false;
         },
-        .R, .S, .P => {
+        .R, .P => {
             worker.use_nfc_identity_check = true;
             worker.use_nfc_islands = true;
         },

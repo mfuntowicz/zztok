@@ -1,0 +1,1 @@
+pid 52910's current affinity list: 0-19

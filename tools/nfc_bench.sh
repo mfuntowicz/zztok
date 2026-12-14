@@ -78,10 +78,16 @@ build_objects() {
 build_bench() {
   local mode="$1"
   local destination="$2"
+  local cpu="${3:-baseline}"
   mkdir -p "$BUILD_DIR"
   build_objects "$mode"
-  "$ZIG" build-exe -O"$mode" -mcpu=baseline --dep zztok \
-    -Mroot="$ROOT/tools/bench_nfc.zig" -Mzztok="$ROOT/src/root.zig" -lc \
+  local kernel_root="$ROOT/.nfc_kernels_root.zig"
+  printf 'pub const scan = @import("src/unicode/nfc_scan.zig");\npub const pages = @import("src/unicode/nfc_pages.zig");\n' \
+    > "$kernel_root"
+  "$ZIG" build-exe -O"$mode" -mcpu="$cpu" --dep zztok \
+    --dep nfc_kernels \
+    -Mroot="$ROOT/tools/bench_nfc.zig" -Mzztok="$ROOT/src/root.zig" \
+    -Mnfc_kernels="$kernel_root" -lc \
     "${OBJECTS[@]}" -femit-bin="$destination"
 }
 
@@ -258,6 +264,27 @@ binary_revision() {
 execute_trial() {
   local binary="$1"
   local variant="$2"
+  case "$variant" in
+    N1_SVE2)
+      if [[ ! -x "$BUILD_DIR/bench_nfc_sve2_ReleaseFast" || "${NFC_REBUILD:-0}" == "1" ]]; then
+        build_bench ReleaseFast "$BUILD_DIR/bench_nfc_sve2_ReleaseFast" baseline+sve+sve2
+      fi
+      binary="$BUILD_DIR/bench_nfc_sve2_ReleaseFast"
+      ;;
+    N1_AVX2)
+      if [[ ! -x "$BUILD_DIR/bench_nfc_avx2_ReleaseFast" || "${NFC_REBUILD:-0}" == "1" ]]; then
+        build_bench ReleaseFast "$BUILD_DIR/bench_nfc_avx2_ReleaseFast" baseline+avx2
+      fi
+      binary="$BUILD_DIR/bench_nfc_avx2_ReleaseFast"
+      ;;
+    N1_AVX512)
+      if [[ ! -x "$BUILD_DIR/bench_nfc_avx512_ReleaseFast" || "${NFC_REBUILD:-0}" == "1" ]]; then
+        build_bench ReleaseFast "$BUILD_DIR/bench_nfc_avx512_ReleaseFast" \
+          baseline+avx512f+avx512bw+avx512vl+avx512dq
+      fi
+      binary="$BUILD_DIR/bench_nfc_avx512_ReleaseFast"
+      ;;
+  esac
   local role="$3"
   local pair="$4"
   local manifest="$5"
@@ -267,6 +294,13 @@ execute_trial() {
   local digest revision
   digest="$(sha256sum "$binary" | cut -d' ' -f1)"
   revision="$(binary_revision "$binary")"
+  if [[ "$revision" == "$REVISION" && "${NFC_ALLOW_DIRTY:-0}" != "1" ]]; then
+    if [[ -n "$(git -C "$ROOT" status --porcelain -- src tools docs build.zig build.zig.zon)" ]]; then
+      log "source is not committed; commit the harness-inclusive state before timing"
+      log "set NFC_ALLOW_DIRTY=1 only for non-publishable development runs"
+      exit 1
+    fi
+  fi
   {
     printf 'taskset -c %q env ZZTOK_NFC_VARIANT=%q ZZTOK_NFC_BUILD_ROLE=%q ' "$CPU" "$variant" "$role"
     printf 'ZZTOK_NFC_REVISION=%q ' "$revision"
@@ -309,6 +343,15 @@ extract_frozen_cell() {
   done
   ((${#CORPORA[@]} > 0)) || { log "predeclare at least one --corpus"; exit 2; }
   [[ -n "$SIZE_CLASS" ]] || { log "predeclare --size-class"; exit 2; }
+}
+
+result_label() {
+  case "$1" in
+    R_QUICK_FULL|LOCALIZED_R_VARIANT) printf '%s\n' localized-R-variant ;;
+    N3A) printf '%s\n' N3a ;;
+    N3B) printf '%s\n' N3b ;;
+    *) printf '%s\n' "$1" ;;
+  esac
 }
 
 run_analyzer() {
@@ -364,7 +407,7 @@ pair_cmd() {
     snapshot_conditions "$out/pair-$pair-after"
     check_thermal_drift "$out" "$pair"
   done
-  run_analyzer "$out" "$candidate" any any 0 "$baseline_rows" "$candidate_rows"
+  run_analyzer "$out" "$(result_label "$candidate")" any any 0 "$baseline_rows" "$candidate_rows"
 }
 
 baseline_cmd() {
