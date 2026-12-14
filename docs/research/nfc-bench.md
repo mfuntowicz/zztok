@@ -48,7 +48,7 @@ The host exposes Cortex-A725 (`0x00000000410fd871`) on CPUs 0–19. X925 promoti
 
 ## Real N1/N2 dispatch
 
-`Prefilter.init` resolves one real N1 kernel or N2 layout before model loading and outside the encode loop. Verification compares selected candidate offsets against the independent scalar-lookup iterator. N2 additionally checks every attention result against the independent scalar truth predicate. Only then does timing run the selected prefilter followed by production R.
+`Prefilter.init` resolves one real N1 kernel or N2 layout before model loading and outside the encode loop. Verification compares selected candidate offsets against the independent scalar-lookup iterator. N2 additionally checks every attention result against the pinned direct-bitmap control. Only then does timing run the selected prefilter followed by production R.
 
 Committed dispatch checks retained in `nfc-bench-results/dispatch/`:
 
