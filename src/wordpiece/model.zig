@@ -1,5 +1,9 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const linmaxmatch = @import("linmaxmatch.zig");
+const multibyte = @import("multibyte.zig");
+const resolved = @import("resolved.zig");
+const reverse_ac = @import("reverse_ac.zig");
 const pipeline = @import("pipeline.zig");
 const utf8 = @import("utf8.zig");
 
@@ -8,11 +12,18 @@ pub const CompileError = error{
     InvalidJson,
     UnsupportedPipeline,
     InvalidVocab,
+    InvalidKernelConfig,
 };
 
 /// The fused front end provisions exactly enough storage for this configured
 /// limit. Other limits are rejected during compilation rather than clamped.
 pub const max_input_chars_per_word: u32 = 100;
+
+pub const Kernel = enum {
+    current,
+    resolved,
+    reverse_ac,
+};
 
 pub const AddedToken = struct {
     id: u32,
@@ -142,10 +153,21 @@ pub const Model = struct {
     base_index: BytesIndex,
     continuation_index: BytesIndex,
     automaton: linmaxmatch.Automaton,
+    wp_kernel: Kernel,
+    resolved_table: ?resolved.Table,
+    reverse_table: ?reverse_ac.Automaton,
+    reverse_mode: reverse_ac.Mode,
+    reverse_scratch: reverse_ac.ScratchKind,
+    multibyte_table: ?multibyte.Table,
+    wp_stride: u8,
+    multibyte_policy: multibyte.Policy,
     allocator: std.mem.Allocator,
 
     pub fn deinit(self: *Model) void {
         const allocator = self.allocator;
+        if (self.resolved_table) |*table| table.deinit(allocator);
+        if (self.reverse_table) |*table| table.deinit(allocator);
+        if (self.multibyte_table) |*table| table.deinit(allocator);
         self.automaton.deinit(allocator);
         self.continuation_index.deinit(allocator);
         self.base_index.deinit(allocator);
@@ -227,6 +249,67 @@ pub fn initFromVocab(
         vocab_offsets,
     );
     errdefer automaton.deinit(allocator);
+    const kernel_config = try KernelConfig.fromEnvironment(allocator);
+    var resolved_table: ?resolved.Table = null;
+    if (kernel_config.kernel == .resolved) {
+        var profile = try resolved.Profile.collectVocabulary(
+            allocator,
+            &automaton,
+            vocab_strings,
+            vocab_offsets,
+        );
+        defer profile.deinit(allocator);
+        resolved_table = try resolved.Table.build(
+            allocator,
+            &automaton,
+            &profile,
+            kernel_config.layout,
+            kernel_config.budget_bytes,
+        );
+    }
+    errdefer if (resolved_table) |*table| table.deinit(allocator);
+    var reverse_table: ?reverse_ac.Automaton = null;
+    if (kernel_config.kernel == .reverse_ac) {
+        reverse_table = try reverse_ac.Automaton.buildVocab(
+            allocator,
+            vocab_strings,
+            vocab_offsets,
+            kernel_config.reverse_layout,
+        );
+    }
+    errdefer if (reverse_table) |*table| table.deinit(allocator);
+    var multibyte_table: ?multibyte.Table = null;
+    if (kernel_config.wp_stride > 1) {
+        var profile = multibyte.Profile.init(allocator);
+        defer profile.deinit(allocator);
+        for (0..vocab.len) |id| {
+            profile.traceWord(allocator, &automaton, entryBytes(
+                vocab_strings,
+                vocab_offsets,
+                0,
+                id,
+            )) catch |err| {
+                return switch (err) {
+                    error.OutOfMemory => error.OutOfMemory,
+                    else => error.InvalidVocab,
+                };
+            };
+        }
+        multibyte_table = multibyte.Table.build(
+            allocator,
+            &automaton,
+            &profile,
+            kernel_config.multibyte_layout,
+            kernel_config.multibyte_budget_bytes,
+            .{ .max_width = kernel_config.wp_stride },
+        ) catch |err| {
+            return switch (err) {
+                error.OutOfMemory => error.OutOfMemory,
+                else => error.InvalidVocab,
+            };
+        };
+    }
+    errdefer if (multibyte_table) |*table| table.deinit(allocator);
 
     return .{
         .vocab_strings = vocab_strings,
@@ -237,8 +320,214 @@ pub fn initFromVocab(
         .base_index = base_index,
         .continuation_index = continuation_index,
         .automaton = automaton,
+        .wp_kernel = kernel_config.kernel,
+        .resolved_table = resolved_table,
+        .reverse_table = reverse_table,
+        .reverse_mode = kernel_config.reverse_mode,
+        .reverse_scratch = kernel_config.reverse_scratch,
+        .multibyte_table = multibyte_table,
+        .wp_stride = kernel_config.wp_stride,
+        .multibyte_policy = kernel_config.multibyte_policy,
         .allocator = allocator,
     };
+}
+
+const ConfigValues = struct {
+    kernel: ?[]const u8 = null,
+    layout: ?[]const u8 = null,
+    budget: ?[]const u8 = null,
+    reverse_mode: ?[]const u8 = null,
+    reverse_scratch: ?[]const u8 = null,
+    reverse_layout: ?[]const u8 = null,
+    stride: ?[]const u8 = null,
+    multibyte_layout: ?[]const u8 = null,
+    multibyte_budget: ?[]const u8 = null,
+    multibyte_policy: ?[]const u8 = null,
+};
+
+const KernelConfig = struct {
+    kernel: Kernel,
+    layout: resolved.Layout,
+    budget_bytes: usize,
+    reverse_mode: reverse_ac.Mode,
+    reverse_scratch: reverse_ac.ScratchKind,
+    reverse_layout: reverse_ac.Layout,
+    wp_stride: u8,
+    multibyte_layout: multibyte.Layout,
+    multibyte_budget_bytes: usize,
+    multibyte_policy: multibyte.Policy,
+
+    fn fromEnvironment(allocator: std.mem.Allocator) CompileError!KernelConfig {
+        if (builtin.target.os.tag == .linux) {
+            // Zig 0.17 passes environments through process.Init, while this
+            // public model API intentionally has no Init parameter and no libc
+            // requirement. Read only this process's environment on Linux.
+            const environment = readLinuxEnvironment(allocator) catch |err| {
+                if (err == error.OutOfMemory) return err;
+                return fromValues(.{});
+            };
+            defer allocator.free(environment);
+            return fromValues(.{
+                .kernel = environmentValue(environment, "ZZTOK_WP_KERNEL"),
+                .layout = environmentValue(environment, "ZZTOK_WP_LAYOUT"),
+                .budget = environmentValue(environment, "ZZTOK_WP_BUDGET_KIB"),
+                .reverse_mode = environmentValue(environment, "ZZTOK_WP_REVERSE"),
+                .reverse_scratch = environmentValue(environment, "ZZTOK_WP_SCRATCH"),
+                .reverse_layout = environmentValue(environment, "ZZTOK_WP_AC_LAYOUT"),
+                .stride = environmentValue(environment, "ZZTOK_WP_STRIDE"),
+                .multibyte_layout = environmentValue(environment, "ZZTOK_WP_E3_LAYOUT"),
+                .multibyte_budget = environmentValue(environment, "ZZTOK_WP_E3_BUDGET_KIB"),
+                .multibyte_policy = environmentValue(environment, "ZZTOK_WP_E3_POLICY"),
+            });
+        }
+        if (comptime builtin.link_libc) {
+            var environment_map = std.process.Environ.createMap(.{
+                .block = switch (builtin.target.os.tag) {
+                    .windows, .wasi, .freestanding, .other => .{ .use_global = true },
+                    else => .{ .slice = std.mem.span(std.c.environ) },
+                },
+            }, allocator) catch return error.OutOfMemory;
+            defer environment_map.deinit();
+            return fromValues(.{
+                .kernel = environment_map.get("ZZTOK_WP_KERNEL"),
+                .layout = environment_map.get("ZZTOK_WP_LAYOUT"),
+                .budget = environment_map.get("ZZTOK_WP_BUDGET_KIB"),
+                .reverse_mode = environment_map.get("ZZTOK_WP_REVERSE"),
+                .reverse_scratch = environment_map.get("ZZTOK_WP_SCRATCH"),
+                .reverse_layout = environment_map.get("ZZTOK_WP_AC_LAYOUT"),
+                .stride = environment_map.get("ZZTOK_WP_STRIDE"),
+                .multibyte_layout = environment_map.get("ZZTOK_WP_E3_LAYOUT"),
+                .multibyte_budget = environment_map.get("ZZTOK_WP_E3_BUDGET_KIB"),
+                .multibyte_policy = environment_map.get("ZZTOK_WP_E3_POLICY"),
+            });
+        }
+        return fromValues(.{});
+    }
+
+    fn fromValues(values: ConfigValues) CompileError!KernelConfig {
+        const kernel_text = values.kernel orelse "current";
+        const kernel: Kernel = if (std.mem.eql(u8, kernel_text, "current"))
+            .current
+        else if (std.mem.eql(u8, kernel_text, "resolved"))
+            .resolved
+        else if (std.mem.eql(u8, kernel_text, "reverse_ac"))
+            .reverse_ac
+        else
+            return error.InvalidKernelConfig;
+        const layout_text = values.layout orelse "exceptions";
+        const layout: resolved.Layout = if (std.mem.eql(u8, layout_text, "dense"))
+            .dense
+        else if (std.mem.eql(u8, layout_text, "interned"))
+            .interned
+        else if (std.mem.eql(u8, layout_text, "exceptions"))
+            .exceptions
+        else if (std.mem.eql(u8, layout_text, "hybrid"))
+            .hybrid
+        else
+            return error.InvalidKernelConfig;
+        const budget_kib = std.fmt.parseInt(usize, values.budget orelse "128", 10) catch {
+            return error.InvalidKernelConfig;
+        };
+        const valid_budget = budget_kib == 32 or budget_kib == 64 or
+            budget_kib == 128 or budget_kib == 256 or budget_kib == 1024;
+        if (!valid_budget) return error.InvalidKernelConfig;
+
+        const reverse_mode_text = values.reverse_mode orelse "validity";
+        const reverse_mode: reverse_ac.Mode = if (std.mem.eql(u8, reverse_mode_text, "validity"))
+            .validity
+        else if (std.mem.eql(u8, reverse_mode_text, "rollback"))
+            .rollback
+        else
+            return error.InvalidKernelConfig;
+        const reverse_scratch_text = values.reverse_scratch orelse "byte";
+        const reverse_scratch: reverse_ac.ScratchKind = if (std.mem.eql(u8, reverse_scratch_text, "byte"))
+            .byte
+        else if (std.mem.eql(u8, reverse_scratch_text, "scalar"))
+            .scalar
+        else
+            return error.InvalidKernelConfig;
+        const reverse_layout_text = values.reverse_layout orelse "compact";
+        const reverse_layout: reverse_ac.Layout = if (std.mem.eql(u8, reverse_layout_text, "compact"))
+            .compact
+        else if (std.mem.eql(u8, reverse_layout_text, "dense_root") or
+            std.mem.eql(u8, reverse_layout_text, "dense-root"))
+            .dense_root
+        else
+            return error.InvalidKernelConfig;
+        const wp_stride = std.fmt.parseInt(u8, values.stride orelse "1", 10) catch {
+            return error.InvalidKernelConfig;
+        };
+        const valid_stride = wp_stride == 1 or wp_stride == 2 or
+            wp_stride == 4 or wp_stride == 8;
+        if (!valid_stride) return error.InvalidKernelConfig;
+        if (kernel == .reverse_ac and wp_stride != 1) return error.InvalidKernelConfig;
+        const multibyte_layout_text = values.multibyte_layout orelse "sorted";
+        const multibyte_layout: multibyte.Layout = if (std.mem.eql(u8, multibyte_layout_text, "sorted"))
+            .sorted
+        else if (std.mem.eql(u8, multibyte_layout_text, "direct"))
+            .direct
+        else if (std.mem.eql(u8, multibyte_layout_text, "open"))
+            .open
+        else
+            return error.InvalidKernelConfig;
+        const multibyte_budget_kib = std.fmt.parseInt(
+            usize,
+            values.multibyte_budget orelse "32",
+            10,
+        ) catch return error.InvalidKernelConfig;
+        const valid_multibyte_budget = multibyte_budget_kib == 32 or
+            multibyte_budget_kib == 64 or multibyte_budget_kib == 128;
+        if (!valid_multibyte_budget) return error.InvalidKernelConfig;
+        const multibyte_policy_text = values.multibyte_policy orelse "longest_first";
+        const multibyte_policy: multibyte.Policy = if (std.mem.eql(u8, multibyte_policy_text, "longest_first"))
+            .longest_first
+        else if (std.mem.eql(u8, multibyte_policy_text, "one_probe"))
+            .one_probe
+        else
+            return error.InvalidKernelConfig;
+        return .{
+            .kernel = kernel,
+            .layout = layout,
+            .budget_bytes = budget_kib * 1024,
+            .reverse_mode = reverse_mode,
+            .reverse_scratch = reverse_scratch,
+            .reverse_layout = reverse_layout,
+            .wp_stride = wp_stride,
+            .multibyte_layout = multibyte_layout,
+            .multibyte_budget_bytes = multibyte_budget_kib * 1024,
+            .multibyte_policy = multibyte_policy,
+        };
+    }
+};
+
+fn environmentValue(environment: []const u8, key: []const u8) ?[]const u8 {
+    var entries = std.mem.splitScalar(u8, environment, 0);
+    while (entries.next()) |entry| {
+        if (entry.len <= key.len or entry[key.len] != '=') continue;
+        if (std.mem.eql(u8, entry[0..key.len], key)) return entry[key.len + 1 ..];
+    }
+    return null;
+}
+
+fn readLinuxEnvironment(allocator: std.mem.Allocator) CompileError![]u8 {
+    const linux = std.os.linux;
+    const open_result = linux.open("/proc/self/environ", .{ .CLOEXEC = true }, 0);
+    if (std.posix.errno(open_result) != .SUCCESS) return error.InvalidKernelConfig;
+    const fd: linux.fd_t = @intCast(open_result);
+    defer {
+        const close_result = linux.close(fd);
+        std.debug.assert(std.posix.errno(close_result) == .SUCCESS);
+    }
+    const buffer = try allocator.alloc(u8, 64 * 1024);
+    errdefer allocator.free(buffer);
+    var offset: usize = 0;
+    while (offset < buffer.len) {
+        const read_result = linux.read(fd, buffer[offset..].ptr, buffer.len - offset);
+        if (std.posix.errno(read_result) != .SUCCESS) return error.InvalidKernelConfig;
+        if (read_result == 0) return allocator.realloc(buffer, offset);
+        offset += read_result;
+    }
+    return error.InvalidKernelConfig;
 }
 
 pub fn compileFromJson(
@@ -320,6 +609,9 @@ test "vocabulary indexes distinguish base and continuation spellings" {
 
 test {
     _ = &linmaxmatch;
+    _ = &resolved;
+    _ = &reverse_ac;
+    _ = &multibyte;
 }
 
 test "duplicate vocabulary strings fail closed" {
