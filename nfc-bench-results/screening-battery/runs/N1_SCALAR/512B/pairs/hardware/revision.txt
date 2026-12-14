@@ -1,0 +1,4 @@
+revision=37caadd7b3e0bb4f3ab2c5ab9bd86b6ab6a45ec4837e824f7b8557ce6af8c374
+model_sha256=5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42  /home/mfuntowicz/workspace/zztok-rd/nfcbench/models/qwen35-4b/tokenizer.json
+ucd_manifest_sha256=bcb61c0db3d3fc2de5d72f7b011c9deb809d0f16b06a46179196603890aaebe6  /home/mfuntowicz/workspace/zztok-rd/nfcbench/tools/unicode-data/MANIFEST.sha256
+promotion=X925-pending-A725-only

@@ -1,0 +1,1 @@
+bench_nfc variant=N1(NEON) resolved_backend=nfc_scan.neon+production-R-unfused-prefilter trial_pair=4 diagnostic=false

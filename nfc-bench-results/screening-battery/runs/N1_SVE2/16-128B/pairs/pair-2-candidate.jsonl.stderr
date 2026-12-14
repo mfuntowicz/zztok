@@ -1,0 +1,1 @@
+bench_nfc variant=N1(SVE2) resolved_backend=nfc_scan.sve2+production-R-unfused-prefilter trial_pair=2 diagnostic=false

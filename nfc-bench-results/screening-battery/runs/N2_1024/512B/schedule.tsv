@@ -1,0 +1,5 @@
+pair=1	order=R,N2_1024	cell=512B	reps=32
+pair=2	order=N2_1024,R	cell=512B	reps=32
+pair=3	order=R,N2_1024	cell=512B	reps=32
+pair=4	order=N2_1024,R	cell=512B	reps=32
+pair=5	order=R,N2_1024	cell=512B	reps=32
