@@ -245,9 +245,21 @@ does not reproduce the A725 whole-corpus capacity gains (gpt2 −7% block signal
 unresolved);
 16 KiB hot dense table, dense-before-bitmap, wyhash, chunked hashing,
 2-way associativity, adaptive cache suspension, ≤2-byte fused path, and
-two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy
-mixed-core protocol — read as "no demonstrated improvement", not as
-reproducible regressions) — all measured and REVERTED with numbers.
+ two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy
+ mixed-core protocol — read as "no demonstrated improvement", not as
+ reproducible regressions) — all measured and REVERTED with numbers.
+
+Cache-key compare experiments (2026-12-15, DEV_BOOK §8x) — NO-GO, REJECTED:
+two A/B variants of `PieceCache.get` equality were tested at the shipping
+8 MiB cache (English, 10 paired blocks/model, 4 BPE models, ReleaseFast,
+taskset-pinned A725, both variants forced `inline fn get` to match baseline's
+inlined codegen): (1) bounded head/tail word compare (`verifyShort`) removed
+the `mem.eqlBytes` call but was flat — pooled geomean 0.9962 [0.9896, 1.0028];
+(2) zero-padded `[16]u8` key + `@bitCast u128` compare compiled to
+`fastMemset`/`memcpyFast` plus byte-wise stack reassembly and regressed —
+pooled 0.9901 [0.9846, 0.9956] (gpt2 0.9850 [0.9747, 0.9954]). A 4096-entry
+miss/insert sanity check was neutral (1.0053 / 1.0084, CIs cross 1). Baseline
+`std.mem.eql` retained; no HF confirmation.
 
 ## 7. Unresolved issues
 
