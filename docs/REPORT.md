@@ -261,6 +261,33 @@ pooled 0.9901 [0.9846, 0.9956] (gpt2 0.9850 [0.9747, 0.9954]). A 4096-entry
 miss/insert sanity check was neutral (1.0053 / 1.0084, CIs cross 1). Baseline
 `std.mem.eql` retained; no HF confirmation.
 
+GPT-2 block scanner and Llama packed rank (2026-12-15, DEV_BOOK §8aa):
+- **GPT-2 block scanner shipped as default** (`SplitOptions.gpt2_block = true`;
+  `false` retains the baseline scanner). Exact split spans match HF tokenizers
+  v1.0.0-rc.6 bitcannon on all five full corpora (english 1,078,852 spans;
+  chinese 443,687; math-latex 1,277,977; agentic-swe 1,412,723; japanese
+  357,247), and IDs verified 5/5 against hf-tokenizers. Local A725 warm paired
+  A/B: english 1.190 [1.176, 1.205], math-latex 1.140 [1.122, 1.159],
+  agentic-swe 1.326 [1.302, 1.350], chinese 1.060 [1.050, 1.070]; disjoint
+  tokbench english 1.252 [1.054, 1.488]. HF v15 (5× cpu-upgrade x86_64,
+  paired base/new): english **1.1075 [1.0399, 1.1796]**, chinese 1.0387
+  [0.9957, 1.0835], math-latex 1.1173 [1.0853, 1.1502], agentic-swe 1.2842
+  [1.2199, 1.3518]; conformance 150/150.
+- **Llama-3 packed rank width landed for footprint**: decoupled 18-bit
+  operands from the 28-bit biased rank field, so 280,147 merges use the 8 MiB
+  packed table instead of the 12 MiB wide table (auto dispatch unchanged).
+  Exact IDs verified 5/5; local A725 warm 1.013 [0.978, 1.049], disjoint
+  1.044 [0.910, 1.199]. HF v15 paired English **0.986 [0.957, 1.016]** (point
+  estimate −1.4% within noise; host medians 0.963–1.017), chinese 1.078
+  [1.059, 1.098], math-latex 1.007 [0.966, 1.049], agentic-swe 1.029
+  [0.977, 1.083]; median RSS −4,184 KiB on model load (−17.6%), encode RSS
+  −7.7%.
+- **Llama span→IDs inline-vocab experiment** (DEV_BOOK §8aa) — NO-GO:
+  verifying ≤7-byte spans against existing `Model.inline_vocab` with one u64
+  compare cut isolated lookup 12.44→10.88 ms/pass (12.6%), but paired warm
+  full-encode english A/B was 1.0092 [0.9781, 1.0413] (n=10) — fails the
+  predeclared ≥1.05 and CI-lower-bound>1.00 promotion gate; branch not landed.
+
 ## 7. Unresolved issues
 
 Final list:
