@@ -238,7 +238,11 @@ gpt2 +5.5%, deepseek +3.6%; vs 16 MiB (262144): qwen −2.4%, llama −4.3%, gpt
 deepseek −8.9%; 16 MiB cross-corpus vs 4096: math-latex +0.3..+19.4%, agentic-swe
 +3.8..+10.0%, chinese gpt2 −3.1% (5/5 paired reps) / qwen ≈0, llama +6.1%,
 deepseek +2.0%; ceiling at 2M slots (+21/+9/+23/+18% vs cap-0 floor); power users
-tune `cache_bytes` / `--cache-bytes`;
+tune `cache_bytes` / `--cache-bytes`; HF v14 (5× cpu-upgrade x86_64, DEV_BOOK §8v):
+ABI v2, conformance 150/150; same-host paired A/B neutral on Zen 2 (n=300 pairs,
+8 MiB vs 4096 entries = 0.999 [0.982, 1.016]); the tokbench disjoint-slice protocol
+does not reproduce the A725 whole-corpus capacity gains (gpt2 −7% block signal
+unresolved);
 16 KiB hot dense table, dense-before-bitmap, wyhash, chunked hashing,
 2-way associativity, adaptive cache suspension, ≤2-byte fused path, and
 two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy
