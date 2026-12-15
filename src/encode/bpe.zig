@@ -292,6 +292,14 @@ pub fn encodeReserved(
                     bytes,
                     out,
                 ),
+                .packed18_llama => return runAdaptiveTinyPacked(
+                    pair_rank_module.packed_18_llama_1048576,
+                    allocator,
+                    model,
+                    scratch,
+                    bytes,
+                    out,
+                ),
                 .packed18_gpt2 => return runAdaptiveTinyPacked(
                     pair_rank_module.packed_18_gpt2_131072,
                     allocator,

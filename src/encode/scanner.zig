@@ -4,12 +4,16 @@ const deepseek_categories = @import("grammars/deepseek_tables.zig");
 const specs = @import("grammars/specs.zig");
 const ascii = @import("../simd/ascii.zig");
 const scanner_simd = @import("scanner_simd.zig");
+const block_scanner = @import("block_scanner.zig");
 
 pub const Grammar = specs.Grammar;
 
 pub const SplitOptions = struct {
     /// Disable this per call for scalar differential checks or backend ablation.
     use_simd: bool = true,
+    /// Select the 64-byte bit-parallel GPT-2 scanner when SIMD is enabled.
+    /// False retains the existing run scanner as the differential baseline.
+    gpt2_block: bool = true,
 };
 
 pub const FusedOptions = struct {
@@ -233,14 +237,20 @@ pub fn splitWithGrammarOptions(
             out,
             options.use_simd,
         ),
-        .gpt2 => try splitFullyMatchedOptions(
-            allocator,
-            text,
-            .gpt2,
-            0,
-            out,
-            options.use_simd,
-        ),
+        .gpt2 => {
+            if (options.use_simd and options.gpt2_block) {
+                try block_scanner.splitGpt2(allocator, text, out, decodeAt);
+            } else {
+                try splitFullyMatchedOptions(
+                    allocator,
+                    text,
+                    .gpt2,
+                    0,
+                    out,
+                    options.use_simd,
+                );
+            }
+        },
         .llama3 => try splitFullyMatchedOptions(
             allocator,
             text,
@@ -1979,6 +1989,28 @@ fn splitGrammarReference(
     }
 }
 
+fn expectGpt2BlockParity(text: []const u8) !void {
+    var baseline: std.ArrayList(Split) = .empty;
+    defer baseline.deinit(std.testing.allocator);
+    var block: std.ArrayList(Split) = .empty;
+    defer block.deinit(std.testing.allocator);
+    try splitWithGrammarOptions(
+        std.testing.allocator,
+        text,
+        .gpt2,
+        &baseline,
+        .{ .use_simd = true, .gpt2_block = false },
+    );
+    try splitWithGrammarOptions(
+        std.testing.allocator,
+        text,
+        .gpt2,
+        &block,
+        .{ .use_simd = true, .gpt2_block = true },
+    );
+    try std.testing.expectEqualSlices(Split, baseline.items, block.items);
+}
+
 fn expectSameSplits(grammar: Grammar, text: []const u8) !void {
     var reference_splits: std.ArrayList(Split) = .empty;
     defer reference_splits.deinit(std.testing.allocator);
@@ -2512,6 +2544,141 @@ test "GPT-2 ASCII fast path matches reference ranges at adversarial boundaries" 
         @memcpy(bytes[mark_start..][0..2], "\u{0301}");
         bytes[mark_start + 2] = 'z';
         try expectSameSplits(.gpt2, bytes[0 .. mark_start + 3]);
+    }
+}
+
+test "GPT-2 block scanner matches baseline on grammar edge cases" {
+    // Every alternative and its interactions are represented, including
+    // contractions that chain, Unicode marks as other, and final whitespace
+    // scalars that cannot be given back at end of input.
+    const inputs = [_][]const u8{
+        "",
+        "a",
+        " ",
+        "  ",
+        "   a",
+        "a ",
+        "a  ",
+        "a   b",
+        "a \t\r\n b",
+        "\t\r\n",
+        "'s",
+        "'t",
+        "'re",
+        "'ve",
+        "'m",
+        "'ll",
+        "'d",
+        "'S",
+        "'Re",
+        "don't",
+        "a's",
+        "!'s",
+        " 's",
+        "'s're've'll'd'm't",
+        "y'all'd've",
+        "'st",
+        "a  123",
+        "a  !!!",
+        "a  \t\r\n",
+        "a\x00b",
+        "é²\u{0301}\u{00A0}",
+        "\u{4E00}\u{2167}\u{20AC}\u{2003}",
+        "\u{10400}\u{1D7D8}\u{1D167}\u{1F600}",
+        "a\u{0301}b\u{00B2}c\u{00A0}d",
+        " \u{00A0}\u{2003}letters",
+        " \u{00A0}\u{2003}",
+        "...\r\n  ",
+        "...\nnext",
+    };
+    for (inputs) |text| try expectGpt2BlockParity(text);
+}
+
+test "GPT-2 block scanner matches baseline at all 64 block phases" {
+    // A homogeneous prefix moves the identical mixed suffix through every lane.
+    // Repetition also puts contractions and multibyte scalars on both sides of
+    // several block edges rather than checking only one ragged final block.
+    const pattern = " !'s're've'll'd'm't 01234567890!!!...???\r\n\t  " ++
+        "tailé²\u{0301}\u{00A0}\u{4E00}\u{2167}\u{20AC}\u{2003}" ++
+        "\u{1F600}\u{10400}\u{1D7D8}\u{1D167}end";
+    var bytes: [1024]u8 = undefined;
+    for (0..64) |phase| {
+        @memset(bytes[0..phase], 'a');
+        var len = phase;
+        for (0..4) |_| {
+            @memcpy(bytes[len..][0..pattern.len], pattern);
+            len += pattern.len;
+        }
+        try expectGpt2BlockParity(bytes[0..len]);
+    }
+}
+
+test "GPT-2 block scanner matches baseline for runs crossing block boundaries" {
+    const run_lengths = [_]usize{
+        1,   2,  3,  7,  15, 16, 17, 31, 32,  33,
+        60,  61, 62, 63, 64, 65, 66, 95, 127, 128,
+        129,
+    };
+    const suffix = "Z9!\r\n's\u{00A0}\u{1F600}";
+    var bytes: [256]u8 = undefined;
+    for ([_]u8{ 'a', '1', '!', ' ', '\t', '\n' }) |byte| {
+        for (run_lengths) |run_len| {
+            @memset(bytes[0..run_len], byte);
+            @memcpy(bytes[run_len..][0..suffix.len], suffix);
+            try expectGpt2BlockParity(bytes[0 .. run_len + suffix.len]);
+        }
+    }
+}
+
+test "GPT-2 block scanner matches baseline on deterministic mixed strings" {
+    // Whole UTF-8 atoms make generation deterministic without an ASCII-only
+    // assumption. Lengths through 96 atoms repeatedly cover ragged blocks,
+    // scalar widths from one to four bytes, and ambiguous literal priorities.
+    const atoms = [_][]const u8{
+        "a",        "Z",        "0",        "9",        " ",        "  ",       "\t",       "\r",        "\n",        "'",         "!",
+        "\x00",     "'s",       "'t",       "'re",      "'ve",      "'m",       "'ll",      "'d",        "'S",
+        "é",
+        "²",
+        "\u{0301}", "\u{00A0}",
+        "¢",
+        "ª",
+        "\u{4E00}", "\u{2167}", "\u{20AC}", "\u{2003}", "\u{0903}", "\u{3001}", "\u{2028}", "\u{1F600}", "\u{10400}", "\u{1D7D8}", "\u{1D167}",
+    };
+    var random: u32 = 0x6d2b79f5;
+    var bytes: [1024]u8 = undefined;
+    for (0..256) |_| {
+        random = random *% 1664525 +% 1013904223;
+        const atom_count = random % 97;
+        var len: usize = 0;
+        for (0..atom_count) |_| {
+            random = random *% 1664525 +% 1013904223;
+            const atom = atoms[random % atoms.len];
+            std.debug.assert(atom.len <= bytes.len - len);
+            @memcpy(bytes[len..][0..atom.len], atom);
+            len += atom.len;
+        }
+        try expectGpt2BlockParity(bytes[0..len]);
+    }
+}
+
+test "GPT-2 block scanner preserves malformed UTF-8 errors" {
+    const malformed = [_][]const u8{
+        "\x80",             "\xc0\x80",         "\xe0\x80\x80", "\xed\xa0\x80",
+        "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xe2\x82",     "valid\xff",
+    };
+    for (malformed) |text| {
+        var block: std.ArrayList(Split) = .empty;
+        defer block.deinit(std.testing.allocator);
+        try std.testing.expectError(
+            error.InvalidUtf8,
+            splitWithGrammarOptions(
+                std.testing.allocator,
+                text,
+                .gpt2,
+                &block,
+                .{ .use_simd = true, .gpt2_block = true },
+            ),
+        );
     }
 }
 

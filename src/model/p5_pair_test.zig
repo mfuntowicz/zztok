@@ -11,6 +11,9 @@ const scanner = @import("../encode/scanner.zig");
 const qwen_merge_count = 247_587;
 const deepseek_merge_count = 127_741;
 const gpt2_merge_count = 50_000;
+const llama_merge_count = 280_147;
+const llama_vocab_count = 128_000;
+const wide_rank_merge_count = 300_000;
 
 fn expectPackedProbeDifferential(
     comptime layout: index.PairLookupLayout,
@@ -41,6 +44,27 @@ fn expectPackedProbeDifferential(
             return error.TestUnexpectedResult;
         }
         try std.testing.expectEqual(@as(u32, @intCast(merge_index)), actual);
+        try std.testing.expectEqual(
+            expected,
+            pair_rank.rank(merge.left_id, merge.right_id),
+        );
+
+        var expected_probes: u64 = 0;
+        var actual_probes: u64 = 0;
+        const counted_expected = pair_rank.rankCountedUnfiltered(
+            merge.left_id,
+            merge.right_id,
+            &expected_probes,
+        );
+        const counted_actual = pair_rank.rankPackedCounted(
+            layout,
+            merge.left_id,
+            merge.right_id,
+            &actual_probes,
+        );
+        try std.testing.expectEqual(expected, counted_expected);
+        try std.testing.expectEqual(expected, counted_actual);
+        try std.testing.expectEqual(expected_probes, actual_probes);
     }
 
     for (0..4096) |query_index| {
@@ -86,6 +110,10 @@ test "P5 packed-18 probes match generic ranks and probe sequences" {
         index.packed_18_qwen_524288,
         qwen_merge_count,
     );
+    try expectPackedProbeDifferential(
+        index.packed_18_llama_1048576,
+        wide_rank_merge_count,
+    );
 }
 
 test "P5 pair selector rejects stale layouts and narrow capacities" {
@@ -112,13 +140,17 @@ test "P5 pair selector rejects stale layouts and narrow capacities" {
     ));
 }
 
-fn createBytePairModel(
+fn createPairModel(
     allocator: std.mem.Allocator,
     merge_count: usize,
+    vocab_count: usize,
 ) !*model_module.Model {
-    std.debug.assert(merge_count <= 256 * 256);
-    const vocab_count = 256 + merge_count;
-    const pool_size = 256 + 2 * merge_count;
+    std.debug.assert(vocab_count >= 256);
+    const piece_count = vocab_count - 256;
+    if (merge_count > 0) std.debug.assert(piece_count > 0);
+    const extended_strings = piece_count > 256 * 256;
+    const piece_bytes: usize = if (extended_strings) 4 else 2;
+    const pool_size = 256 + piece_bytes * piece_count;
     const pool = try allocator.alloc(u8, pool_size);
     errdefer allocator.free(pool);
     const offsets = try allocator.alloc(u32, vocab_count + 1);
@@ -134,20 +166,31 @@ fn createBytePairModel(
         offsets[byte_index] = @intCast(byte_index);
         byte_to_id[byte_index] = @intCast(byte_index);
     }
+    for (0..piece_count) |piece_index| {
+        const pool_offset = 256 + piece_bytes * piece_index;
+        if (extended_strings) {
+            pool[pool_offset] = @truncate(piece_index >> 24);
+            pool[pool_offset + 1] = @truncate(piece_index >> 16);
+            pool[pool_offset + 2] = @truncate(piece_index >> 8);
+            pool[pool_offset + 3] = @truncate(piece_index);
+        } else {
+            pool[pool_offset] = @intCast(piece_index / 256);
+            pool[pool_offset + 1] = @intCast(piece_index % 256);
+        }
+        offsets[256 + piece_index] = @intCast(pool_offset);
+    }
+    offsets[vocab_count] = @intCast(pool_size);
+
     for (merges, 0..) |*merge, merge_index| {
         const left_id: u32 = @intCast(merge_index / 256);
         const right_id: u32 = @intCast(merge_index % 256);
+        std.debug.assert(left_id < vocab_count);
         merge.* = .{
             .left_id = left_id,
             .right_id = right_id,
-            .result_id = @intCast(256 + merge_index),
+            .result_id = @intCast(256 + merge_index % piece_count),
         };
-        const pool_offset = 256 + 2 * merge_index;
-        pool[pool_offset] = @intCast(left_id);
-        pool[pool_offset + 1] = @intCast(right_id);
-        offsets[256 + merge_index] = @intCast(pool_offset);
     }
-    offsets[vocab_count] = @intCast(pool_size);
 
     return model_module.Model.createOwned(allocator, .{
         .vocab_strings = pool,
@@ -157,6 +200,14 @@ fn createBytePairModel(
         .added = added_tokens,
         .unicode_version = model_module.default_unicode_version,
     });
+}
+
+fn createBytePairModel(
+    allocator: std.mem.Allocator,
+    merge_count: usize,
+) !*model_module.Model {
+    std.debug.assert(merge_count <= 256 * 256);
+    return createPairModel(allocator, merge_count, 256 + merge_count);
 }
 
 fn expectWorkerParity(
@@ -269,6 +320,33 @@ test "P5 packed worker fails closed and preserves complete encoding state" {
             }
         },
     }
+}
+
+test "P5 packed-18 plan supports Llama rank-width geometry" {
+    const allocator = std.testing.allocator;
+    const model = try createPairModel(
+        allocator,
+        llama_merge_count,
+        llama_vocab_count,
+    );
+    defer model.deinit();
+    try std.testing.expect(model.pair_rank.packed_layout);
+    try std.testing.expect(model.pair_rank.supportsPackedLayout(
+        index.packed_18_llama_1048576,
+    ));
+
+    var generic = try worker_module.Worker.init(model, .{
+        .cache_bytes = 0,
+        .p5_pair_lookup = .generic,
+    });
+    defer generic.deinit();
+    var specialized = try worker_module.Worker.init(model, .{
+        .cache_bytes = 0,
+        .p5_pair_lookup = .packed18,
+    });
+    defer specialized.deinit();
+    try std.testing.expectEqual(index.PairLookupPlan.packed18_llama, specialized.pair_plan);
+    try expectWorkerParity(&generic, &specialized, "abcabc abc");
 }
 
 test "P5 packed plans survive parallel resize reset and model sequencing" {

@@ -318,7 +318,7 @@ const qwen_merge_count: usize = 247_587;
 
 fn packedModelIdsFit(model: *const model_module.Model) bool {
     if (model.vocab_len > packed_id_count_max) return false;
-    if (model.merges.len > packed_id_count_max) return false;
+    if (model.merges.len > pair_rank_module.packed_rank_count_max) return false;
     for (model.byte_to_id) |id| {
         if (id >= packed_id_count_max) return false;
     }
@@ -336,6 +336,9 @@ fn packedPlanForCapacity(
     if (!packedModelIdsFit(model)) return error.Unsupported;
     if (model.pair_rank.supportsPackedLayout(pair_rank_module.packed_18_qwen_524288)) {
         return .packed18_qwen;
+    }
+    if (model.pair_rank.supportsPackedLayout(pair_rank_module.packed_18_llama_1048576)) {
+        return .packed18_llama;
     }
     if (model.pair_rank.supportsPackedLayout(pair_rank_module.packed_18_gpt2_131072)) {
         return .packed18_gpt2;

@@ -4,6 +4,13 @@
 const std = @import("std");
 const ascii = @import("../simd/ascii.zig");
 
+/// Convert one sixteen-lane vector predicate directly to its lane bitmask.
+/// Keeping this operation beside the scanner helpers avoids architecture-tier
+/// dispatch in the GPT-2 block prototype's fixed-width ASCII path.
+pub fn comparisonMask(predicate: @Vector(16, bool)) u16 {
+    return @bitCast(predicate);
+}
+
 pub const RunClass = enum {
     letter,
     letter_or_mark,

@@ -15,6 +15,8 @@ pub const qwen_regex =
 
 /// ByteLevel omits use_regex in GPT-2's JSON, so tokenizers 0.23.1 applies
 /// this built-in pattern even though the model has no explicit Split node.
+/// Contractions are case-sensitive. Newlines are ordinary whitespace; the last
+/// alternative handles runs that cannot give back a scalar, including at EOF.
 pub const gpt2_regex =
     "'s|'t|'re|'ve|'m|'ll|'d|" ++
     " ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|" ++
