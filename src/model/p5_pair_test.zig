@@ -210,14 +210,14 @@ test "P5 packed worker fails closed and preserves complete encoding state" {
     try std.testing.expectError(
         error.Unsupported,
         worker_module.Worker.init(small_model, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .p5_pair_lookup = .packed18,
         }),
     );
     try std.testing.expectError(
         error.Unsupported,
         worker_module.Worker.init(small_model, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .p5_pair_lookup = .packed18_qwen,
         }),
     );
@@ -225,12 +225,12 @@ test "P5 packed worker fails closed and preserves complete encoding state" {
     const model = try createBytePairModel(allocator, gpt2_merge_count);
     defer model.deinit();
     var generic = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .p5_pair_lookup = .generic,
     });
     defer generic.deinit();
     var specialized = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .p5_pair_lookup = .packed18,
     });
     defer specialized.deinit();
@@ -276,12 +276,12 @@ test "P5 packed plans survive parallel resize reset and model sequencing" {
     const model = try createBytePairModel(allocator, gpt2_merge_count);
     defer model.deinit();
     var generic = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .p5_pair_lookup = .generic,
     });
     defer generic.deinit();
     var specialized = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .p5_pair_lookup = .packed18,
         .thread_count = 2,
     });
@@ -309,7 +309,7 @@ test "P5 packed plans survive parallel resize reset and model sequencing" {
     defer replacement_model.deinit();
     specialized.deinit();
     specialized = try worker_module.Worker.init(replacement_model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .p5_pair_lookup = .packed18,
     });
     try expectWorkerParity(&generic, &specialized, "sequential model swap abcabc");

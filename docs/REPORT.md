@@ -10,7 +10,7 @@ integrated as a first-class engine in huggingface/tokbench, plus the user
 rescope: ALL six tokbench models (qwen35-4b, gpt2, llama-3, deepseek-v4,
 bert-base-uncased, t5-base) — every model verified against the oracle.
 
-- Zig 0.17.1, zero dependencies, C ABI v1 (`include/zztok.h`), CLI
+- Zig 0.17.1, zero dependencies, C ABI v2 (`include/zztok.h`), CLI
   (`inspect/compile/encode/decode/verify`), compiled image format (BPE
   family), Rust adapter (`bench/tokbench/engines-zztok`), apply-script
   integration into the pinned tokbench checkout.
@@ -232,10 +232,13 @@ No ≥5% encode / ≥10% p99 regressions against the previous optimized build
 were observed in the final trial series. Known measured trade-offs (all
 reverted-or-kept decisions documented in DEV_BOOK §8): deepseek-chinese
 scanner SIMD 0.934× stage-level (default-on decision measurement-gated);
-cache capacity: default 4096 → 262144 (2026-12-15 knee sweep, DEV_BOOK §8s–8t) — english
-+9.5..+25.8%, math-latex +0.3..+19.4%, agentic-swe +3.8..+10.0% vs 4096; chinese gpt2 −3.1%
-(5/5 paired reps) / qwen ≈0, llama +6.1%, deepseek +2.0%; ceiling at 2M slots (+21/+9/+23/+18%
-vs cap-0 floor), 262144 captures 64–96% of it;
+cache size: `WorkerOptions.cache_bytes` default 8 MiB = 131072 × 64 B entries (2026-12-15
+capacity sweeps, DEV_BOOK §8s–8u) — english vs 4096 entries: qwen +13.3%, llama +20.3%,
+gpt2 +5.5%, deepseek +3.6%; vs 16 MiB (262144): qwen −2.4%, llama −4.3%, gpt2 −3.7%,
+deepseek −8.9%; 16 MiB cross-corpus vs 4096: math-latex +0.3..+19.4%, agentic-swe
++3.8..+10.0%, chinese gpt2 −3.1% (5/5 paired reps) / qwen ≈0, llama +6.1%,
+deepseek +2.0%; ceiling at 2M slots (+21/+9/+23/+18% vs cap-0 floor); power users
+tune `cache_bytes` / `--cache-bytes`;
 16 KiB hot dense table, dense-before-bitmap, wyhash, chunked hashing,
 2-way associativity, adaptive cache suspension, ≤2-byte fused path, and
 two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy

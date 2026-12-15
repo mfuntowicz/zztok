@@ -5,7 +5,7 @@ frozen before dispatch; changes require orchestrator approval. Everything
 here is normative: signatures, layouts, semantics, error taxonomy, style.
 
 Authoritative references:
-- C ABI: `include/zztok.h` (v1) — frozen.
+- C ABI: `include/zztok.h` (v2) — frozen.
 - Model fixture: `models/qwen35-4b/tokenizer.json`,
   SHA-256 `5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42`.
 - tokbench: `vendor/tokbench` @ `76d9f254678d52fb7bd8765b7a3af9eb4b91699e`.
@@ -193,7 +193,7 @@ errors with the offending item named.
 ```zig
 pub const Backend = enum { auto, scalar, neon }; // neon errors until M2 lands
 pub const WorkerOptions = struct {
-    cache_capacity: usize = 262144, // pre-token cache entries; 0 = no cache alloc
+    cache_bytes: usize = 8 * 1024 * 1024, // pre-token cache bytes (64 B/entry); 0 = no cache alloc
     backend: Backend = .auto,
 };
 
@@ -391,8 +391,10 @@ pre-tokens (worker scratch).
 Piece cache (worker): key = pre-token bytes (hash), value = final id list
 (copy into cache arena; bounded capacity, direct-mapped with exact byte
 compare on hit, deterministic replace policy: newest wins). Cache hit ⇒
-skip BPE for that pre-token. `cache_capacity = 0` ⇒ no cache structure at
-all (the `-no-cache` ablation must show less heap).
+skip BPE for that pre-token. `cache_bytes = 0` ⇒ no cache structure at
+all (the `-no-cache` ablation must show less heap). `cache_bytes` is the
+cache size in bytes; one entry is `cache_entry_bytes` = 64 B (one cache
+line, comptime-asserted) and the value must be a multiple of 64.
 
 ### 2.8 Decode (src/decode/decode.zig)
 
@@ -482,7 +484,7 @@ zztok verify    <tokenizer.json> [--corpus f]  # self-check: encode->decode roun
 ```
 
 Machine-readable output (`--json`) everywhere; files or stdin (`-`);
-backend/cache options exposed (`--backend scalar|neon`, `--cache-capacity N`)
+backend/cache options exposed (`--backend scalar|neon`, `--cache-bytes N`)
 for testing per the brief.
 
 ## 3. Error taxonomy (Zig side)
@@ -621,7 +623,7 @@ src/engine.zig (NEW — wiring track owns)
   (added-token scan, interleave) unchanged.
 - **abi.zig**: the opaque worker handle wraps engine.zig's Engine (families
   other than bpe get a worker-less path; cache/backend options are BPE-only —
-  non-BPE families ignore cache_capacity with a documented no-op, backend
+  non-BPE families ignore cache_bytes with a documented no-op, backend
   neon stays ZZ_ERR_INVALID_ARG until M2 lands).
 - **CLI**: inspect/encode/decode/verify work for every family; `compile`
   (image) stays BPE-family-only until an image format exists for the others

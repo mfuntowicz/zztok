@@ -276,8 +276,8 @@ fn loadEngine(
 }
 
 fn configureCapacity(engine: *engine_module.Engine, case: Case) !void {
-    const pretoken_capacity = switch (case.kind) {
-        .pretoken => case.capacity,
+    const pretoken_bytes = switch (case.kind) {
+        .pretoken => case.capacity * worker_module.cache_entry_bytes,
         .pair => 0,
     };
     const bpe_kernel: worker_module.BpeKernel = switch (case.kind) {
@@ -293,7 +293,7 @@ fn configureCapacity(engine: *engine_module.Engine, case: Case) !void {
         .pair => case.capacity,
     };
     try engine_module.configureWorkerWithOptions(engine, .{
-        .cache_capacity = pretoken_capacity,
+        .cache_bytes = pretoken_bytes,
         .backend = .scalar,
         .thread_count = 1,
         .decode_scratch_bytes_max = 0,

@@ -41,9 +41,10 @@ pub const P5DispatchStats = struct {
 };
 
 pub const WorkerOptions = struct {
-    /// Pre-token cache entries (64 B each, eager per-worker allocation).
-    /// 262144 = 16 MiB/worker; chosen from the 2026-12-15 capacity knee sweep.
-    cache_capacity: usize = 262144,
+    /// Pre-token cache size in bytes (0 = no cache allocation). One entry is
+    /// `cache_entry_bytes` = 64 B (one cache line, comptime-asserted), so the
+    /// value must be a multiple of that. Default 8 MiB/worker = 131072 entries.
+    cache_bytes: usize = 8 * 1024 * 1024,
     backend: Backend = .auto,
     /// One retains the original direct path. Higher counts own a persistent
     /// caller-participating pool; zero and excessive counts are unsupported.
@@ -87,9 +88,14 @@ const CacheEntry = struct {
     occupied: bool = false,
 };
 
+/// Bytes per pretoken-cache entry. `WorkerOptions.cache_bytes` is converted to
+/// entries with this divisor and must be a multiple of it.
+pub const cache_entry_bytes: usize = @sizeOf(CacheEntry);
+
 // One probe touches exactly one cache line, and storage is bounded at init.
 comptime {
     std.debug.assert(@sizeOf(CacheEntry) == cache_entry_alignment);
+    std.debug.assert(cache_entry_bytes == 64);
 }
 
 /// Optional counters are collected only by the benchmark's diagnostic passes.
@@ -370,7 +376,7 @@ const ParallelLane = struct {
 
     fn init(
         model: *const model_module.Model,
-        cache_capacity: usize,
+        cache_bytes: usize,
         pair_plan: pair_rank_module.PairLookupPlan,
     ) !ParallelLane {
         // A full serial worker preserves normalization, added tokens,
@@ -380,7 +386,7 @@ const ParallelLane = struct {
         var lane_worker = try Worker.initWithAllocator(
             model,
             std.heap.page_allocator,
-            .{ .cache_capacity = cache_capacity },
+            .{ .cache_bytes = cache_bytes },
         );
         errdefer lane_worker.deinit();
         lane_worker.pair_plan = pair_plan;
@@ -410,7 +416,7 @@ pub const ParallelState = struct {
         allocator: std.mem.Allocator,
         model: *const model_module.Model,
         thread_count: usize,
-        cache_capacity: usize,
+        cache_bytes: usize,
         pair_plan: pair_rank_module.PairLookupPlan,
     ) !*ParallelState {
         std.debug.assert(thread_count >= 2);
@@ -440,7 +446,7 @@ pub const ParallelState = struct {
         for (self.lanes) |*lane| {
             lane.* = try ParallelLane.init(
                 model,
-                cache_capacity,
+                cache_bytes,
                 pair_plan,
             );
             initialized_count += 1;
@@ -520,8 +526,9 @@ pub const Worker = struct {
         };
         var self: Worker = construct: {
             var cache: ?PieceCache = null;
-            if (options.cache_capacity > 0) {
-                cache = try PieceCache.init(allocator, options.cache_capacity);
+            if (options.cache_bytes > 0) {
+                if (options.cache_bytes % cache_entry_bytes != 0) return error.Unsupported;
+                cache = try PieceCache.init(allocator, options.cache_bytes / cache_entry_bytes);
             }
             errdefer if (cache) |*initialized_cache| initialized_cache.deinit();
             const added_matcher = try added.Matcher.init(allocator, model.added);
@@ -731,12 +738,12 @@ pub const Worker = struct {
             return;
         }
 
-        const cache_capacity: usize = if (self.cache) |cache| cache.entries.len else 0;
+        const cache_bytes: usize = if (self.cache) |cache| cache.entries.len * cache_entry_bytes else 0;
         const replacement = try ParallelState.create(
             self.gpa,
             self.model,
             thread_count,
-            cache_capacity,
+            cache_bytes,
             self.pair_plan,
         );
         if (self.parallel_state) |state| {
@@ -854,7 +861,7 @@ test "E4 worker proposal switch preserves ranked ids and default control" {
     const model = try createTestModel(std.testing.allocator, &merges, &.{});
     defer model.deinit();
     var control = try Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();
@@ -862,7 +869,7 @@ test "E4 worker proposal switch preserves ranked ids and default control" {
     try expectEncodeIds(&control, "abc", &.{ 'a', 256 });
 
     var proposed = try Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .propose,
         .pair_check = .cached,
     });
@@ -1047,9 +1054,9 @@ test "parallel encode differential covers adversarial inputs and random boundari
     };
     const model = try createTestModel(std.testing.allocator, &merges, &tokens);
     defer model.deinit();
-    var serial = try Worker.init(model, .{ .cache_capacity = 2 });
+    var serial = try Worker.init(model, .{ .cache_bytes = 2 * cache_entry_bytes });
     defer serial.deinit();
-    var threaded = try Worker.init(model, .{ .cache_capacity = 3 });
+    var threaded = try Worker.init(model, .{ .cache_bytes = 3 * cache_entry_bytes });
     defer threaded.deinit();
     var expected_ids: std.ArrayList(u32) = .empty;
     defer expected_ids.deinit(std.testing.allocator);
@@ -1130,10 +1137,10 @@ test "parallel pool resize reset and destruction preserve encoding" {
     };
     const model = try createTestModel(std.testing.allocator, &merges, &.{});
     defer model.deinit();
-    var serial = try Worker.init(model, .{ .cache_capacity = 1 });
+    var serial = try Worker.init(model, .{ .cache_bytes = cache_entry_bytes });
     defer serial.deinit();
     var threaded = try Worker.init(model, .{
-        .cache_capacity = 1,
+        .cache_bytes = cache_entry_bytes,
         .thread_count = 2,
     });
     defer threaded.deinit();
@@ -1189,9 +1196,9 @@ test "batch fan-out matches sequential encoding and preserves atomicity" {
     };
     const model = try createTestModel(std.testing.allocator, &merges, &tokens);
     defer model.deinit();
-    var serial = try Worker.init(model, .{ .cache_capacity = 2 });
+    var serial = try Worker.init(model, .{ .cache_bytes = 2 * cache_entry_bytes });
     defer serial.deinit();
-    var threaded = try Worker.init(model, .{ .cache_capacity = 3 });
+    var threaded = try Worker.init(model, .{ .cache_bytes = 3 * cache_entry_bytes });
     defer threaded.deinit();
 
     const storage = try std.testing.allocator.alloc(u8, 1024 * 1024);
@@ -1314,7 +1321,7 @@ test "threading lifecycle matrix preserves complete ID sequences" {
     };
     const model = try createTestModel(std.testing.allocator, &merges, &tokens);
     defer model.deinit();
-    var serial = try Worker.init(model, .{ .cache_capacity = 1 });
+    var serial = try Worker.init(model, .{ .cache_bytes = cache_entry_bytes });
     defer serial.deinit();
 
     const threshold = parallel.min_input_bytes;
@@ -1364,8 +1371,8 @@ test "threading lifecycle matrix preserves complete ID sequences" {
     };
     const thread_counts = [_]usize{ 1, 8, 2, 1, 8 };
 
-    for ([_]usize{ 0, 3 }) |cache_capacity| {
-        var threaded = try Worker.init(model, .{ .cache_capacity = cache_capacity });
+    for ([_]usize{ 0, 3 }) |cache_entries| {
+        var threaded = try Worker.init(model, .{ .cache_bytes = cache_entries * cache_entry_bytes });
         defer threaded.deinit();
         var expected: std.ArrayList(u32) = .empty;
         defer expected.deinit(std.testing.allocator);
@@ -1427,7 +1434,7 @@ test "threading lifecycle matrix preserves complete ID sequences" {
             }
             if (iteration % 25 == 0) {
                 var fresh = try Worker.init(model, .{
-                    .cache_capacity = cache_capacity,
+                    .cache_bytes = cache_entries * cache_entry_bytes,
                     .thread_count = thread_count,
                 });
                 defer fresh.deinit();
@@ -1445,7 +1452,7 @@ test "threading lifecycle matrix preserves complete ID sequences" {
         var allocation_worker = try Worker.initWithAllocator(
             model,
             failing.allocator(),
-            .{ .cache_capacity = cache_capacity, .thread_count = 2 },
+            .{ .cache_bytes = cache_entries * cache_entry_bytes, .thread_count = 2 },
         );
         defer allocation_worker.deinit();
         failing.fail_after = failing.calls;
@@ -1529,9 +1536,9 @@ test "one-slot collisions preserve outputs across retries and entry sizes" {
     };
     const model = try createTestModel(std.testing.allocator, &merges, &.{});
     defer model.deinit();
-    var cached = try Worker.init(model, .{ .cache_capacity = 1 });
+    var cached = try Worker.init(model, .{ .cache_bytes = cache_entry_bytes });
     defer cached.deinit();
-    var plain = try Worker.init(model, .{ .cache_capacity = 0 });
+    var plain = try Worker.init(model, .{ .cache_bytes = 0 });
     defer plain.deinit();
     try expectEncodeIds(&cached, "ab", &.{256});
     try expectEncodeIds(&plain, "ab", &.{256});
@@ -1579,16 +1586,33 @@ test "piece cache inserts make no allocator calls" {
     try std.testing.expectEqual(@as(usize, 0), counting.calls);
 }
 
-test "cache capacity zero is identical and neon fails closed" {
+test "cache bytes must be a multiple of the 64-byte entry" {
+    const model = try createTestModel(std.testing.allocator, &.{}, &.{});
+    defer model.deinit();
+    try std.testing.expectEqual(@as(usize, 64), cache_entry_bytes);
+    try std.testing.expectError(
+        error.Unsupported,
+        Worker.init(model, .{ .cache_bytes = cache_entry_bytes - 1 }),
+    );
+    try std.testing.expectError(
+        error.Unsupported,
+        Worker.init(model, .{ .cache_bytes = cache_entry_bytes + 1 }),
+    );
+    var worker = try Worker.init(model, .{ .cache_bytes = cache_entry_bytes });
+    defer worker.deinit();
+    try std.testing.expectEqual(@as(usize, 1), worker.cache.?.entries.len);
+}
+
+test "cache bytes zero is identical and neon fails closed" {
     const merges = [_]model_module.Merge{
         .{ .left_id = 'a', .right_id = 'b', .result_id = 256 },
         .{ .left_id = 256, .right_id = 'c', .result_id = 257 },
     };
     const model = try createTestModel(std.testing.allocator, &merges, &.{});
     defer model.deinit();
-    var cached = try Worker.init(model, .{ .cache_capacity = 2 });
+    var cached = try Worker.init(model, .{ .cache_bytes = 2 * cache_entry_bytes });
     defer cached.deinit();
-    var uncached = try Worker.init(model, .{ .cache_capacity = 0 });
+    var uncached = try Worker.init(model, .{ .cache_bytes = 0 });
     defer uncached.deinit();
     try std.testing.expect(uncached.cache == null);
     try std.testing.expectError(
@@ -1611,7 +1635,7 @@ test "cache capacity zero is identical and neon fails closed" {
 test "short encode buffers report capacity without partial writes" {
     const model = try createTestModel(std.testing.allocator, &.{}, &.{});
     defer model.deinit();
-    var worker = try Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var output: [1]u32 = .{0xdeadbeef};
     const outcome = try worker.encodeSlice("ab", &output);
@@ -1630,7 +1654,7 @@ test "added tokens are hard NFC and encode boundaries" {
     };
     const model = try createTestModel(std.testing.allocator, &.{}, &tokens);
     defer model.deinit();
-    var worker = try Worker.init(model, .{ .cache_capacity = 2 });
+    var worker = try Worker.init(model, .{ .cache_bytes = 2 * cache_entry_bytes });
     defer worker.deinit();
     try expectEncodeIds(&worker, "é<x>", &.{ 0xc3, 0xa9, 256 });
     try expectEncodeIds(&worker, "e\u{0301}<x>", &.{ 0xc3, 0xa9, 256 });
@@ -1654,7 +1678,7 @@ test "encode and count perform no allocator calls after warmup" {
     };
     const model = try createTestModel(allocator, &merges, &.{});
     defer model.deinit();
-    var worker = try Worker.initWithAllocator(model, allocator, .{ .cache_capacity = 0 });
+    var worker = try Worker.initWithAllocator(model, allocator, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var output: [32]u32 = undefined;
     const warm_outcome = try worker.encodeSlice("e\u{0301}", &output);
@@ -1763,7 +1787,7 @@ test "worker decode reset retains scratch and stays allocation-free" {
     model.inline_vocab = entries;
 
     var worker = try Worker.initWithAllocator(model, allocator, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .decode_scratch_bytes_max = scratch_capacity_for_test + 1,
     });
     defer worker.deinit();
@@ -1840,7 +1864,7 @@ test "golden JSONL fixtures match encode ids and count exactly" {
     defer model.deinit();
     // Capacity one makes every distinct pretoken a replacement candidate, so
     // the oracle differential also gates deterministic collision behavior.
-    var worker = try Worker.init(model, .{ .cache_capacity = 1 });
+    var worker = try Worker.init(model, .{ .cache_bytes = cache_entry_bytes });
     defer worker.deinit();
 
     const fixture_paths = [_][]const u8{

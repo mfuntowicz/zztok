@@ -8,7 +8,7 @@ const dispatch = @import("simd/dispatch.zig");
 const Model = model_module.Model;
 const Worker = worker_module.Worker;
 const allocator = std.heap.page_allocator;
-const abi_version: u32 = 1;
+const abi_version: u32 = 2;
 
 pub const ZZ_OK: c_int = 0;
 pub const ZZ_ERR_NOMEM: c_int = 1;
@@ -58,7 +58,7 @@ const WorkerHandle = struct {
 };
 
 pub const WorkerOptionsC = extern struct {
-    cache_capacity: u32,
+    cache_bytes: u32,
     backend: u32,
 };
 
@@ -98,7 +98,7 @@ pub export fn zztok_model_from_json(
     // The model handle's internal worker is a control object. Only workers
     // explicitly created by the caller engage the experimental environment.
     engine_module.configureWorkerWithOptions(&engine, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .backend = .auto,
         .bpe_kernel = .ranked,
     }) catch |err| {
@@ -231,7 +231,7 @@ pub export fn zztok_worker_new(
 
     var engine = createWorkerEngine(
         &handle_model.engine,
-        options.cache_capacity,
+        options.cache_bytes,
         backend,
     ) catch |err| {
         return mapWorkerInitError(err);
@@ -274,7 +274,7 @@ pub export fn zztok_worker_set_threads(
 
 fn createWorkerEngine(
     model_engine: *const engine_module.Engine,
-    cache_capacity: usize,
+    cache_bytes: usize,
     backend: worker_module.Backend,
 ) !engine_module.Engine {
     switch (model_engine.*) {
@@ -282,7 +282,7 @@ fn createWorkerEngine(
             const worker = try allocator.create(Worker);
             errdefer allocator.destroy(worker);
             worker.* = try Worker.init(bpe.model, .{
-                .cache_capacity = cache_capacity,
+                .cache_bytes = cache_bytes,
                 .backend = backend,
             });
             return .{ .bpe_byte_level = .{
@@ -633,7 +633,7 @@ test "ABI maps decode ids capacity UTF-8 and backend failures" {
     try std.testing.expectEqual(
         ZZ_ERR_INVALID_ARG,
         zztok_worker_new(&model_handle, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .backend = unavailable_backend,
         }, &new_worker),
     );
@@ -662,10 +662,16 @@ test "ABI BPE model owns no cache and workers encode independently" {
 
     var worker: ?*WorkerHandle = null;
     try std.testing.expectEqual(ZZ_OK, zztok_worker_new(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .backend = ZZTOK_BACKEND_SCALAR,
     }, &worker));
     defer zztok_worker_destroy(worker);
+    var invalid_worker: ?*WorkerHandle = null;
+    try std.testing.expectEqual(ZZ_ERR_INVALID_ARG, zztok_worker_new(model, .{
+        .cache_bytes = worker_module.cache_entry_bytes - 1,
+        .backend = ZZTOK_BACKEND_SCALAR,
+    }, &invalid_worker));
+    try std.testing.expectEqual(@as(?*WorkerHandle, null), invalid_worker);
     var ids: [1]u32 = undefined;
     var out_len: usize = 0;
     var required: usize = 0;
@@ -895,7 +901,7 @@ test "ABI workerless families honor encode count decode and capacity" {
 
         var worker: ?*WorkerHandle = null;
         try std.testing.expectEqual(ZZ_OK, zztok_worker_new(model, .{
-            .cache_capacity = 64,
+            .cache_bytes = 64 * worker_module.cache_entry_bytes,
             .backend = ZZTOK_BACKEND_SCALAR,
         }, &worker));
         defer zztok_worker_destroy(worker);
@@ -983,7 +989,7 @@ test "ABI validates constructor arguments and accepts null destructors" {
     try std.testing.expectEqual(
         ZZ_ERR_INVALID_ARG,
         zztok_worker_new(null, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .backend = ZZTOK_BACKEND_SCALAR,
         }, &worker),
     );
@@ -991,7 +997,7 @@ test "ABI validates constructor arguments and accepts null destructors" {
     try std.testing.expectEqual(
         ZZ_ERR_INVALID_ARG,
         zztok_worker_new(null, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .backend = ZZTOK_BACKEND_SCALAR,
         }, null),
     );

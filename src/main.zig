@@ -33,7 +33,7 @@ const Options = struct {
     output_path: []const u8 = default_output_path,
     golden_path: ?[]const u8 = null,
     backend: Backend = .auto,
-    cache_capacity: usize = 262144,
+    cache_bytes: usize = 8 * 1024 * 1024,
     json: bool = false,
 };
 
@@ -107,13 +107,13 @@ fn parseOptions(args: []const [:0]const u8) !Options {
             index += 1;
             continue;
         }
-        if (std.mem.eql(u8, argument, "--cache-capacity")) {
+        if (std.mem.eql(u8, argument, "--cache-bytes")) {
             if (command != .encode and command != .decode and command != .verify) {
                 return error.InvalidArguments;
             }
             index += 1;
             if (index >= args.len) return error.InvalidArguments;
-            options.cache_capacity = std.fmt.parseInt(usize, args[index], 10) catch {
+            options.cache_bytes = std.fmt.parseInt(usize, args[index], 10) catch {
                 return error.InvalidArguments;
             };
             index += 1;
@@ -320,7 +320,7 @@ fn runEncode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     defer gpa.free(source);
     var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
-    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
+    try engine_module.configureWorker(&engine, options.cache_bytes, options.backend);
     const text = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(text);
 
@@ -351,7 +351,7 @@ fn runDecode(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     defer gpa.free(source);
     var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
-    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
+    try engine_module.configureWorker(&engine, options.cache_bytes, options.backend);
     const ids_text = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(ids_text);
     const ids = try parseIdsAlloc(gpa, ids_text);
@@ -377,7 +377,7 @@ fn runVerify(gpa: std.mem.Allocator, io: std.Io, options: Options) !void {
     defer gpa.free(source);
     var engine = try loadEngine(gpa, source, options.source_mode);
     defer engine_module.destroy(&engine);
-    try engine_module.configureWorker(&engine, options.cache_capacity, options.backend);
+    try engine_module.configureWorker(&engine, options.cache_bytes, options.backend);
     const corpus = try readPathAlloc(gpa, io, options.input_path);
     defer gpa.free(corpus);
 
@@ -725,14 +725,14 @@ fn writeUsage(io: std.Io) !void {
         "  zztok compile <tokenizer.json> [-o model.zztokimg] [--json]\n" ++
         "  zztok encode <tokenizer.json|image> [--input f|-] [--json]" ++
         " [--source auto|json|image] [--backend auto|scalar|neon]" ++
-        " [--cache-capacity N]\n" ++
+        " [--cache-bytes N]\n" ++
         "  zztok decode <tokenizer.json|image> [--ids f|-] [--json]" ++
         " [--source auto|json|image] [--backend auto|scalar|neon]" ++
-        " [--cache-capacity N]\n" ++
+        " [--cache-bytes N]\n" ++
         "  zztok verify <tokenizer.json|image> [--corpus f|-] [--golden jsonl]" ++
         " [--source auto|json|image] [--json] [--backend auto|scalar|neon]" ++
-        " [--cache-capacity N]\n" ++
-        "compile supports BPE images only; cache capacity is a no-op for other families.\n" ++
+        " [--cache-bytes N]\n" ++
+        "compile supports BPE images only; cache size (--cache-bytes, default 8 MiB) is a no-op for other families.\n" ++
         "NEON is unavailable. WordPiece and Unigram verify use --golden for exact text.\n");
 }
 

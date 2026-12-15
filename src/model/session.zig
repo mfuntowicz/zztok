@@ -299,7 +299,7 @@ pub const Session = struct {
         }
         if (!eligible(model)) return error.Unsupported;
         var worker = try worker_module.Worker.init(model, .{
-            .cache_capacity = 0,
+            .cache_bytes = 0,
             .bpe_kernel = .ranked,
         });
         errdefer worker.deinit();
@@ -629,7 +629,7 @@ test "E5 session every-prefix snapshot, finish, and fixed UTF-8 frontier" {
     const model = try createTestModel(allocator, &.{}, &added_tokens);
     defer model.deinit();
     var control = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();
@@ -680,7 +680,7 @@ test "E5 checkpoints fork rollback and chunk ownership survive destruction" {
     const model = try createTestModel(allocator, &.{}, &added_tokens);
     defer model.deinit();
     var control = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();
@@ -733,7 +733,7 @@ test "E5 added boundaries defer same-start extensions and overlapping partials" 
     const model = try createTestModel(allocator, &.{}, &same_start);
     defer model.deinit();
     var control = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();
@@ -773,7 +773,7 @@ test "E5 added boundaries defer same-start extensions and overlapping partials" 
     const overlap_model = try createTestModel(allocator, &.{}, &overlap_tokens);
     defer overlap_model.deinit();
     var overlap_control = try worker_module.Worker.init(overlap_model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer overlap_control.deinit();
@@ -833,7 +833,7 @@ test "E5 nested forks outlive ancestors and ancestor checkpoints" {
     parent_saved.deinit(allocator);
     _ = try child.append("c<x>", &scratch);
     var control = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();
@@ -898,7 +898,7 @@ test "E5 malformed UTF-8 is rejected and incomplete finish is atomic" {
     _ = try session.append("\x99\x82", &ids);
     try session.finish(&ids);
     var control = try worker_module.Worker.init(model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .bpe_kernel = .ranked,
     });
     defer control.deinit();

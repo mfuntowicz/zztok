@@ -39,7 +39,7 @@ int main(void) {
     zztok_worker *worker = NULL;
     zztok_worker_options options;
 
-    options.cache_capacity = 4096u;
+    options.cache_bytes = 4096u * 64u; /* 4096 entries x 64 B */
     options.backend = ZZTOK_BACKEND_AUTO;
 
     REQUIRE_OK(zztok_model_from_file(

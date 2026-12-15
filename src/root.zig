@@ -3,7 +3,7 @@ const std = @import("std");
 /// zztok — exact byte-level BPE tokenizer engine for Qwen3.5 and the
 /// tokbench model matrix. Public API surface; wired at integration from
 /// the per-track modules per docs/CONTRACT.md.
-pub const abi_version: u32 = 1;
+pub const abi_version: u32 = 2;
 
 pub const engine = @import("engine.zig");
 pub const model = @import("model/model.zig");

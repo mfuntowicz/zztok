@@ -81,11 +81,11 @@ pub fn fromBpeModel(
 /// capacity is intentionally a no-op for workerless families; NEON is not.
 pub fn configureWorker(
     engine: *Engine,
-    cache_capacity: usize,
+    cache_bytes: usize,
     backend: worker_module.Backend,
 ) !void {
     return configureWorkerWithOptions(engine, .{
-        .cache_capacity = cache_capacity,
+        .cache_bytes = cache_bytes,
         .backend = backend,
     });
 }

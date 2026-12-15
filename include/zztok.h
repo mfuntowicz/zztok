@@ -1,5 +1,5 @@
 /* zztok — exact byte-level BPE tokenizer engine for Qwen3.5 (and compatible
- * byte-level BPE models), C ABI v1.
+ * byte-level BPE models), C ABI v2.
  *
  * Ownership and lifetime:
  *   - A `zztok_model` is immutable after construction. Any number of workers
@@ -33,7 +33,7 @@
 extern "C" {
 #endif
 
-#define ZZTOK_ABI_VERSION 1u
+#define ZZTOK_ABI_VERSION 2u
 
 typedef enum {
     ZZ_OK = 0,
@@ -62,9 +62,11 @@ typedef struct zztok_worker zztok_worker;
 #define ZZTOK_BACKEND_AVX512 6u
 
 typedef struct {
-    /* Number of pre-token cache entries. 0 disables the cache entirely
-     * (no cache allocation). This is the knob behind zztok-no-cache. */
-    uint32_t cache_capacity;
+    /* Pre-token cache size in bytes. 0 disables the cache entirely (no
+     * cache allocation); this is the knob behind zztok-no-cache. Entries
+     * are 64 bytes each (one cache line); the value must be a multiple of
+     * 64 or zztok_worker_new returns ZZ_ERR_INVALID_ARG. */
+    uint32_t cache_bytes;
     uint32_t backend;
 } zztok_worker_options;
 

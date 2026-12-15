@@ -160,7 +160,7 @@ test "Qwen added-token joins, wrappers, IDs, and output buffer policy match" {
     const candidate = nfc_repair.FusedCandidate.auto();
     const attention: nfc_repair.FusedAttention = .{};
     try attention.validate();
-    var worker = try worker_module.Worker.init(model, .{ .cache_capacity = 4 });
+    var worker = try worker_module.Worker.init(model, .{ .cache_bytes = 4 * worker_module.cache_entry_bytes });
     defer worker.deinit();
     var encoder = TestEncoder.init(model, &candidate, &attention);
     defer encoder.deinit(allocator);
@@ -212,7 +212,7 @@ test "Qwen failed joins never duplicate IDs after earlier repairs" {
     const candidate = nfc_repair.FusedCandidate.auto();
     const attention: nfc_repair.FusedAttention = .{};
     try attention.validate();
-    var worker = try worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var encoder = TestEncoder.init(model, &candidate, &attention);
     defer encoder.deinit(allocator);

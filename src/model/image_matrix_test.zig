@@ -731,14 +731,14 @@ test "qwen image rejects section edges and preserves JSON encoding" {
     try std.testing.expectEqualSlices(u8, encoded_image, round_trip);
 
     var json_worker = try worker_module.Worker.init(json_model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .backend = .scalar,
         .bpe_kernel = .ranked,
         .pair_check = .reencode,
     });
     defer json_worker.deinit();
     var image_worker = try worker_module.Worker.init(image_model, .{
-        .cache_capacity = 0,
+        .cache_bytes = 0,
         .backend = .scalar,
         .bpe_kernel = .ranked,
         .pair_check = .reencode,

@@ -1153,15 +1153,15 @@ fn expectReservedBlocksMatchGeneric(
     text: []const u8,
     comptime use_cache: bool,
 ) !void {
-    const cache_capacity: usize = if (use_cache) 16 else 0;
+    const cache_bytes: usize = if (use_cache) 16 * test_worker_module.cache_entry_bytes else 0;
     var reference = try test_worker_module.Worker.init(
         model,
-        .{ .cache_capacity = cache_capacity },
+        .{ .cache_bytes = cache_bytes },
     );
     defer reference.deinit();
     var actual = try test_worker_module.Worker.init(
         model,
-        .{ .cache_capacity = cache_capacity },
+        .{ .cache_bytes = cache_bytes },
     );
     defer actual.deinit();
     var splits: std.ArrayList(scanner.Split) = .empty;
@@ -1301,7 +1301,7 @@ test "ASCII proof bypass activation controls normalization scratch" {
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
     try std.testing.expect(model.normalizer == .nfc);
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var encoded: std.ArrayList(u32) = .empty;
     defer encoded.deinit(std.testing.allocator);
@@ -1330,7 +1330,7 @@ test "ASCII proof preserves pure ASCII encode output and added tokens" {
     // Literal added tokens also verify that proof propagation preserves gap IDs.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
 
     for ([_][]const u8{
@@ -1352,7 +1352,7 @@ test "ASCII proof preserves NFC combining and Hangul encode output" {
     // identity detection; added tokens keep those operations inside each gap.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
 
     for ([_][]const u8{
@@ -1376,7 +1376,7 @@ test "ASCII proof remains disabled when any input byte is non-ASCII" {
     // whole-text proof. Their output still has to match the scalar reference.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
 
     for ([_][]const u8{
@@ -1401,7 +1401,7 @@ test "single-byte fast path matches BPE with permuted byte ids" {
     }
     const model = try createByteTableTestModel(std.testing.allocator, byte_to_id);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 4 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 4 * test_worker_module.cache_entry_bytes });
     defer worker.deinit();
     var expected: std.ArrayList(u32) = .empty;
     defer expected.deinit(std.testing.allocator);
@@ -1475,7 +1475,7 @@ test "certification rejects unreachable whole pieces and honors merge order" {
 
     var unreachable_worker = try test_worker_module.Worker.init(
         unreachable_model,
-        .{ .cache_capacity = 0 },
+        .{ .cache_bytes = 0 },
     );
     defer unreachable_worker.deinit();
     var expected: std.ArrayList(u32) = .empty;
@@ -1496,7 +1496,7 @@ test "certification rejects unreachable whole pieces and honors merge order" {
     try std.testing.expect(reachable_model.certified.contains(257));
     var reachable_worker = try test_worker_module.Worker.init(
         reachable_model,
-        .{ .cache_capacity = 0 },
+        .{ .cache_bytes = 0 },
     );
     defer reachable_worker.deinit();
     try expectPreTokenMatchesBaseline(&reachable_worker, "abc", &expected);
@@ -1535,7 +1535,7 @@ test "certified shortcut handles arbitrary bytes and matches baseline BPE" {
     try std.testing.expect(!model.certified.contains(263));
     try std.testing.expect(!model.certified.contains(264));
 
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var expected: std.ArrayList(u32) = .empty;
     defer expected.deinit(std.testing.allocator);
@@ -1635,7 +1635,7 @@ test "certification observes the initial length ceiling" {
     try std.testing.expect(!model.certified.contains(271));
     try std.testing.expectEqual(@as(u32, 15), model.certified.certified_count);
 
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var expected: std.ArrayList(u32) = .empty;
     defer expected.deinit(std.testing.allocator);
@@ -1691,7 +1691,7 @@ test "added and ignore_merges entries stay outside certification" {
     try std.testing.expectEqual(@as(u32, 0), ignore_model.certified.certified_count);
     var ignore_worker = try test_worker_module.Worker.init(
         ignore_model,
-        .{ .cache_capacity = 0 },
+        .{ .cache_bytes = 0 },
     );
     defer ignore_worker.deinit();
     ignore_worker.ids_scratch.clearRetainingCapacity();
@@ -1705,7 +1705,7 @@ test "NFC identity and no-op normalizers borrow input gaps" {
     // its input rather than merely having equal contents.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     const text = "already NFC \u{00E9} \u{4E16}\u{754C}";
     const sentinel = "stale borrowed normalization scratch";
@@ -1735,7 +1735,7 @@ test "NFC borrowing matches full normalization reference" {
     // cover identity, composition, canonical reordering, islands, and Hangul.
     const model = try createAsciiProofTestModel(std.testing.allocator);
     defer model.deinit();
-    var worker = try test_worker_module.Worker.init(model, .{ .cache_capacity = 0 });
+    var worker = try test_worker_module.Worker.init(model, .{ .cache_bytes = 0 });
     defer worker.deinit();
     var reference_normalized: std.ArrayList(u8) = .empty;
     defer reference_normalized.deinit(std.testing.allocator);
