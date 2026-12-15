@@ -193,7 +193,7 @@ errors with the offending item named.
 ```zig
 pub const Backend = enum { auto, scalar, neon }; // neon errors until M2 lands
 pub const WorkerOptions = struct {
-    cache_capacity: usize = 4096, // pre-token cache entries; 0 = no cache alloc
+    cache_capacity: usize = 262144, // pre-token cache entries; 0 = no cache alloc
     backend: Backend = .auto,
 };
 

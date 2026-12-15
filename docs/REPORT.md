@@ -232,7 +232,10 @@ No ≥5% encode / ≥10% p99 regressions against the previous optimized build
 were observed in the final trial series. Known measured trade-offs (all
 reverted-or-kept decisions documented in DEV_BOOK §8): deepseek-chinese
 scanner SIMD 0.934× stage-level (default-on decision measurement-gated);
-cache capacity >4096 LOSES on chinese (−3.4..−4.4%) — default stays 4096;
+cache capacity: default 4096 → 262144 (2026-12-15 knee sweep, DEV_BOOK §8s–8t) — english
++9.5..+25.8%, math-latex +0.3..+19.4%, agentic-swe +3.8..+10.0% vs 4096; chinese gpt2 −3.1%
+(5/5 paired reps) / qwen ≈0, llama +6.1%, deepseek +2.0%; ceiling at 2M slots (+21/+9/+23/+18%
+vs cap-0 floor), 262144 captures 64–96% of it;
 16 KiB hot dense table, dense-before-bitmap, wyhash, chunked hashing,
 2-way associativity, adaptive cache suspension, ≤2-byte fused path, and
 two pretoken-cache fusion experiments (−1%/−1.4% under the same noisy

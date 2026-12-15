@@ -33,7 +33,7 @@ const Options = struct {
     output_path: []const u8 = default_output_path,
     golden_path: ?[]const u8 = null,
     backend: Backend = .auto,
-    cache_capacity: usize = 4096,
+    cache_capacity: usize = 262144,
     json: bool = false,
 };
 

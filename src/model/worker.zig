@@ -41,7 +41,9 @@ pub const P5DispatchStats = struct {
 };
 
 pub const WorkerOptions = struct {
-    cache_capacity: usize = 4096,
+    /// Pre-token cache entries (64 B each, eager per-worker allocation).
+    /// 262144 = 16 MiB/worker; chosen from the 2026-12-15 capacity knee sweep.
+    cache_capacity: usize = 262144,
     backend: Backend = .auto,
     /// One retains the original direct path. Higher counts own a persistent
     /// caller-participating pool; zero and excessive counts are unsupported.
